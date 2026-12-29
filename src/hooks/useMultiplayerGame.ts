@@ -387,11 +387,10 @@ export function useMultiplayerGame() {
     }
     pendingRoleRevealRef.current = false;
     setRoleRevealVisible(true);
-    audioEngine.playUiConfirm();
     roleRevealTimeoutRef.current = window.setTimeout(() => {
       roleRevealTimeoutRef.current = null;
       setRoleRevealVisible(false);
-    }, 4500);
+    }, 7800);
   }, []);
 
   const clearSoloTimers = useCallback(() => {
