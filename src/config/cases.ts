@@ -227,22 +227,36 @@ function parseWordClusterCaseId(id: string): WordPairCase | null {
   );
 }
 
-/** Canonical unordered pair key so (A,B) and (B,A) count as the same pair for anti-repeat */
-function getClusterPairKey(id: string): string | null {
-  const match = /^cluster-(\d+)-(\d+)-(\d+)-/.exec(id);
-  if (!match) return null;
-  const cIdx = Number(match[1]);
-  const a = Number(match[2]);
-  const b = Number(match[3]);
-  const lo = Math.min(a, b);
-  const hi = Math.max(a, b);
-  return `cluster-${cIdx}-${lo}-${hi}`;
+export interface PickWordPairOptions {
+  excludeIds?: string[];
+  usedWords?: string[];
+  usedEvents?: string[];
+  onResetUsedWords?: () => void;
+  onResetUsedEvents?: () => void;
+}
+
+export function getClusterWordsForCase(wordPair: WordPairCase): string[] {
+  if (!wordPair.id.startsWith('cluster-')) return [];
+  return [wordPair.crewWord, wordPair.saboteurWord];
+}
+
+export function getSceneEventsForCase(wordPair: WordPairCase): string[] {
+  const match = /^proc-\d+-(\d+)-/.exec(wordPair.id);
+  if (!match) return [];
+  const pair = EVENT_PAIRS[clampIndex(Number(match[1]), EVENT_PAIRS.length)];
+  return pair ? [pair.crewEvent, pair.saboteurEvent] : [];
+}
+
+function normalizeToken(value: string): string {
+  return value.trim().toLowerCase();
 }
 
 function pickRandomWordClusterPair(
   filterClusterId?: WordCluster['id'],
-  excludeIds: string[] = []
+  options: PickWordPairOptions = {}
 ): WordPairCase {
+  const { excludeIds = [], usedWords = [], onResetUsedWords } = options;
+
   const eligibleClusterIndices = WORD_CLUSTERS.map((cluster, idx) => ({
     cluster,
     idx,
@@ -253,65 +267,55 @@ function pickRandomWordClusterPair(
   const clusterIndices =
     eligibleClusterIndices.length > 0 ? eligibleClusterIndices : [0];
 
-  const persisted = loadPersistedUsedCaseIds();
-  const recentIds = [...persisted, ...excludeIds];
-  const excludedPairs = new Set<string>();
-  for (const id of recentIds) {
-    const key = getClusterPairKey(id);
-    if (key) excludedPairs.add(key);
-  }
-  const lastPairKey =
-    getClusterPairKey(excludeIds[excludeIds.length - 1] ?? '') ??
-    getClusterPairKey(persisted[persisted.length - 1] ?? '');
+  const usedWordSet = new Set(usedWords.map(normalizeToken));
 
-  // Build all unused unordered pairs across eligible clusters
-  const unusedCandidates: Array<[number, number, number]> = [];
-  const fallbackCandidates: Array<[number, number, number]> = [];
+  // Filter each cluster to ONLY individual words that have NOT been used yet,
+  // and keep ONLY clusters with at least 2 unused words remaining!
+  let clustersWithUnused = clusterIndices
+    .map((cIdx) => {
+      const unusedWordIndices = WORD_CLUSTERS[cIdx].words
+        .map((word, wIdx) => ({ word, wIdx }))
+        .filter(({ word }) => !usedWordSet.has(normalizeToken(word)))
+        .map(({ wIdx }) => wIdx);
+      return { cIdx, unusedWordIndices };
+    })
+    .filter((entry) => entry.unusedWordIndices.length >= 2);
 
-  for (const cIdx of clusterIndices) {
-    const len = WORD_CLUSTERS[cIdx].words.length;
-    for (let a = 0; a < len; a++) {
-      for (let b = a + 1; b < len; b++) {
-        const pairKey = `cluster-${cIdx}-${a}-${b}`;
-        if (pairKey !== lastPairKey) {
-          fallbackCandidates.push([cIdx, a, b]);
-        }
-        if (!excludedPairs.has(pairKey)) {
-          unusedCandidates.push([cIdx, a, b]);
-        }
-      }
-    }
-  }
+  // If ALL eligible clusters have < 2 unused words left, reset usedWords stock!
+  if (clustersWithUnused.length === 0) {
+    onResetUsedWords?.();
 
-  let chosenClusterIdx = clusterIndices[0];
-  let idxA = 0;
-  let idxB = 1;
+    // Still avoid the immediately previous case's words if possible so no back-to-back repeat
+    const lastId = excludeIds[excludeIds.length - 1];
+    const lastCase = lastId ? parseWordClusterCaseId(lastId) : null;
+    const lastWords = new Set(
+      lastCase ? [normalizeToken(lastCase.crewWord), normalizeToken(lastCase.saboteurWord)] : []
+    );
 
-  if (unusedCandidates.length > 0) {
-    [chosenClusterIdx, idxA, idxB] =
-      unusedCandidates[Math.floor(Math.random() * unusedCandidates.length)];
-  } else {
-    // All pairs in this cluster set have been played — reset history for these clusters
-    try {
-      const targetPrefixes = new Set(clusterIndices.map((c) => `cluster-${c}-`));
-      const kept = persisted.filter((id) => {
-        const matchesPool = Array.from(targetPrefixes).some((p) => id.startsWith(p));
-        return !matchesPool || getClusterPairKey(id) === lastPairKey;
-      });
-      localStorage.setItem(USED_CASES_STORAGE_KEY, JSON.stringify(kept));
-    } catch {
-      // ignore storage errors
-    }
-
-    const source = fallbackCandidates.length > 0 ? fallbackCandidates : [[clusterIndices[0], 0, 1] as [number, number, number]];
-    [chosenClusterIdx, idxA, idxB] =
-      source[Math.floor(Math.random() * source.length)];
+    clustersWithUnused = clusterIndices
+      .map((cIdx) => {
+        const allIndices = WORD_CLUSTERS[cIdx].words.map((_, wIdx) => wIdx);
+        const withoutLast = allIndices.filter(
+          (wIdx) => !lastWords.has(normalizeToken(WORD_CLUSTERS[cIdx].words[wIdx]))
+        );
+        return {
+          cIdx,
+          unusedWordIndices: withoutLast.length >= 2 ? withoutLast : allIndices,
+        };
+      })
+      .filter((entry) => entry.unusedWordIndices.length >= 2);
   }
 
-  // Randomly swap which word goes to Crew vs Impostor
-  const swap = Math.random() < 0.5;
-  const w1 = swap ? idxB : idxA;
-  const w2 = swap ? idxA : idxB;
+  const pickedCluster =
+    clustersWithUnused[Math.floor(Math.random() * clustersWithUnused.length)];
+  const chosenClusterIdx = pickedCluster.cIdx;
+  const pool = [...pickedCluster.unusedWordIndices];
+
+  // Pick 2 distinct random unused words from this cluster
+  const pick1Pos = Math.floor(Math.random() * pool.length);
+  const w1 = pool.splice(pick1Pos, 1)[0];
+  const pick2Pos = Math.floor(Math.random() * pool.length);
+  const w2 = pool[pick2Pos];
 
   const qCount = WORD_CLUSTERS[chosenClusterIdx].questions.length;
   const q1 = Math.floor(Math.random() * qCount);
@@ -529,61 +533,44 @@ function parseProceduralCaseId(id: string): WordPairCase | null {
   );
 }
 
-function getProceduralComboKey(id: string): string | null {
-  const match = /^proc-(\d+)-(\d+)-(\d+)-/.exec(id);
-  return match ? `proc-${match[1]}-${match[2]}-${match[3]}` : null;
-}
+function pickRandomProceduralScene(options: PickWordPairOptions = {}): WordPairCase {
+  const { excludeIds = [], usedEvents = [], onResetUsedEvents } = options;
+  const usedEventSet = new Set(usedEvents.map(normalizeToken));
 
-function pickRandomProceduralScene(excludeIds: string[] = []): WordPairCase {
-  const persisted = loadPersistedUsedCaseIds();
-  const excludedCombos = new Set<string>();
-  for (const id of [...persisted, ...excludeIds]) {
-    const comboKey = getProceduralComboKey(id);
-    if (comboKey) excludedCombos.add(comboKey);
+  // Filter EVENT_PAIRS to ONLY events that have NOT been used yet in this session!
+  let unusedEventIndices = EVENT_PAIRS.map((pair, idx) => ({ pair, idx }))
+    .filter(
+      ({ pair }) =>
+        !usedEventSet.has(normalizeToken(pair.crewEvent)) &&
+        !usedEventSet.has(normalizeToken(pair.saboteurEvent))
+    )
+    .map(({ idx }) => idx);
+
+  // If ALL event pairs have been exhausted, reset usedEvents (while avoiding back-to-back repeat)
+  if (unusedEventIndices.length === 0) {
+    onResetUsedEvents?.();
+    const lastId = excludeIds[excludeIds.length - 1] ?? '';
+    const lastEventMatch = /^proc-\d+-(\d+)-/.exec(lastId);
+    const lastEventIdx = lastEventMatch ? Number(lastEventMatch[1]) : -1;
+    const allIndices = EVENT_PAIRS.map((_, idx) => idx);
+    const withoutLast = allIndices.filter((idx) => idx !== lastEventIdx);
+    unusedEventIndices = withoutLast.length > 0 ? withoutLast : allIndices;
   }
 
-  let chosenL = Math.floor(Math.random() * LOCATIONS.length);
-  let chosenE = Math.floor(Math.random() * EVENT_PAIRS.length);
-  let chosenT = Math.floor(Math.random() * TIMES.length);
+  const chosenE =
+    unusedEventIndices[Math.floor(Math.random() * unusedEventIndices.length)];
 
-  let foundUnused = false;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const l = Math.floor(Math.random() * LOCATIONS.length);
-    const e = Math.floor(Math.random() * EVENT_PAIRS.length);
-    const t = Math.floor(Math.random() * TIMES.length);
-    if (!excludedCombos.has(`proc-${l}-${e}-${t}`)) {
-      chosenL = l;
-      chosenE = e;
-      chosenT = t;
-      foundUnused = true;
-      break;
-    }
-  }
+  // Also avoid repeating the immediately previous location when picking randomly
+  const lastId = excludeIds[excludeIds.length - 1] ?? '';
+  const lastLocMatch = /^proc-(\d+)-/.exec(lastId);
+  const lastLocIdx = lastLocMatch ? Number(lastLocMatch[1]) : -1;
+  const locPool = LOCATIONS.map((_, idx) => idx).filter((idx) => idx !== lastLocIdx);
+  const chosenL =
+    locPool.length > 0
+      ? locPool[Math.floor(Math.random() * locPool.length)]
+      : Math.floor(Math.random() * LOCATIONS.length);
 
-  if (!foundUnused) {
-    const unusedCombos: Array<[number, number, number]> = [];
-    for (let l = 0; l < LOCATIONS.length; l++) {
-      for (let e = 0; e < EVENT_PAIRS.length; e++) {
-        for (let t = 0; t < TIMES.length; t++) {
-          if (!excludedCombos.has(`proc-${l}-${e}-${t}`)) {
-            unusedCombos.push([l, e, t]);
-          }
-        }
-      }
-    }
-
-    if (unusedCombos.length > 0) {
-      [chosenL, chosenE, chosenT] =
-        unusedCombos[Math.floor(Math.random() * unusedCombos.length)];
-    } else {
-      try {
-        const kept = persisted.filter((id) => !id.startsWith('proc-'));
-        localStorage.setItem(USED_CASES_STORAGE_KEY, JSON.stringify(kept));
-      } catch {
-        // ignore storage errors
-      }
-    }
-  }
+  const chosenT = Math.floor(Math.random() * TIMES.length);
 
   const q1 = Math.floor(Math.random() * QUESTIONS.length);
   const q2Offset = 1 + Math.floor(Math.random() * (QUESTIONS.length - 1));
@@ -615,13 +602,17 @@ export function getWordPairById(id: string): WordPairCase {
 
 export function pickRandomWordPair(
   category: WordCategory = 'words',
-  excludeIds: string[] = []
+  optionsOrExcludeIds: string[] | PickWordPairOptions = {}
 ): WordPairCase {
+  const options: PickWordPairOptions = Array.isArray(optionsOrExcludeIds)
+    ? { excludeIds: optionsOrExcludeIds }
+    : optionsOrExcludeIds;
+
   if (category === 'scene') {
-    return pickRandomProceduralScene(excludeIds);
+    return pickRandomProceduralScene(options);
   }
   if (category === 'words') {
-    return pickRandomWordClusterPair(undefined, excludeIds);
+    return pickRandomWordClusterPair(undefined, options);
   }
   if (
     category === 'food' ||
@@ -629,13 +620,13 @@ export function pickRandomWordPair(
     category === 'popculture' ||
     category === 'activity'
   ) {
-    return pickRandomWordClusterPair(category, excludeIds);
+    return pickRandomWordClusterPair(category, options);
   }
 
   // 'all' mixes both Word Clusters (50%) and Procedural Scenes (50%)
   return Math.random() < 0.5
-    ? pickRandomWordClusterPair(undefined, excludeIds)
-    : pickRandomProceduralScene(excludeIds);
+    ? pickRandomWordClusterPair(undefined, options)
+    : pickRandomProceduralScene(options);
 }
 
 export function getCluesForWord(wordPair: WordPairCase, assignedWord: string): string[] {

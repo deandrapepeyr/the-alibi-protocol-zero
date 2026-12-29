@@ -4,6 +4,8 @@ import {
   WORD_PAIR_CASES,
   WordCategory,
   WordPairCase,
+  getClusterWordsForCase,
+  getSceneEventsForCase,
   getWordPairById,
   isSceneCase,
   pickRandomWordPair,
@@ -221,6 +223,54 @@ export function useMultiplayerGame() {
   const voteRevealBroadcastedRef = useRef(false);
   const autoResolveTimeoutRef = useRef<number | null>(null);
   const usedCaseIdsRef = useRef<string[]>([]);
+  const usedWordsRef = useRef<string[]>([]);
+  const usedEventsRef = useRef<string[]>([]);
+
+  const recordUsedScenarioTokens = useCallback((scenario: WordPairCase) => {
+    if (!usedCaseIdsRef.current.includes(scenario.id)) {
+      usedCaseIdsRef.current = [...usedCaseIdsRef.current, scenario.id];
+    }
+    const words = getClusterWordsForCase(scenario);
+    if (words.length > 0) {
+      const nextWords = [...usedWordsRef.current];
+      for (const w of words) {
+        if (!nextWords.includes(w)) nextWords.push(w);
+      }
+      usedWordsRef.current = nextWords;
+    }
+    const events = getSceneEventsForCase(scenario);
+    if (events.length > 0) {
+      const nextEvents = [...usedEventsRef.current];
+      for (const ev of events) {
+        if (!nextEvents.includes(ev)) nextEvents.push(ev);
+      }
+      usedEventsRef.current = nextEvents;
+    }
+  }, []);
+
+  const pickNextSessionCase = useCallback(
+    (category: WordCategory, ensureExcludedId?: string): WordPairCase => {
+      const excludeIds =
+        ensureExcludedId && !usedCaseIdsRef.current.includes(ensureExcludedId)
+          ? [...usedCaseIdsRef.current, ensureExcludedId]
+          : usedCaseIdsRef.current;
+
+      const picked = pickRandomWordPair(category, {
+        excludeIds,
+        usedWords: usedWordsRef.current,
+        usedEvents: usedEventsRef.current,
+        onResetUsedWords: () => {
+          usedWordsRef.current = [];
+        },
+        onResetUsedEvents: () => {
+          usedEventsRef.current = [];
+        },
+      });
+      recordUsedScenarioTokens(picked);
+      return picked;
+    },
+    [recordUsedScenarioTokens]
+  );
   const signalJamTimeoutRef = useRef<number | null>(null);
   const jamProcessedForTurnRef = useRef<string | null>(null);
   const killResolvedRef = useRef(false);
@@ -608,9 +658,7 @@ export function useMultiplayerGame() {
       audioEngine.stopEmergencyLoop();
       audioEngine.stopMidnightHeartbeat();
 
-      if (!usedCaseIdsRef.current.includes(scenario.id)) {
-        usedCaseIdsRef.current = [...usedCaseIdsRef.current, scenario.id];
-      }
+      recordUsedScenarioTokens(scenario);
 
       introStartRef.current = performance.now();
       sessionStartRef.current = performance.now();
@@ -992,13 +1040,10 @@ export function useMultiplayerGame() {
       jamProcessedForTurnRef.current = null;
 
       if (isHostRef.current) {
-        const excludeIds = usedCaseIdsRef.current.includes(activeCaseRef.current.id)
-          ? usedCaseIdsRef.current
-          : [...usedCaseIdsRef.current, activeCaseRef.current.id];
-        const nextWordPair = pickRandomWordPair(selectedCategoryRef.current, excludeIds);
-        if (!usedCaseIdsRef.current.includes(nextWordPair.id)) {
-          usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
-        }
+        const nextWordPair = pickNextSessionCase(
+          selectedCategoryRef.current,
+          activeCaseRef.current.id
+        );
         setActiveCase(nextWordPair);
         setWordRevealPulseId((n) => n + 1);
         broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
@@ -1229,13 +1274,10 @@ export function useMultiplayerGame() {
         jamProcessedForTurnRef.current = null;
 
         if (isHostRef.current) {
-          const excludeIds = usedCaseIdsRef.current.includes(activeCaseRef.current.id)
-            ? usedCaseIdsRef.current
-            : [...usedCaseIdsRef.current, activeCaseRef.current.id];
-          const nextWordPair = pickRandomWordPair(selectedCategoryRef.current, excludeIds);
-          if (!usedCaseIdsRef.current.includes(nextWordPair.id)) {
-            usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
-          }
+          const nextWordPair = pickNextSessionCase(
+            selectedCategoryRef.current,
+            activeCaseRef.current.id
+          );
           setActiveCase(nextWordPair);
           setWordRevealPulseId((n) => n + 1);
           broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
@@ -1495,6 +1537,8 @@ export function useMultiplayerGame() {
     setNicknamesBySubject({});
     lockedSeatByClientIdRef.current = {};
     usedCaseIdsRef.current = [];
+    usedWordsRef.current = [];
+    usedEventsRef.current = [];
     setLobbyError(null);
     setEndingOutcome(null);
     setKillAnnouncement(null);
@@ -1928,9 +1972,7 @@ export function useMultiplayerGame() {
         const { caseId } = payload as { caseId: string };
         if (!caseId) return;
         const nextWordPair = getWordPairById(caseId);
-        if (!usedCaseIdsRef.current.includes(nextWordPair.id)) {
-          usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
-        }
+        recordUsedScenarioTokens(nextWordPair);
         setActiveCase(nextWordPair);
         setWordRevealPulseId((n) => n + 1);
       });
@@ -2134,7 +2176,7 @@ export function useMultiplayerGame() {
     }
 
     const shuffledOrder = shuffleSubjects(seats);
-    const chosenCase = pickRandomWordPair(selectedCategory, usedCaseIdsRef.current);
+    const chosenCase = pickNextSessionCase(selectedCategory);
     const saboteurCount = getSaboteurCount(seats.length);
     const chosenSaboteurs = shuffleSubjects(seats).slice(0, saboteurCount);
 
@@ -2192,10 +2234,10 @@ export function useMultiplayerGame() {
       if (clean) rosterNicknames[p.subjectId] = clean;
     }
 
-    const excludeIds = usedCaseIdsRef.current.includes(activeCaseRef.current.id)
-      ? usedCaseIdsRef.current
-      : [...usedCaseIdsRef.current, activeCaseRef.current.id];
-    const chosenCase = pickRandomWordPair(selectedCategory, excludeIds);
+    const chosenCase = pickNextSessionCase(
+      selectedCategory,
+      activeCaseRef.current.id
+    );
 
     const shuffledOrder = shuffleSubjects(seats);
     const saboteurCount = getSaboteurCount(seats.length);
