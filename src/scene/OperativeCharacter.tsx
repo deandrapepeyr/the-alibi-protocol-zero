@@ -100,6 +100,9 @@ function GlbAgentModel({
   const { scene, animations } = useGLTF(OPTIONAL_GLB_URL);
   const groupRef = useRef<THREE.Group>(null);
   const clonedRef = useRef<THREE.Group>(null);
+  const seedOffsetRef = useRef(seedOffset);
+  const wasJumpingRef = useRef(false);
+  const landingSquashTimerRef = useRef(0);
 
   // Independent skinned clone + automatic bounding-box normalization
   const { clonedScene, normScale, centerOffset } = useMemo(() => {
@@ -141,37 +144,51 @@ function GlbAgentModel({
 
   const { actions, names } = useAnimations(animations, clonedRef);
 
-  // Play the first embedded animation clip (idle/animated loop) with subtle phase offset
-  useEffect(() => {
-    if (!names || names.length === 0) return;
-    const firstClipName = names[0];
-    const action = actions[firstClipName];
-    if (!action) return;
-
-    action.reset().fadeIn(0.3).play();
-    const duration = action.getClip()?.duration ?? 0;
-    if (duration > 0 && seedOffset > 0) {
-      action.time = (seedOffset * 0.37) % duration;
-    }
-
-    return () => {
-      action.fadeOut(0.2);
-    };
-  }, [actions, names, seedOffset]);
-
-  // Adjust animation playback speed cleanly based on movement / elimination state
+  // Start the first embedded animation clip (e.g. 'Take 001') ONCE with LoopRepeat — never reset on re-render!
   useEffect(() => {
     if (!names || names.length === 0) return;
     const action = actions[names[0]];
     if (!action) return;
-    action.timeScale = isEliminated ? 0 : isMoving ? 1.35 : 0.85;
-  }, [actions, isEliminated, isMoving, names]);
+
+    action.reset().setLoop(THREE.LoopRepeat, Infinity).play();
+    const duration = action.getClip()?.duration ?? 0;
+    if (duration > 0 && seedOffsetRef.current > 0) {
+      action.time = (seedOffsetRef.current * 0.37) % duration;
+    }
+
+    return () => {
+      action.stop();
+    };
+  }, [actions, names]);
+
+  // Dynamically scale GLB animation playback speed (~1.0 idle, 1.8 walking, 0 eliminated)
+  useEffect(() => {
+    if (!names || names.length === 0) return;
+    const action = actions[names[0]];
+    if (!action) return;
+    action.timeScale = isEliminated
+      ? 0
+      : isMoving && !isJumping
+        ? 1.8
+        : isJumping
+          ? 1.25
+          : 1.0;
+  }, [actions, isEliminated, isJumping, isMoving, names]);
 
   useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
     const dt = Math.min(delta, 0.1);
     const t = clock.getElapsedTime();
     const damp = 1 - Math.exp(-dt * 12);
+
+    // Detect jump landing for responsive brief squash
+    if (wasJumpingRef.current && !isJumping) {
+      landingSquashTimerRef.current = 0.14;
+    }
+    wasJumpingRef.current = isJumping;
+    if (landingSquashTimerRef.current > 0) {
+      landingSquashTimerRef.current = Math.max(0, landingSquashTimerRef.current - dt);
+    }
 
     if (isGlitching) {
       groupRef.current.position.x = (Math.random() - 0.5) * 0.03;
@@ -188,15 +205,60 @@ function GlbAgentModel({
         isEliminated ? 0.18 : 0,
         damp
       );
-    } else {
-      const bob = isMoving && !isJumping ? Math.abs(Math.sin(t * 10 + seedOffset)) * 0.038 : 0;
-      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, bob, damp);
-      groupRef.current.rotation.x = THREE.MathUtils.lerp(
-        groupRef.current.rotation.x,
-        isJumping ? 0.08 : isMoving ? 0.05 : 0,
-        damp
+      groupRef.current.rotation.z = THREE.MathUtils.lerp(groupRef.current.rotation.z, 0, damp);
+      groupRef.current.scale.set(
+        THREE.MathUtils.lerp(groupRef.current.scale.x, 1, damp),
+        THREE.MathUtils.lerp(groupRef.current.scale.y, 1, damp),
+        THREE.MathUtils.lerp(groupRef.current.scale.z, 1, damp)
       );
+      return;
     }
+
+    // ================= STANDING / WALK / JUMP PROCEDURAL MOTION =================
+    let targetY = 0;
+    let targetRotX = 0;
+    let targetRotZ = 0;
+    let targetScaleX = 1;
+    let targetScaleY = 1;
+    let targetScaleZ = 1;
+
+    if (isJumping) {
+      // Airborne vertical stretch & subtle dynamic tilt
+      targetY = 0.02;
+      targetRotX = -0.07;
+      targetRotZ = 0;
+      targetScaleX = 0.95;
+      targetScaleY = 1.08;
+      targetScaleZ = 0.95;
+    } else if (landingSquashTimerRef.current > 0) {
+      // Brief soft landing squash
+      targetY = -0.02;
+      targetRotX = 0.05;
+      targetScaleX = 1.06;
+      targetScaleY = 0.92;
+      targetScaleZ = 1.06;
+    } else if (isMoving) {
+      // Lively walk cycle bounce, left-right stride sway & forward lean
+      const phase = t * 10 + seedOffset;
+      targetY = (Math.sin(phase) * 0.5 + 0.5) * 0.06;
+      targetRotZ = Math.sin(phase) * 0.04;
+      targetRotX = 0.08;
+    } else {
+      // Calm idle breathing return
+      targetY = 0;
+      targetRotX = 0;
+      targetRotZ = 0;
+      targetScaleY = 1 + Math.sin(t * 2.2 + seedOffset) * 0.01;
+    }
+
+    groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, targetY, damp);
+    groupRef.current.rotation.x = THREE.MathUtils.lerp(groupRef.current.rotation.x, targetRotX, damp);
+    groupRef.current.rotation.z = THREE.MathUtils.lerp(groupRef.current.rotation.z, targetRotZ, damp);
+    groupRef.current.scale.set(
+      THREE.MathUtils.lerp(groupRef.current.scale.x, targetScaleX, damp),
+      THREE.MathUtils.lerp(groupRef.current.scale.y, targetScaleY, damp),
+      THREE.MathUtils.lerp(groupRef.current.scale.z, targetScaleZ, damp)
+    );
   });
 
   return (
