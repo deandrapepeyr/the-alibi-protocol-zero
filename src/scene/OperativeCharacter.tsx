@@ -104,22 +104,32 @@ function GlbAgentModel({
       rThigh: RigBoneEntry | null;
       lKnee: RigBoneEntry | null;
       rKnee: RigBoneEntry | null;
+      lClavicle: RigBoneEntry | null;
+      rClavicle: RigBoneEntry | null;
       lShoulder: RigBoneEntry | null;
       rShoulder: RigBoneEntry | null;
       lElbow: RigBoneEntry | null;
       rElbow: RigBoneEntry | null;
       spine: RigBoneEntry | null;
+      mCape: RigBoneEntry | null;
+      lCape: RigBoneEntry | null;
+      rCape: RigBoneEntry | null;
     } = {
       cog: null,
       lThigh: null,
       rThigh: null,
       lKnee: null,
       rKnee: null,
+      lClavicle: null,
+      rClavicle: null,
       lShoulder: null,
       rShoulder: null,
       lElbow: null,
       rElbow: null,
       spine: null,
+      mCape: null,
+      lCape: null,
+      rCape: null,
     };
 
     // Preserve all original textures/materials; enable shadows & locate main rig bones + save rest quaternions
@@ -143,6 +153,10 @@ function GlbAgentModel({
         foundBones.lKnee = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'R_knee_JNT_081' || (/r_?knee|right_?leg$/i.test(n) && !/_0$/.test(n))) {
         foundBones.rKnee = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'L_clavicle_JNT_020') {
+        foundBones.lClavicle = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'R_clavicle_JNT_047') {
+        foundBones.rClavicle = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'L_shoulder_JNT_021' || /l_?shoulder|left_?arm$/i.test(n)) {
         foundBones.lShoulder = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'R_shoulder_JNT_048' || /r_?shoulder|right_?arm$/i.test(n)) {
@@ -153,6 +167,12 @@ function GlbAgentModel({
         foundBones.rElbow = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'spine1_JNT_015' || /^spine1/i.test(n)) {
         foundBones.spine = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'M_cape1_JNT_0101') {
+        foundBones.mCape = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'L_cape1_JNT_089') {
+        foundBones.lCape = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'R_cape1_JNT_0106') {
+        foundBones.rCape = { bone: child, restQuat: child.quaternion.clone() };
       }
     });
 
@@ -326,27 +346,37 @@ function GlbAgentModel({
 
     if (wb > 0.01 || jb > 0.01) {
       const stride = Math.sin(walkPhase);
-      const lThighPitch = stride * 0.52 * wb - 0.35 * jb;
-      const rThighPitch = -stride * 0.52 * wb - 0.22 * jb;
-      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.48 * wb + 0.48 * jb;
-      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.48 * wb + 0.35 * jb;
+      const lThighPitch = stride * 0.56 * wb - 0.38 * jb;
+      const rThighPitch = -stride * 0.56 * wb - 0.24 * jb;
+      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.52 * wb + 0.52 * jb;
+      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.52 * wb + 0.38 * jb;
 
-      // Expressive natural arm counter-swing + dynamic elbow curl on forward pump
-      const lArmPitch = -stride * 0.68 * wb - 0.62 * jb;
-      const rArmPitch = stride * 0.68 * wb - 0.52 * jb;
-      const lElbowPitch = -(0.28 + Math.max(0, -stride) * 0.48) * wb - 0.55 * jb;
-      const rElbowPitch = -(0.28 + Math.max(0, stride) * 0.48) * wb - 0.48 * jb;
-      const spinePitch = 0.07 * wb - 0.05 * jb;
+      // Expressive clavicle + shoulder counter-swing + dynamic elbow bend clearly visible from 3rd-person!
+      const lClaviclePitch = -stride * 0.22 * wb - 0.18 * jb;
+      const rClaviclePitch = stride * 0.22 * wb - 0.15 * jb;
+      const lArmPitch = -stride * 0.95 * wb - 0.85 * jb;
+      const rArmPitch = stride * 0.95 * wb - 0.72 * jb;
+      const lElbowPitch = -(0.45 + Math.max(0, -stride) * 0.65) * wb - 0.75 * jb;
+      const rElbowPitch = -(0.45 + Math.max(0, stride) * 0.65) * wb - 0.65 * jb;
+      const spinePitch = 0.08 * wb - 0.06 * jb;
+
+      // Dynamic cape billow & flutter while running or jumping
+      const capeLift = (0.38 + Math.sin(walkPhase * 2) * 0.1) * wb + 0.55 * jb;
 
       applyPitchFromRest(rigBones.spine, spinePitch, false);
       applyPitchFromRest(rigBones.lThigh, lThighPitch, false);
       applyPitchFromRest(rigBones.rThigh, rThighPitch, false);
       applyPitchFromRest(rigBones.lKnee, lKneePitch, false);
       applyPitchFromRest(rigBones.rKnee, rKneePitch, false);
+      applyPitchFromRest(rigBones.lClavicle, lClaviclePitch, false);
+      applyPitchFromRest(rigBones.rClavicle, rClaviclePitch, false);
       applyPitchFromRest(rigBones.lShoulder, lArmPitch, false);
       applyPitchFromRest(rigBones.rShoulder, rArmPitch, false);
       applyPitchFromRest(rigBones.lElbow, lElbowPitch, false);
       applyPitchFromRest(rigBones.rElbow, rElbowPitch, false);
+      applyPitchFromRest(rigBones.mCape, capeLift, false);
+      applyPitchFromRest(rigBones.lCape, capeLift * 0.85 + stride * 0.08 * wb, false);
+      applyPitchFromRest(rigBones.rCape, capeLift * 0.85 - stride * 0.08 * wb, false);
     }
 
     // Detect jump landing for responsive brief squash
