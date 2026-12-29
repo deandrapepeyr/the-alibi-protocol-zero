@@ -25,8 +25,25 @@ import { MobileLobbyInput } from './scene/LobbyCharacterController';
 const OWNER_ADMIN_PIN =
   (import.meta.env.VITE_ADMIN_PIN as string | undefined)?.trim() || 'pepe00';
 
+const TUTORIAL_SEEN_KEY = 'alibi_tutorial_seen_v1';
+
 export function App() {
-  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(TUTORIAL_SEEN_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleCloseTutorial = () => {
+    setTutorialOpen(false);
+    try {
+      localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [adminMonitorOpen, setAdminMonitorOpen] = useState(false);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState<boolean>(() => {
     try {
@@ -382,10 +399,10 @@ export function App() {
         onDismiss={dismissRoleReveal}
       />
 
-      {/* How to Play & Roles Guide Modal */}
+      {/* Interactive 3-Role Video-Style Tutorial Modal (Auto-shows once on first entry, skippable) */}
       <HowToPlayModal
         open={tutorialOpen}
-        onClose={() => setTutorialOpen(false)}
+        onClose={handleCloseTutorial}
       />
 
       {/* Discrete Owner-Only Live Monitor Pill (ONLY visible after PIN unlock) */}
