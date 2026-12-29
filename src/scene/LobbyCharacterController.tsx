@@ -4,6 +4,7 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { audioEngine } from '../lib/audioEngine';
 import {
+  LobbyBubbleMap,
   LobbyPlayer,
   LobbyTransform,
   LobbyTransformMap,
@@ -20,6 +21,7 @@ export interface MobileLobbyInput {
 
 interface LobbyCharacterControllerProps {
   lobbyPlayers: LobbyPlayer[];
+  lobbyBubbles: LobbyBubbleMap;
   localSubjectId: SubjectId;
   tableRadius: number;
   localLobbyTransformRef: MutableRefObject<LobbyTransform>;
@@ -62,6 +64,7 @@ function lerpAngle(current: number, target: number, alpha: number): number {
 
 interface RoamingAvatarMeshProps {
   player: LobbyPlayer;
+  bubbleText?: string;
   isLocal: boolean;
   spawnIndex: number;
   totalPlayers: number;
@@ -72,6 +75,7 @@ interface RoamingAvatarMeshProps {
 
 function RoamingAvatarMesh({
   player,
+  bubbleText,
   isLocal,
   spawnIndex,
   totalPlayers,
@@ -210,23 +214,30 @@ function RoamingAvatarMesh({
         <meshBasicMaterial color="#ffd27d" transparent opacity={0} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Compact Sleek Floating Nameplate Pill */}
-      <Html position={[0, 2.12, 0]} center distanceFactor={5.2} zIndexRange={[10, 0]}>
-        <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-sm font-mono whitespace-nowrap">
-          <span
-            className="inline-block w-1.5 h-1.5 rounded-full"
-            style={{ backgroundColor: accentColor }}
-          />
-          <span
-            className={`text-[9px] font-medium tracking-[0.1em] ${
-              isLocal ? 'text-amber-200' : 'text-neutral-200'
-            }`}
-          >
-            {player.nickname}
-          </span>
-          <span className="text-[8px] text-neutral-500">
-            {player.subjectId.replace('SUBJECT-', 'S-')}
-          </span>
+      {/* Compact Sleek Floating Nameplate Pill + Optional Live Speech/Emote Bubble */}
+      <Html position={[0, 2.15, 0]} center distanceFactor={5.2} zIndexRange={[10, 0]}>
+        <div className="pointer-events-none flex flex-col items-center gap-1">
+          {bubbleText && (
+            <div className="max-w-[155px] px-2.5 py-1 rounded-2xl bg-neutral-950/85 border border-amber-300/40 text-[10px] font-sans font-medium text-white text-center leading-tight shadow-xl backdrop-blur-md break-words">
+              {bubbleText}
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-sm font-mono whitespace-nowrap">
+            <span
+              className="inline-block w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: accentColor }}
+            />
+            <span
+              className={`text-[9px] font-medium tracking-[0.1em] ${
+                isLocal ? 'text-amber-200' : 'text-neutral-200'
+              }`}
+            >
+              {player.nickname}
+            </span>
+            <span className="text-[8px] text-neutral-500">
+              {player.subjectId.replace('SUBJECT-', 'S-')}
+            </span>
+          </div>
         </div>
       </Html>
     </group>
@@ -235,6 +246,7 @@ function RoamingAvatarMesh({
 
 export function LobbyCharacterController({
   lobbyPlayers,
+  lobbyBubbles,
   localSubjectId,
   tableRadius,
   localLobbyTransformRef,
@@ -422,6 +434,7 @@ export function LobbyCharacterController({
         <RoamingAvatarMesh
           key={player.subjectId}
           player={player}
+          bubbleText={lobbyBubbles[player.subjectId]?.text}
           isLocal={player.subjectId === localSubjectId}
           spawnIndex={idx}
           totalPlayers={lobbyPlayers.length}

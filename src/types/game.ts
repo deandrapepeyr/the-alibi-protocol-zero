@@ -91,6 +91,15 @@ export interface LobbyTransform {
 
 export type LobbyTransformMap = Partial<Record<SubjectId, LobbyTransform>>;
 
+export interface LobbyChatMessage {
+  id: string;
+  senderId: SubjectId;
+  senderName: string;
+  text: string;
+}
+
+export type LobbyBubbleMap = Partial<Record<SubjectId, { text: string; createdAt: number }>>;
+
 export interface SignalJamState {
   skipSkillUsed: boolean;
   skippedSubjectId: SubjectId | null;

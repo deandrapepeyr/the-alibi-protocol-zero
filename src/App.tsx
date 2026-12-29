@@ -8,6 +8,7 @@ import { DossierPanel } from './components/ui/DossierPanel';
 import { HowToPlayModal } from './components/ui/HowToPlayModal';
 import { HudOverlay } from './components/ui/HudOverlay';
 import { LobbyOverlay } from './components/ui/LobbyOverlay';
+import { LobbyWaitingDock } from './components/ui/LobbyWaitingDock';
 import { MidnightKillOverlay } from './components/ui/MidnightKillOverlay';
 import { MobileLobbyControls } from './components/ui/MobileLobbyControls';
 import { RoleRevealOverlay } from './components/ui/RoleRevealOverlay';
@@ -83,6 +84,10 @@ export function App() {
     localLobbyTransformRef,
     remoteLobbyTransformsRef,
     updateLocalLobbyTransform,
+    lobbyChatMessages,
+    lobbyBubbles,
+    sendLobbyChat,
+    sendLobbyEmote,
     activeCase,
     localRole,
     saboteurSubjectIds,
@@ -149,6 +154,7 @@ export function App() {
         sceneMode={sceneMode}
         isInLobbyFreeRoam={isInLobbyFreeRoam}
         lobbyPlayers={lobbyPlayers}
+        lobbyBubbles={lobbyBubbles}
         localLobbyTransformRef={localLobbyTransformRef}
         remoteLobbyTransformsRef={remoteLobbyTransformsRef}
         mobileInputRef={mobileInputRef}
@@ -358,6 +364,15 @@ export function App() {
       <MobileLobbyControls
         visible={isInLobbyFreeRoam}
         mobileInputRef={mobileInputRef}
+      />
+
+      {/* Waiting Room Quick Emote & Collapsible Lobby Chat Dock */}
+      <LobbyWaitingDock
+        visible={isInLobbyFreeRoam}
+        localSubjectId={localSubjectId}
+        messages={lobbyChatMessages}
+        onSendChat={sendLobbyChat}
+        onSendEmote={sendLobbyEmote}
       />
     </main>
   );

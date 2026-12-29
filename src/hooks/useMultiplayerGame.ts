@@ -32,6 +32,8 @@ import {
   ConnectionMode,
   EndingOutcome,
   IntroTimelineState,
+  LobbyBubbleMap,
+  LobbyChatMessage,
   LobbyPlayer,
   LobbyTransform,
   LobbyTransformMap,
@@ -121,6 +123,8 @@ export function useMultiplayerGame() {
   const [isJoining, setIsJoining] = useState(false);
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [lobbyPlayers, setLobbyPlayers] = useState<LobbyPlayer[]>([]);
+  const [lobbyChatMessages, setLobbyChatMessages] = useState<LobbyChatMessage[]>([]);
+  const [lobbyBubbles, setLobbyBubbles] = useState<LobbyBubbleMap>({});
   const [nicknamesBySubject, setNicknamesBySubject] = useState<
     Partial<Record<SubjectId, string>>
   >({});
@@ -228,6 +232,7 @@ export function useMultiplayerGame() {
   });
   const remoteLobbyTransformsRef = useRef<LobbyTransformMap>({});
   const lastMoveBroadcastMsRef = useRef<number>(0);
+  const lobbyBubbleTimersRef = useRef<Partial<Record<SubjectId, number>>>({});
 
   const isHostRef = useRef(isHost);
   const sceneModeRef = useRef(sceneMode);
@@ -392,6 +397,28 @@ export function useMultiplayerGame() {
   const clearSoloTimers = useCallback(() => {
     soloSimTimerRef.current.forEach((t) => window.clearTimeout(t));
     soloSimTimerRef.current = [];
+  }, []);
+
+  const pushLobbyBubble = useCallback((subjectId: SubjectId, text: string) => {
+    const clean = text.trim().slice(0, 52);
+    if (!clean) return;
+    const prevTimer = lobbyBubbleTimersRef.current[subjectId];
+    if (prevTimer) window.clearTimeout(prevTimer);
+
+    const createdAt = Date.now();
+    setLobbyBubbles((prev) => ({
+      ...prev,
+      [subjectId]: { text: clean, createdAt },
+    }));
+
+    lobbyBubbleTimersRef.current[subjectId] = window.setTimeout(() => {
+      setLobbyBubbles((prev) => {
+        if (prev[subjectId]?.createdAt !== createdAt) return prev;
+        const next = { ...prev };
+        delete next[subjectId];
+        return next;
+      });
+    }, 3600);
   }, []);
 
   const toggleAudioMute = useCallback(() => {
@@ -1378,6 +1405,8 @@ export function useMultiplayerGame() {
     }
     setRoomCode(null);
     setLobbyPlayers([]);
+    setLobbyChatMessages([]);
+    setLobbyBubbles({});
     setNicknamesBySubject({});
     usedCaseIdsRef.current = [];
     setLobbyError(null);
@@ -1510,6 +1539,21 @@ export function useMultiplayerGame() {
         if (subjectId && transform) {
           remoteLobbyTransformsRef.current[subjectId] = transform;
         }
+      });
+
+      channel.on('broadcast', { event: 'lobby:chat' }, ({ payload }) => {
+        const msg = payload as LobbyChatMessage;
+        if (!msg?.id || !msg?.text) return;
+        setLobbyChatMessages((prev) => [...prev.slice(-39), msg]);
+        pushLobbyBubble(msg.senderId, msg.text);
+        audioEngine.playMessagePing(false);
+      });
+
+      channel.on('broadcast', { event: 'lobby:emote' }, ({ payload }) => {
+        const { subjectId, label } = payload as { subjectId: SubjectId; label: string };
+        if (!subjectId || !label) return;
+        pushLobbyBubble(subjectId, label);
+        audioEngine.playEmotePing();
       });
 
       channel.on('broadcast', { event: 'game:start' }, ({ payload }) => {
@@ -1724,6 +1768,7 @@ export function useMultiplayerGame() {
       applyVoteTiedCutscene,
       applyWrongVoteCutscene,
       clientId,
+      pushLobbyBubble,
       resolveAndBroadcastEnding,
     ]
   );
@@ -1999,6 +2044,48 @@ export function useMultiplayerGame() {
     const currentIndexInRound2 = Math.max(0, totalTurnsCompleted - aliveOrdered.length);
     return aliveOrdered.slice(currentIndexInRound2);
   }, [eliminatedSubjectIds, sceneMode, totalTurnsCompleted, turnOrder, turnRound, votingReady]);
+
+  const sendLobbyChat = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      audioEngine.unlock();
+      audioEngine.playMessagePing(false);
+
+      const msg: LobbyChatMessage = {
+        id: `lobby-chat-${localSubjectId}-${Date.now()}`,
+        senderId: localSubjectId,
+        senderName: getNicknameForSubject(localSubjectId),
+        text: trimmed.slice(0, 140),
+      };
+
+      setLobbyChatMessages((prev) => [...prev.slice(-39), msg]);
+      pushLobbyBubble(localSubjectId, msg.text);
+      broadcastEvent('lobby:chat', msg as unknown as Record<string, unknown>);
+    },
+    [broadcastEvent, getNicknameForSubject, localSubjectId, pushLobbyBubble]
+  );
+
+  const sendLobbyEmote = useCallback(
+    (label: string) => {
+      const clean = label.trim();
+      if (!clean) return;
+      audioEngine.unlock();
+      audioEngine.playEmotePing();
+      pushLobbyBubble(localSubjectId, clean);
+
+      // Also pulse the neon ring under the local character in 3D!
+      const now = performance.now();
+      const nextTransform: LobbyTransform = {
+        ...localLobbyTransformRef.current,
+        emoteAt: now,
+      };
+      localLobbyTransformRef.current = nextTransform;
+      broadcastEvent('lobby:move', { subjectId: localSubjectId, transform: nextTransform });
+      broadcastEvent('lobby:emote', { subjectId: localSubjectId, label: clean });
+    },
+    [broadcastEvent, localSubjectId, pushLobbyBubble]
+  );
 
   const sendPlayerMessage = useCallback(
     (text: string) => {
@@ -2634,11 +2721,15 @@ export function useMultiplayerGame() {
     startNextRound,
     newProtocolPlayAgain,
 
-    // Interactive 3D Lobby Free-Roam Transforms
+    // Interactive 3D Lobby Free-Roam Transforms & Waiting Room Chat/Emotes
     isInLobbyFreeRoam: sceneMode === 'lobby' && roomCode !== null,
     localLobbyTransformRef,
     remoteLobbyTransformsRef,
     updateLocalLobbyTransform,
+    lobbyChatMessages,
+    lobbyBubbles,
+    sendLobbyChat,
+    sendLobbyEmote,
 
     // Secret Word Pair, Multi-Cycle & Elimination
     activeCase,

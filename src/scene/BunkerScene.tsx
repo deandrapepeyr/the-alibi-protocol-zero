@@ -4,6 +4,7 @@ import { buildSubjectConfigs, getTableMetrics } from '../config/subjects';
 import {
   EndingOutcome,
   IntroTimelineState,
+  LobbyBubbleMap,
   LobbyPlayer,
   LobbyTransform,
   LobbyTransformMap,
@@ -28,6 +29,7 @@ interface BunkerSceneProps {
   sceneMode: SceneMode;
   isInLobbyFreeRoam: boolean;
   lobbyPlayers: LobbyPlayer[];
+  lobbyBubbles: LobbyBubbleMap;
   localLobbyTransformRef: MutableRefObject<LobbyTransform>;
   remoteLobbyTransformsRef: MutableRefObject<LobbyTransformMap>;
   mobileInputRef: MutableRefObject<MobileLobbyInput>;
@@ -49,6 +51,7 @@ export function BunkerScene({
   sceneMode,
   isInLobbyFreeRoam,
   lobbyPlayers,
+  lobbyBubbles,
   localLobbyTransformRef,
   remoteLobbyTransformsRef,
   mobileInputRef,
@@ -175,6 +178,7 @@ export function BunkerScene({
           {isInLobbyFreeRoam && (
             <LobbyCharacterController
               lobbyPlayers={lobbyPlayers}
+              lobbyBubbles={lobbyBubbles}
               localSubjectId={localSubjectId}
               tableRadius={tableMetrics.tableRadius}
               localLobbyTransformRef={localLobbyTransformRef}
