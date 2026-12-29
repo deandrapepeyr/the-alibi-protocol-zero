@@ -78,12 +78,38 @@ function GlbAgentModel({
   const seedOffsetRef = useRef(seedOffset);
   const wasJumpingRef = useRef(false);
   const landingSquashTimerRef = useRef(0);
+  const walkBlendRef = useRef(0);
+  const jumpBlendRef = useRef(0);
 
-  // Independent skinned clone + automatic bounding-box normalization
-  const { clonedScene, normScale, centerOffset } = useMemo(() => {
+  // Scratch math objects to avoid per-frame GC allocations
+  const scratchRootQuat = useMemo(() => new THREE.Quaternion(), []);
+  const scratchParentQuat = useMemo(() => new THREE.Quaternion(), []);
+  const scratchDeltaQuat = useMemo(() => new THREE.Quaternion(), []);
+  const scratchAxis = useMemo(() => new THREE.Vector3(), []);
+
+  // Independent skinned clone + automatic bounding-box normalization + humanoid bone lookup
+  const { clonedScene, normScale, centerOffset, rigBones } = useMemo(() => {
     const clone = SkeletonUtils.clone(scene) as THREE.Group;
 
-    // Preserve all original textures/materials; enable shadows & prevent skinned frustum pop-out
+    const foundBones: {
+      lThigh: THREE.Object3D | null;
+      rThigh: THREE.Object3D | null;
+      lKnee: THREE.Object3D | null;
+      rKnee: THREE.Object3D | null;
+      lShoulder: THREE.Object3D | null;
+      rShoulder: THREE.Object3D | null;
+      spine: THREE.Object3D | null;
+    } = {
+      lThigh: null,
+      rThigh: null,
+      lKnee: null,
+      rKnee: null,
+      lShoulder: null,
+      rShoulder: null,
+      spine: null,
+    };
+
+    // Preserve all original textures/materials; enable shadows & locate main rig bones
     clone.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
@@ -92,6 +118,22 @@ function GlbAgentModel({
         if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
           mesh.frustumCulled = false;
         }
+      }
+      const n = child.name;
+      if (n === 'L_thigh_JNT_075' || /l_?thigh|left_?upleg/i.test(n)) {
+        foundBones.lThigh = child;
+      } else if (n === 'R_thigh_JNT_080' || /r_?thigh|right_?upleg/i.test(n)) {
+        foundBones.rThigh = child;
+      } else if (n === 'L_knee_JNT_076' || (/l_?knee|left_?leg$/i.test(n) && !/_0$/.test(n))) {
+        foundBones.lKnee = child;
+      } else if (n === 'R_knee_JNT_081' || (/r_?knee|right_?leg$/i.test(n) && !/_0$/.test(n))) {
+        foundBones.rKnee = child;
+      } else if (n === 'L_shoulder_JNT_021' || /l_?shoulder|left_?arm$/i.test(n)) {
+        foundBones.lShoulder = child;
+      } else if (n === 'R_shoulder_JNT_048' || /r_?shoulder|right_?arm$/i.test(n)) {
+        foundBones.rShoulder = child;
+      } else if (n === 'spine1_JNT_015' || /^spine1/i.test(n)) {
+        foundBones.spine = child;
       }
     });
 
@@ -114,6 +156,7 @@ function GlbAgentModel({
         -box.min.y * scale,
         -center.z * scale,
       ] as [number, number, number],
+      rigBones: foundBones,
     };
   }, [pose, scene]);
 
@@ -142,7 +185,7 @@ function GlbAgentModel({
     const t = clock.getElapsedTime();
     const damp = 1 - Math.exp(-dt * 12);
 
-    // Advance embedded GLB skeletal animation every frame (~1.0 idle, 1.8 walking, 0 eliminated)
+    // 1. Advance embedded GLB skeletal idle animation every frame
     if (mixerRef.current && !isEliminated) {
       const speed = isMoving && !isJumping ? 1.8 : isJumping ? 1.25 : 1.0;
       mixerRef.current.update(dt * speed);
@@ -150,7 +193,65 @@ function GlbAgentModel({
 
     if (!groupRef.current) return;
 
-    // Detect jump landing for responsive brief squash
+    // 2. Smooth blend weights for walk & jump procedural skeletal overlays
+    walkBlendRef.current = THREE.MathUtils.lerp(
+      walkBlendRef.current,
+      pose === 'standing' && isMoving && !isJumping ? 1 : 0,
+      1 - Math.exp(-dt * 10)
+    );
+    jumpBlendRef.current = THREE.MathUtils.lerp(
+      jumpBlendRef.current,
+      pose === 'standing' && isJumping ? 1 : 0,
+      1 - Math.exp(-dt * 12)
+    );
+
+    // Coordinate-system-independent pitch rotation around character's horizontal Right axis (+X)
+    const applyCharacterPitch = (bone: THREE.Object3D | null, angleRad: number) => {
+      if (!bone || !bone.parent || Math.abs(angleRad) < 0.001) return;
+      groupRef.current!.getWorldQuaternion(scratchRootQuat);
+      bone.parent.getWorldQuaternion(scratchParentQuat);
+      scratchAxis
+        .set(1, 0, 0)
+        .applyQuaternion(scratchRootQuat)
+        .applyQuaternion(scratchParentQuat.invert())
+        .normalize();
+      scratchDeltaQuat.setFromAxisAngle(scratchAxis, angleRad);
+      bone.quaternion.premultiply(scratchDeltaQuat);
+    };
+
+    // Ensure world matrices are fresh after mixer.update before additive bone rotations
+    groupRef.current.updateMatrixWorld(true);
+
+    if (pose === 'seated') {
+      // Natural seated bend on thighs & knees for Penthouse chairs
+      applyCharacterPitch(rigBones.lThigh, -1.22);
+      applyCharacterPitch(rigBones.rThigh, -1.22);
+      applyCharacterPitch(rigBones.lKnee, 1.22);
+      applyCharacterPitch(rigBones.rKnee, 1.22);
+    } else {
+      const wb = walkBlendRef.current;
+      const jb = jumpBlendRef.current;
+      const walkPhase = t * 10 + seedOffset;
+
+      // Leg stride + knee bend + counter-swinging arms during walk, plus airborne jump tuck!
+      const lThighPitch = Math.sin(walkPhase) * 0.58 * wb - 0.42 * jb;
+      const rThighPitch = -Math.sin(walkPhase) * 0.58 * wb - 0.25 * jb;
+      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.55 * wb + 0.62 * jb;
+      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.55 * wb + 0.45 * jb;
+      const lArmPitch = -Math.sin(walkPhase) * 0.42 * wb - 0.55 * jb;
+      const rArmPitch = Math.sin(walkPhase) * 0.42 * wb - 0.45 * jb;
+      const spinePitch = 0.08 * wb - 0.06 * jb;
+
+      applyCharacterPitch(rigBones.lThigh, lThighPitch);
+      applyCharacterPitch(rigBones.rThigh, rThighPitch);
+      applyCharacterPitch(rigBones.lKnee, lKneePitch);
+      applyCharacterPitch(rigBones.rKnee, rKneePitch);
+      applyCharacterPitch(rigBones.lShoulder, lArmPitch);
+      applyCharacterPitch(rigBones.rShoulder, rArmPitch);
+      applyCharacterPitch(rigBones.spine, spinePitch);
+    }
+
+    // 3. Detect jump landing for responsive brief squash
     if (wasJumpingRef.current && !isJumping) {
       landingSquashTimerRef.current = 0.14;
     }
@@ -166,8 +267,7 @@ function GlbAgentModel({
     }
 
     if (pose === 'seated') {
-      // Lower cleanly into the Penthouse chair so torso & head rise naturally above the glass table
-      const seatedY = isEliminated ? -0.34 : -0.18;
+      const seatedY = isEliminated ? -0.34 : -0.26;
       groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, seatedY, damp);
       groupRef.current.rotation.x = THREE.MathUtils.lerp(
         groupRef.current.rotation.x,
@@ -183,7 +283,7 @@ function GlbAgentModel({
       return;
     }
 
-    // ================= STANDING / WALK / JUMP PROCEDURAL MOTION =================
+    // 4. Whole-body procedural walk bounce, sway, lean & jump stretch
     let targetY = 0;
     let targetRotX = 0;
     let targetRotZ = 0;
@@ -192,7 +292,6 @@ function GlbAgentModel({
     let targetScaleZ = 1;
 
     if (isJumping) {
-      // Airborne vertical stretch & subtle dynamic tilt
       targetY = 0.02;
       targetRotX = -0.07;
       targetRotZ = 0;
@@ -200,20 +299,17 @@ function GlbAgentModel({
       targetScaleY = 1.08;
       targetScaleZ = 0.95;
     } else if (landingSquashTimerRef.current > 0) {
-      // Brief soft landing squash
       targetY = -0.02;
       targetRotX = 0.05;
       targetScaleX = 1.06;
       targetScaleY = 0.92;
       targetScaleZ = 1.06;
     } else if (isMoving) {
-      // Lively walk cycle bounce, left-right stride sway & forward lean
       const phase = t * 10 + seedOffset;
-      targetY = (Math.sin(phase) * 0.5 + 0.5) * 0.06;
+      targetY = (Math.sin(phase * 2) * 0.5 + 0.5) * 0.06;
       targetRotZ = Math.sin(phase) * 0.04;
       targetRotX = 0.08;
     } else {
-      // Calm idle breathing return
       targetY = 0;
       targetRotX = 0;
       targetRotZ = 0;
