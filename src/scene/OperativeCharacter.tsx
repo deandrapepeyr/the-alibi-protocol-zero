@@ -168,11 +168,11 @@ function GlbAgentModel({
     if (pose === 'seated' && foundBones.cog) {
       const cogPos = new THREE.Vector3();
       foundBones.cog.getWorldPosition(cogPos);
-      // Place COG pelvis at (x=0, y=0.56m right above 0.495m cushion, z=0.02m so knees clear +0.27m seat front)
+      // Place COG pelvis at (x=0, y=0.60m cleanly above 0.495m cushion, z=0.05m so knees clear +0.27m seat front)
       seatedOffset = [
         -cogPos.x * scale,
-        0.56 - cogPos.y * scale,
-        0.02 - cogPos.z * scale,
+        0.6 - cogPos.y * scale,
+        0.05 - cogPos.z * scale,
       ];
     }
 
@@ -216,10 +216,11 @@ function GlbAgentModel({
     const t = clock.getElapsedTime();
     const damp = 1 - Math.exp(-dt * 12);
 
-    // 1. Advance embedded GLB skeletal idle animation every frame
-    if (mixerRef.current && !isEliminated) {
-      const speed =
-        pose === 'seated'
+    // 1. Advance embedded GLB skeletal animation every frame (even dt=0 when eliminated so mixer resets bones cleanly!)
+    if (mixerRef.current) {
+      const speed = isEliminated
+        ? 0
+        : pose === 'seated'
           ? isTyping
             ? 1.35
             : 0.75
@@ -275,21 +276,20 @@ function GlbAgentModel({
     groupRef.current.updateMatrixWorld(true);
 
     if (pose === 'seated') {
-      // Natural seated pose ON TOP of the 0.495m chair cushion (zero clipping!):
-      // Pelvis (COG) is already aligned at y=0.56m, z=0.02m via centerOffset.
-      // Bend thighs forward (-1.45 rad) along seat cushion, knees downward (+1.45 rad) in front of seat edge!
+      // Apply seated bend directly ON TOP of Take 001's fresh symmetric standing frame (resetToRest=false)!
+      // Both thighs bend identically forward (-1.38 rad) above the cushion; both knees bend 90° down (+1.38 rad) in front of seat!
       const typingNod = isTyping ? Math.sin(t * 10) * 0.04 : 0;
       applyPitchFromRest(
         rigBones.spine,
         isEliminated ? 0.14 : isActiveSpeaker ? 0.05 + typingNod : typingNod,
-        true
+        false
       );
-      applyPitchFromRest(rigBones.lThigh, -1.45, true);
-      applyPitchFromRest(rigBones.rThigh, -1.45, true);
-      applyPitchFromRest(rigBones.lKnee, 1.45, true);
-      applyPitchFromRest(rigBones.rKnee, 1.45, true);
-      applyPitchFromRest(rigBones.lShoulder, isTyping ? -0.52 + typingNod : -0.38, true);
-      applyPitchFromRest(rigBones.rShoulder, isTyping ? -0.52 - typingNod : -0.38, true);
+      applyPitchFromRest(rigBones.lThigh, -1.38, false);
+      applyPitchFromRest(rigBones.rThigh, -1.38, false);
+      applyPitchFromRest(rigBones.lKnee, 1.38, false);
+      applyPitchFromRest(rigBones.rKnee, 1.38, false);
+      applyPitchFromRest(rigBones.lShoulder, isTyping ? -0.45 + typingNod : -0.32, false);
+      applyPitchFromRest(rigBones.rShoulder, isTyping ? -0.45 - typingNod : -0.32, false);
 
       const seatedY = isEliminated ? -0.05 : 0;
       groupRef.current.position.x = isGlitching
@@ -325,13 +325,13 @@ function GlbAgentModel({
       const rArmPitch = Math.sin(walkPhase) * 0.36 * wb - 0.38 * jb;
       const spinePitch = 0.06 * wb - 0.05 * jb;
 
-      applyPitchFromRest(rigBones.spine, spinePitch, true);
-      applyPitchFromRest(rigBones.lThigh, lThighPitch, true);
-      applyPitchFromRest(rigBones.rThigh, rThighPitch, true);
-      applyPitchFromRest(rigBones.lKnee, lKneePitch, true);
-      applyPitchFromRest(rigBones.rKnee, rKneePitch, true);
-      applyPitchFromRest(rigBones.lShoulder, lArmPitch, true);
-      applyPitchFromRest(rigBones.rShoulder, rArmPitch, true);
+      applyPitchFromRest(rigBones.spine, spinePitch, false);
+      applyPitchFromRest(rigBones.lThigh, lThighPitch, false);
+      applyPitchFromRest(rigBones.rThigh, rThighPitch, false);
+      applyPitchFromRest(rigBones.lKnee, lKneePitch, false);
+      applyPitchFromRest(rigBones.rKnee, rKneePitch, false);
+      applyPitchFromRest(rigBones.lShoulder, lArmPitch, false);
+      applyPitchFromRest(rigBones.rShoulder, rArmPitch, false);
     }
 
     // Detect jump landing for responsive brief squash
