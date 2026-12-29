@@ -12,10 +12,8 @@ import {
 import { OperativeCharacter } from './OperativeCharacter';
 
 export interface MobileLobbyInput {
-  forward: boolean;
-  backward: boolean;
-  left: boolean;
-  right: boolean;
+  joyX: number; // -1..1 analog horizontal axis
+  joyY: number; // -1..1 analog vertical axis (-1 = forward, +1 = backward)
   jumpRequested: boolean;
   emoteRequested: boolean;
 }
@@ -345,14 +343,15 @@ export function LobbyCharacterController({
       }
     }
 
-    let moveX = 0;
-    let moveZ = 0;
-    if (keys['KeyW'] || keys['ArrowUp'] || mobile.forward) moveZ -= 1;
-    if (keys['KeyS'] || keys['ArrowDown'] || mobile.backward) moveZ += 1;
-    if (keys['KeyA'] || keys['ArrowLeft'] || mobile.left) moveX -= 1;
-    if (keys['KeyD'] || keys['ArrowRight'] || mobile.right) moveX += 1;
+    let moveX = Math.abs(mobile.joyX) > 0.08 ? mobile.joyX : 0;
+    let moveZ = Math.abs(mobile.joyY) > 0.08 ? mobile.joyY : 0;
+    if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
 
-    const isMoving = moveX !== 0 || moveZ !== 0;
+    const mag = Math.hypot(moveX, moveZ);
+    const isMoving = mag > 0.08;
     const cur = localLobbyTransformRef.current;
 
     let nextX = cur.x;
@@ -360,11 +359,11 @@ export function LobbyCharacterController({
     let nextRotY = cur.rotY;
 
     if (isMoving) {
-      const len = Math.hypot(moveX, moveZ);
-      const nx = moveX / len;
-      const nz = moveZ / len;
-      nextX += nx * MOVE_SPEED * dt;
-      nextZ += nz * MOVE_SPEED * dt;
+      const clampedMag = Math.min(1, mag);
+      const nx = moveX / mag;
+      const nz = moveZ / mag;
+      nextX += nx * MOVE_SPEED * clampedMag * dt;
+      nextZ += nz * MOVE_SPEED * clampedMag * dt;
 
       const desiredRotY = Math.atan2(nx, nz);
       nextRotY = lerpAngle(cur.rotY, desiredRotY, 1 - Math.exp(-dt * 12));

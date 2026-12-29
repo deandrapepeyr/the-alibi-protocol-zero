@@ -79,7 +79,7 @@ export function TerminalChat({
 
   return (
     <aside
-      className={`fixed bottom-4 left-4 z-30 w-[calc(100%-6.5rem)] sm:w-[400px] font-sans transition-all duration-500 ${
+      className={`fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-30 w-[calc(100%-5.25rem)] max-w-[330px] sm:w-[390px] sm:max-w-none font-sans transition-all duration-500 pb-[env(safe-area-inset-bottom)] ${
         visible
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 translate-y-6 pointer-events-none'
@@ -87,7 +87,7 @@ export function TerminalChat({
     >
       <div className="rounded-2xl bg-neutral-950/45 backdrop-blur-2xl border border-white/10 shadow-xl overflow-hidden">
         {/* Minimal header: active turn indicator + timer */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.07]">
+        <div className="flex items-center justify-between px-3 py-2 sm:px-4 sm:py-2.5 border-b border-white/[0.07]">
           <div className="flex items-center gap-2 min-w-0">
             <span
               className="w-2 h-2 rounded-full shrink-0"
@@ -126,7 +126,7 @@ export function TerminalChat({
         {/* Clean message feed (no timestamps, no boxy borders) */}
         <div
           ref={scrollRef}
-          className="terminal-scroll h-44 sm:h-52 overflow-y-auto px-4 py-3 space-y-3"
+          className="terminal-scroll h-28 sm:h-48 overflow-y-auto px-3 py-2 sm:px-4 sm:py-3 space-y-2 sm:space-y-3"
         >
           {messages.length === 0 && (
             <p className="text-xs text-neutral-500 italic">

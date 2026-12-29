@@ -65,20 +65,20 @@ export function HudOverlay({
 
       {/* Minimal Frosted Glass Top-Left Bar */}
       {sceneMode !== 'lobby' && !isCutscene && (
-        <header className="pointer-events-none fixed top-4 left-4 z-30 flex flex-col items-start gap-2 font-sans">
-          <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-neutral-950/45 backdrop-blur-2xl border border-white/10 shadow-xl">
+        <header className="pointer-events-none fixed top-3 left-3 sm:top-4 sm:left-4 z-30 flex flex-col items-start gap-1.5 sm:gap-2 font-sans">
+          <div className="flex items-center gap-2 sm:gap-2.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-neutral-950/45 backdrop-blur-2xl border border-white/10 shadow-xl">
             <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
+              className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 ${
                 isEmergency || isReveal || isBlackout || sabotageGlitchActive
                   ? 'bg-red-500 shadow-[0_0_10px_#ff1e38] animate-ping'
                   : 'bg-amber-400 shadow-[0_0_8px_rgba(245,185,81,0.7)]'
               }`}
             />
-            <span className="text-xs font-bold tracking-[0.14em] text-white">
+            <span className="text-[11px] sm:text-xs font-bold tracking-[0.12em] sm:tracking-[0.14em] text-white">
               THE ALIBI
             </span>
             <span className="h-3 w-px bg-white/15" />
-            <span className="text-[11px] font-medium text-neutral-300 tabular-nums">
+            <span className="text-[10px] sm:text-[11px] font-medium text-neutral-300 tabular-nums">
               C{cycle} · R{turnRound}/2
             </span>
             {isSpectator && (
@@ -102,8 +102,8 @@ export function HudOverlay({
 
       {/* ================= ENDING REVEAL OVERLAY ================= */}
       {isReveal && endingOutcome && (
-        <div className="fixed inset-x-0 top-20 sm:top-24 z-40 flex justify-center px-4 pointer-events-none font-sans">
-          <div className="pointer-events-auto w-full max-w-xl rounded-3xl bg-neutral-950/75 backdrop-blur-2xl border border-white/10 p-6 sm:p-7 text-center shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none font-sans">
+          <div className="pointer-events-auto w-full max-w-sm sm:max-w-xl max-h-[82dvh] overflow-y-auto terminal-scroll rounded-2xl sm:rounded-3xl bg-neutral-950/75 backdrop-blur-2xl border border-white/10 p-5 sm:p-7 text-center shadow-2xl space-y-4 sm:space-y-5">
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] text-[11px] font-semibold tracking-[0.14em] uppercase">
                 {isJokerWin ? (

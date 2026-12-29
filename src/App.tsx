@@ -16,10 +16,8 @@ import { MobileLobbyInput } from './scene/LobbyCharacterController';
 
 export function App() {
   const mobileInputRef = useRef<MobileLobbyInput>({
-    forward: false,
-    backward: false,
-    left: false,
-    right: false,
+    joyX: 0,
+    joyY: 0,
     jumpRequested: false,
     emoteRequested: false,
   });
@@ -97,7 +95,7 @@ export function App() {
   } = useMultiplayerGame();
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#050608]">
+    <main className="relative w-full h-[100dvh] overflow-hidden bg-[#050608]">
       {/* 3D WebGL Secret Midnight Penthouse (dynamically scales 5..12 chairs + Free-Roam Lobby) */}
       <BunkerScene
         sceneMode={sceneMode}

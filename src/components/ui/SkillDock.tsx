@@ -61,7 +61,7 @@ export function SkillDock({
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-30 flex flex-col items-end gap-3 font-sans">
+    <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-30 flex flex-col items-end gap-2.5 sm:gap-3 font-sans pb-[env(safe-area-inset-bottom)]">
       {/* Floating Target Pill List for SIGNAL JAM */}
       {canUseSignalJam && jamOpen && (
         <div className="w-52 rounded-2xl bg-neutral-950/75 backdrop-blur-2xl border border-white/10 shadow-2xl p-2 space-y-1">
@@ -114,7 +114,7 @@ export function SkillDock({
                 onTriggerGlitchScreen();
               }}
               aria-label="Trigger Glitch"
-              className="w-12 h-12 rounded-full flex items-center justify-center bg-neutral-950/55 backdrop-blur-2xl border border-white/15 text-neutral-200 hover:bg-white/15 hover:text-white shadow-xl transition-all active:scale-95 cursor-pointer"
+              className="w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center bg-neutral-950/55 backdrop-blur-2xl border border-white/15 text-neutral-200 hover:bg-white/15 hover:text-white shadow-xl transition-all active:scale-95 cursor-pointer"
             >
               <ZapOff className="w-4 h-4" />
             </button>
@@ -133,7 +133,7 @@ export function SkillDock({
                 setJamOpen((prev) => !prev);
               }}
               aria-label="Signal Jam"
-              className={`w-14 h-14 rounded-full flex items-center justify-center backdrop-blur-2xl border shadow-2xl transition-all active:scale-95 cursor-pointer ${
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center backdrop-blur-2xl border shadow-2xl transition-all active:scale-95 cursor-pointer ${
                 jamOpen
                   ? 'bg-red-600/80 border-red-300/70 text-white shadow-[0_0_28px_rgba(239,68,68,0.55)]'
                   : 'bg-red-950/70 border-red-500/45 text-red-200 hover:bg-red-600/60 hover:text-white shadow-[0_0_22px_rgba(220,38,38,0.35)]'

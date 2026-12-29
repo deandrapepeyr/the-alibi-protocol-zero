@@ -59,7 +59,7 @@ export function DemoControls({
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const glassBtn =
-    'w-10 h-10 rounded-full flex items-center justify-center bg-neutral-950/45 backdrop-blur-2xl border border-white/10 text-neutral-200 hover:bg-white/15 hover:text-white shadow-xl transition-all cursor-pointer';
+    'w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-neutral-950/45 backdrop-blur-2xl border border-white/10 text-neutral-200 hover:bg-white/15 hover:text-white shadow-xl transition-all cursor-pointer';
 
   const audioButton = (
     <button
@@ -80,15 +80,15 @@ export function DemoControls({
 
   // During Lobby and cinematic cutscenes, show only the circular Audio button
   if (sceneMode === 'lobby' || sceneMode === 'wrong_vote' || sceneMode === 'kill_reveal') {
-    return <div className="fixed top-4 right-4 z-50 font-sans">{audioButton}</div>;
+    return <div className="fixed top-3 right-3 sm:top-4 sm:right-4 z-50 font-sans">{audioButton}</div>;
   }
 
   const flagTargets = aliveSeats.length > 0 ? aliveSeats : activeSeats.length > 0 ? activeSeats : SUBJECT_IDS;
   const isEmergency = sceneMode === 'emergency';
 
   return (
-    <div className="fixed top-4 right-4 z-30 flex flex-col items-end gap-2 font-sans">
-      <div className="flex items-center gap-2">
+    <div className="fixed top-3 right-3 sm:top-4 sm:right-4 z-30 flex flex-col items-end gap-2 font-sans">
+      <div className="flex items-center gap-1.5 sm:gap-2">
         {/* Audio Mute/Unmute */}
         {audioButton}
 
@@ -129,7 +129,7 @@ export function DemoControls({
           aria-label="Open voting"
           className={
             votingReady
-              ? 'h-10 px-3.5 rounded-full flex items-center gap-1.5 bg-amber-400/20 backdrop-blur-2xl border border-amber-300/45 text-amber-100 hover:bg-amber-400/30 shadow-xl transition-all cursor-pointer text-xs font-semibold'
+              ? 'h-8 sm:h-10 px-2.5 sm:px-3.5 rounded-full flex items-center gap-1 sm:gap-1.5 bg-amber-400/20 backdrop-blur-2xl border border-amber-300/45 text-amber-100 hover:bg-amber-400/30 shadow-xl transition-all cursor-pointer text-[11px] sm:text-xs font-semibold'
               : glassBtn
           }
         >

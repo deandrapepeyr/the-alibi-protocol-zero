@@ -42,7 +42,7 @@ export function MidnightKillOverlay({
 
   if (isSaboteurHunting) {
     return (
-      <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3 font-sans">
+      <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2.5 sm:gap-3 font-sans pb-[env(safe-area-inset-bottom)]">
         {/* Clean Target Picker Popover (appears on clicking the circular KILL button) */}
         {pickerOpen && (
           <div className="w-56 rounded-2xl bg-neutral-950/80 backdrop-blur-2xl border border-red-500/30 shadow-2xl p-2 space-y-1">
@@ -92,7 +92,7 @@ export function MidnightKillOverlay({
               setPickerOpen((prev) => !prev);
             }}
             aria-label="Midnight Kill"
-            className="relative w-16 h-16 rounded-full flex flex-col items-center justify-center bg-red-600/85 hover:bg-red-500/90 border border-red-300/60 text-white shadow-[0_0_32px_rgba(239,68,68,0.65)] transition-all active:scale-95 cursor-pointer"
+            className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex flex-col items-center justify-center bg-red-600/85 hover:bg-red-500/90 border border-red-300/60 text-white shadow-[0_0_32px_rgba(239,68,68,0.65)] transition-all active:scale-95 cursor-pointer"
           >
             <span className="pointer-events-none absolute inset-0 rounded-full border-2 border-red-400/60 animate-ping" />
             <Crosshair className="w-5 h-5" />
