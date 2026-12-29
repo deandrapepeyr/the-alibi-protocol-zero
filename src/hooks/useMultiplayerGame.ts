@@ -235,6 +235,7 @@ export function useMultiplayerGame() {
   const lobbyBubbleTimersRef = useRef<Partial<Record<SubjectId, number>>>({});
 
   const isHostRef = useRef(isHost);
+  const selectedCategoryRef = useRef(selectedCategory);
   const sceneModeRef = useRef(sceneMode);
   const messagesRef = useRef(messages);
   const votesRef = useRef(votes);
@@ -254,6 +255,9 @@ export function useMultiplayerGame() {
   useEffect(() => {
     isHostRef.current = isHost;
   }, [isHost]);
+  useEffect(() => {
+    selectedCategoryRef.current = selectedCategory;
+  }, [selectedCategory]);
   useEffect(() => {
     sceneModeRef.current = sceneMode;
   }, [sceneMode]);
@@ -941,6 +945,16 @@ export function useMultiplayerGame() {
       jamProcessedForTurnRef.current = null;
 
       if (isHostRef.current) {
+        const excludeIds = usedCaseIdsRef.current.includes(activeCaseRef.current.id)
+          ? usedCaseIdsRef.current
+          : [...usedCaseIdsRef.current, activeCaseRef.current.id];
+        const nextWordPair = pickRandomWordPair(selectedCategoryRef.current, excludeIds);
+        if (!usedCaseIdsRef.current.includes(nextWordPair.id)) {
+          usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
+        }
+        setActiveCase(nextWordPair);
+        broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
+
         const shuffledNext = shuffleSubjects(remainingAlive);
         const nextTurnPayload: TurnChangePayload = {
           turnOrder: shuffledNext,
@@ -1156,6 +1170,16 @@ export function useMultiplayerGame() {
         jamProcessedForTurnRef.current = null;
 
         if (isHostRef.current) {
+          const excludeIds = usedCaseIdsRef.current.includes(activeCaseRef.current.id)
+            ? usedCaseIdsRef.current
+            : [...usedCaseIdsRef.current, activeCaseRef.current.id];
+          const nextWordPair = pickRandomWordPair(selectedCategoryRef.current, excludeIds);
+          if (!usedCaseIdsRef.current.includes(nextWordPair.id)) {
+            usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
+          }
+          setActiveCase(nextWordPair);
+          broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
+
           const shuffledNext = shuffleSubjects(remainingAlive);
           const nextTurnPayload: TurnChangePayload = {
             turnOrder: shuffledNext,
@@ -1172,7 +1196,7 @@ export function useMultiplayerGame() {
         appendMessage({
           id: `cycle-start-${nextCycle}-${Date.now()}`,
           sender: 'SYSTEM',
-          text: `DAYA KEMBALI PULIH // CYCLE ${nextCycle} DIMULAI (${remainingAlive.length} SUBJEK TERSISA, URUTAN BICARA DIACAK).`,
+          text: `CYCLE ${nextCycle} DIMULAI — KATA RAHASIA BARU DIBAGIKAN (${remainingAlive.length} PEMAIN TERSISA, IMPOSTOR TETAP SAMA).`,
           timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
         });
       }, 3500);
@@ -1631,6 +1655,16 @@ export function useMultiplayerGame() {
 
       channel.on('broadcast', { event: 'cycle:vote_tied' }, () => {
         applyVoteTiedCutscene();
+      });
+
+      channel.on('broadcast', { event: 'cycle:new_word' }, ({ payload }) => {
+        const { caseId } = payload as { caseId: string };
+        if (!caseId) return;
+        const nextWordPair = getWordPairById(caseId);
+        if (!usedCaseIdsRef.current.includes(nextWordPair.id)) {
+          usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
+        }
+        setActiveCase(nextWordPair);
       });
 
       channel.on('broadcast', { event: 'cycle:wrong_vote' }, ({ payload }) => {
