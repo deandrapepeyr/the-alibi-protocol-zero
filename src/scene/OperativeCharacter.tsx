@@ -334,31 +334,23 @@ function GlbAgentModel({
 
     if (wb > 0.01 || jb > 0.01) {
       const stride = Math.sin(walkPhase);
-      const lThighPitch = stride * 0.56 * wb - 0.38 * jb;
-      const rThighPitch = -stride * 0.56 * wb - 0.24 * jb;
-      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.52 * wb + 0.52 * jb;
-      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.52 * wb + 0.38 * jb;
+      const lThighPitch = stride * 0.54 * wb - 0.36 * jb;
+      const rThighPitch = -stride * 0.54 * wb - 0.24 * jb;
+      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.5 * wb + 0.5 * jb;
+      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.5 * wb + 0.36 * jb;
 
-      // Expressive clavicle + shoulder counter-swing + dynamic elbow bend clearly visible from 3rd-person!
-      const lClaviclePitch = -stride * 0.22 * wb - 0.18 * jb;
-      const rClaviclePitch = stride * 0.22 * wb - 0.15 * jb;
-      const lArmPitch = -stride * 0.95 * wb - 0.85 * jb;
-      const rArmPitch = stride * 0.95 * wb - 0.72 * jb;
-      const lElbowPitch = -(0.45 + Math.max(0, -stride) * 0.65) * wb - 0.75 * jb;
-      const rElbowPitch = -(0.45 + Math.max(0, stride) * 0.65) * wb - 0.65 * jb;
-      const spinePitch = 0.08 * wb - 0.06 * jb;
+      // Gentle, natural shoulder counter-swing (leaves Take 001's natural elbow & clavicle bend intact!)
+      const lArmPitch = -stride * 0.34 * wb - 0.22 * jb;
+      const rArmPitch = stride * 0.34 * wb - 0.22 * jb;
+      const spinePitch = 0.06 * wb - 0.04 * jb;
 
       applyPitchFromRest(rigBones.spine, spinePitch, false);
       applyPitchFromRest(rigBones.lThigh, lThighPitch, false);
       applyPitchFromRest(rigBones.rThigh, rThighPitch, false);
       applyPitchFromRest(rigBones.lKnee, lKneePitch, false);
       applyPitchFromRest(rigBones.rKnee, rKneePitch, false);
-      applyPitchFromRest(rigBones.lClavicle, lClaviclePitch, false);
-      applyPitchFromRest(rigBones.rClavicle, rClaviclePitch, false);
       applyPitchFromRest(rigBones.lShoulder, lArmPitch, false);
       applyPitchFromRest(rigBones.rShoulder, rArmPitch, false);
-      applyPitchFromRest(rigBones.lElbow, lElbowPitch, false);
-      applyPitchFromRest(rigBones.rElbow, rElbowPitch, false);
     }
 
     // Detect jump landing for responsive brief squash
