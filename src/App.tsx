@@ -1,12 +1,14 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { CinematicEventOverlay } from './components/ui/CinematicEventOverlay';
 import { CinematicSubtitle } from './components/ui/CinematicSubtitle';
 import { DemoControls } from './components/ui/DemoControls';
 import { DossierPanel } from './components/ui/DossierPanel';
+import { HowToPlayModal } from './components/ui/HowToPlayModal';
 import { HudOverlay } from './components/ui/HudOverlay';
 import { LobbyOverlay } from './components/ui/LobbyOverlay';
 import { MidnightKillOverlay } from './components/ui/MidnightKillOverlay';
 import { MobileLobbyControls } from './components/ui/MobileLobbyControls';
+import { RoleRevealOverlay } from './components/ui/RoleRevealOverlay';
 import { SkillDock } from './components/ui/SkillDock';
 import { TerminalChat } from './components/ui/TerminalChat';
 import { VotingPanel } from './components/ui/VotingPanel';
@@ -15,6 +17,7 @@ import { BunkerScene } from './scene/BunkerScene';
 import { MobileLobbyInput } from './scene/LobbyCharacterController';
 
 export function App() {
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const mobileInputRef = useRef<MobileLobbyInput>({
     joyX: 0,
     joyY: 0,
@@ -58,6 +61,8 @@ export function App() {
     cycle,
     killTimer,
     cinematicEvent,
+    roleRevealVisible,
+    dismissRoleReveal,
     executeSaboteurKill,
     sabotageUsed,
     sabotageGlitchActive,
@@ -134,9 +139,10 @@ export function App() {
         onNewProtocol={isHost ? newProtocolPlayAgain : leaveRoom}
       />
 
-      {/* Clean Single Frosted-Glass Secret Word Card */}
+      {/* Clean Single Frosted-Glass Secret Word & Role Card */}
       <DossierPanel
         sceneMode={sceneMode}
+        localRole={localRole}
         fellowSaboteurs={fellowSaboteurs}
         secretWord={localSecretWord}
         currentPrompt={currentPrompt}
@@ -177,6 +183,7 @@ export function App() {
           onJoinRoom={joinRoom}
           onLeaveRoom={leaveRoom}
           onStartProtocol={startProtocol}
+          onOpenTutorial={() => setTutorialOpen(true)}
         />
       )}
 
@@ -205,6 +212,7 @@ export function App() {
         onEmergencySpotlight={triggerEmergencySpotlight}
         onRevealGlitch={triggerRevealGlitch}
         onOpenVoting={() => toggleVotingPanel(true)}
+        onOpenTutorial={() => setTutorialOpen(true)}
         onLeaveRoom={leaveRoom}
       />
 
@@ -263,6 +271,22 @@ export function App() {
 
       {/* Full-Screen Cinematic Cutscene Overlays (WRONG_VOTE & KILL_REVEAL) */}
       <CinematicEventOverlay event={cinematicEvent} />
+
+      {/* Dramatic Match-Start Role Reveal Overlay (CREW / SABOTEUR / JOKER) */}
+      <RoleRevealOverlay
+        visible={roleRevealVisible && sceneMode === 'main'}
+        localRole={localRole}
+        secretWord={localSecretWord}
+        fellowSaboteurs={fellowSaboteurs}
+        getDisplayName={getDisplayName}
+        onDismiss={dismissRoleReveal}
+      />
+
+      {/* How to Play & Roles Guide Modal */}
+      <HowToPlayModal
+        open={tutorialOpen}
+        onClose={() => setTutorialOpen(false)}
+      />
       {/* Touch-Only Mobile Controls for Interactive 3D Lobby Free-Roam */}
       <MobileLobbyControls
         visible={isInLobbyFreeRoam}

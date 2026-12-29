@@ -1,8 +1,10 @@
 import { FormEvent, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   Check,
   Copy,
+  HelpCircle,
   Play,
   Plus,
   Radio,
@@ -34,6 +36,7 @@ interface LobbyOverlayProps {
   onJoinRoom: (code: string, nickname: string) => void;
   onLeaveRoom: () => void;
   onStartProtocol: () => void;
+  onOpenTutorial: () => void;
 }
 
 const CATEGORIES: WordCategory[] = ['all', 'food', 'social', 'popculture'];
@@ -54,6 +57,7 @@ export function LobbyOverlay({
   onJoinRoom,
   onLeaveRoom,
   onStartProtocol,
+  onOpenTutorial,
 }: LobbyOverlayProps) {
   const [nickname, setNickname] = useState('');
   const [joinCode, setJoinCode] = useState('');
@@ -150,6 +154,19 @@ export function LobbyOverlay({
                 {lobbyError}
               </p>
             )}
+
+            {/* How to Play / Roles Trigger */}
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.playUiClick();
+                onOpenTutorial();
+              }}
+              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium text-neutral-300 hover:text-white bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.07] transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+              <span>Cara Main &amp; Daftar Role</span>
+            </button>
           </div>
         </div>
       </div>
@@ -225,6 +242,20 @@ export function LobbyOverlay({
               <span className="hidden sm:inline">Waiting Host</span>
             </span>
           )}
+
+          {/* How to Play quick icon */}
+          <button
+            type="button"
+            onClick={() => {
+              audioEngine.playUiClick();
+              onOpenTutorial();
+            }}
+            title="Cara Main & Daftar Role"
+            aria-label="How to play"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-amber-200 transition-colors shrink-0 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
 
           {/* Settings / Players Modal Trigger */}
           <button

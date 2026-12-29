@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  BookOpen,
   Eye,
   Flag,
   LogOut,
@@ -31,6 +32,7 @@ interface DemoControlsProps {
   onEmergencySpotlight: (target: SubjectId) => void;
   onRevealGlitch: (target: SubjectId) => void;
   onOpenVoting: () => void;
+  onOpenTutorial: () => void;
   onLeaveRoom: () => void;
 }
 
@@ -53,6 +55,7 @@ export function DemoControls({
   onEmergencySpotlight,
   onRevealGlitch,
   onOpenVoting,
+  onOpenTutorial,
   onLeaveRoom,
 }: DemoControlsProps) {
   const [flagMenuOpen, setFlagMenuOpen] = useState(false);
@@ -224,6 +227,19 @@ export function DemoControls({
               </span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              audioEngine.playUiClick();
+              setMoreMenuOpen(false);
+              onOpenTutorial();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-neutral-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+            <span>Cara Main &amp; Role</span>
+          </button>
 
           <button
             type="button"

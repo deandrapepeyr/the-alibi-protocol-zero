@@ -150,6 +150,7 @@ export function useMultiplayerGame() {
   const [killTimer, setKillTimer] = useState<number>(MIDNIGHT_KILL_SECONDS);
   const [killAnnouncement, setKillAnnouncement] = useState<string | null>(null);
   const [cinematicEvent, setCinematicEvent] = useState<CinematicEvent | null>(null);
+  const [roleRevealVisible, setRoleRevealVisible] = useState<boolean>(false);
 
   const [sabotageUsed, setSabotageUsed] = useState(false);
   const [sabotageGlitchActive, setSabotageGlitchActive] = useState(false);
@@ -203,6 +204,8 @@ export function useMultiplayerGame() {
   const sabotageGlitchTimeoutRef = useRef<number | null>(null);
   const killAnnouncementTimeoutRef = useRef<number | null>(null);
   const cinematicTimeoutRef = useRef<number | null>(null);
+  const roleRevealTimeoutRef = useRef<number | null>(null);
+  const pendingRoleRevealRef = useRef<boolean>(false);
   const revealDelayTimeoutRef = useRef<number | null>(null);
   const revealPendingRef = useRef(false);
   const hasResolvedVoteRef = useRef(false);
@@ -363,6 +366,28 @@ export function useMultiplayerGame() {
     },
     [lobbyPlayers, nicknamesBySubject]
   );
+
+  const dismissRoleReveal = useCallback(() => {
+    if (roleRevealTimeoutRef.current) {
+      window.clearTimeout(roleRevealTimeoutRef.current);
+      roleRevealTimeoutRef.current = null;
+    }
+    pendingRoleRevealRef.current = false;
+    setRoleRevealVisible(false);
+  }, []);
+
+  const triggerRoleRevealSplash = useCallback(() => {
+    if (roleRevealTimeoutRef.current) {
+      window.clearTimeout(roleRevealTimeoutRef.current);
+    }
+    pendingRoleRevealRef.current = false;
+    setRoleRevealVisible(true);
+    audioEngine.playUiConfirm();
+    roleRevealTimeoutRef.current = window.setTimeout(() => {
+      roleRevealTimeoutRef.current = null;
+      setRoleRevealVisible(false);
+    }, 4500);
+  }, []);
 
   const clearSoloTimers = useCallback(() => {
     soloSimTimerRef.current.forEach((t) => window.clearTimeout(t));
@@ -605,7 +630,10 @@ export function useMultiplayerGame() {
           }
           return next;
         });
+        triggerRoleRevealSplash();
       } else {
+        pendingRoleRevealRef.current = true;
+        setRoleRevealVisible(false);
         setSceneMode('intro');
         setIntroRunId((n) => n + 1);
         setIntroTimeline({
@@ -618,12 +646,15 @@ export function useMultiplayerGame() {
         setSubjects(createInitialSubjects(false));
       }
     },
-    [clearSoloTimers]
+    [clearSoloTimers, triggerRoleRevealSplash]
   );
 
   const applyMainView = useCallback(() => {
     setEndingOutcome(null);
     setSceneMode('main');
+    if (pendingRoleRevealRef.current) {
+      triggerRoleRevealSplash();
+    }
     setIntroTimeline({
       elapsed: INTRO_DURATION_SECONDS,
       doorOpenProgress: 1,
@@ -1146,6 +1177,7 @@ export function useMultiplayerGame() {
     setEndingOutcome(null);
     setKillAnnouncement(null);
     setCinematicEvent(null);
+    dismissRoleReveal();
     setEliminatedSubjectIds([]);
     setCycle(1);
     setVotingOpen(false);
@@ -1352,6 +1384,7 @@ export function useMultiplayerGame() {
     setEndingOutcome(null);
     setKillAnnouncement(null);
     setCinematicEvent(null);
+    dismissRoleReveal();
     setEliminatedSubjectIds([]);
     setCycle(1);
     setSceneMode('lobby');
@@ -2174,6 +2207,9 @@ export function useMultiplayerGame() {
 
       if (completed) {
         setSceneMode('main');
+        if (pendingRoleRevealRef.current) {
+          triggerRoleRevealSplash();
+        }
         return;
       }
 
@@ -2619,6 +2655,8 @@ export function useMultiplayerGame() {
     killTimer,
     killAnnouncement,
     cinematicEvent,
+    roleRevealVisible,
+    dismissRoleReveal,
     executeSaboteurKill,
     sabotageUsed,
     sabotageGlitchActive,
