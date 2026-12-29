@@ -99,6 +99,7 @@ function GlbAgentModel({
     }
 
     const foundBones: {
+      cog: THREE.Object3D | null;
       lThigh: RigBoneEntry | null;
       rThigh: RigBoneEntry | null;
       lKnee: RigBoneEntry | null;
@@ -107,6 +108,7 @@ function GlbAgentModel({
       rShoulder: RigBoneEntry | null;
       spine: RigBoneEntry | null;
     } = {
+      cog: null,
       lThigh: null,
       rThigh: null,
       lKnee: null,
@@ -127,7 +129,9 @@ function GlbAgentModel({
         }
       }
       const n = child.name;
-      if (n === 'L_thigh_JNT_075' || /l_?thigh|left_?upleg/i.test(n)) {
+      if (n === 'COG_JNT_014' || /^hips$/i.test(n)) {
+        foundBones.cog = child;
+      } else if (n === 'L_thigh_JNT_075' || /l_?thigh|left_?upleg/i.test(n)) {
         foundBones.lThigh = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'R_thigh_JNT_080' || /r_?thigh|right_?upleg/i.test(n)) {
         foundBones.rThigh = { bone: child, restQuat: child.quaternion.clone() };
@@ -152,17 +156,37 @@ function GlbAgentModel({
     box.getCenter(center);
 
     const safeHeight = size.y > 0.001 ? size.y : 1.7;
-    const targetHeight = pose === 'seated' ? 1.52 : 1.68;
+    const targetHeight = pose === 'seated' ? 1.56 : 1.68;
     const scale = targetHeight / safeHeight;
+
+    // For seated pose, measure exact pelvis (COG) position so hips rest flush ON TOP of the 0.495m chair cushion!
+    let seatedOffset: [number, number, number] = [
+      -center.x * scale,
+      -box.min.y * scale - 0.14,
+      -center.z * scale,
+    ];
+    if (pose === 'seated' && foundBones.cog) {
+      const cogPos = new THREE.Vector3();
+      foundBones.cog.getWorldPosition(cogPos);
+      // Place COG pelvis at (x=0, y=0.56m right above 0.495m cushion, z=0.02m so knees clear +0.27m seat front)
+      seatedOffset = [
+        -cogPos.x * scale,
+        0.56 - cogPos.y * scale,
+        0.02 - cogPos.z * scale,
+      ];
+    }
 
     return {
       clonedScene: clone,
       normScale: scale,
-      centerOffset: [
-        -center.x * scale,
-        -box.min.y * scale,
-        -center.z * scale,
-      ] as [number, number, number],
+      centerOffset:
+        pose === 'seated'
+          ? seatedOffset
+          : ([
+              -center.x * scale,
+              -box.min.y * scale,
+              -center.z * scale,
+            ] as [number, number, number]),
       rigBones: foundBones,
     };
   }, [pose, scene]);
@@ -251,25 +275,28 @@ function GlbAgentModel({
     groupRef.current.updateMatrixWorld(true);
 
     if (pose === 'seated') {
-      // Keep the character cleanly upright & composed on the Penthouse lounge chair:
-      // No aggressive leg twisting — hips sit on the 0.45m cushion, back against the -0.24 backrest,
-      // and head/torso rise clearly above the 0.78m glass table!
+      // Natural seated pose ON TOP of the 0.495m chair cushion (zero clipping!):
+      // Pelvis (COG) is already aligned at y=0.56m, z=0.02m via centerOffset.
+      // Bend thighs forward (-1.45 rad) along seat cushion, knees downward (+1.45 rad) in front of seat edge!
       const typingNod = isTyping ? Math.sin(t * 10) * 0.04 : 0;
       applyPitchFromRest(
         rigBones.spine,
-        isEliminated ? 0.16 : isActiveSpeaker ? 0.05 + typingNod : typingNod,
+        isEliminated ? 0.14 : isActiveSpeaker ? 0.05 + typingNod : typingNod,
         true
       );
-      applyPitchFromRest(rigBones.lShoulder, isTyping ? -0.35 + typingNod : -0.22, true);
-      applyPitchFromRest(rigBones.rShoulder, isTyping ? -0.35 - typingNod : -0.22, true);
+      applyPitchFromRest(rigBones.lThigh, -1.45, true);
+      applyPitchFromRest(rigBones.rThigh, -1.45, true);
+      applyPitchFromRest(rigBones.lKnee, 1.45, true);
+      applyPitchFromRest(rigBones.rKnee, 1.45, true);
+      applyPitchFromRest(rigBones.lShoulder, isTyping ? -0.52 + typingNod : -0.38, true);
+      applyPitchFromRest(rigBones.rShoulder, isTyping ? -0.52 - typingNod : -0.38, true);
 
-      // Position cleanly centered inside the lounge chair seat (cushion top = 0.495m, backrest = -0.24)
-      const seatedY = isEliminated ? -0.08 : 0.02;
+      const seatedY = isEliminated ? -0.05 : 0;
       groupRef.current.position.x = isGlitching
         ? (Math.random() - 0.5) * 0.03
         : THREE.MathUtils.lerp(groupRef.current.position.x, 0, damp);
       groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, seatedY, damp);
-      groupRef.current.position.z = THREE.MathUtils.lerp(groupRef.current.position.z, 0.06, damp);
+      groupRef.current.position.z = THREE.MathUtils.lerp(groupRef.current.position.z, 0, damp);
       groupRef.current.rotation.x = THREE.MathUtils.lerp(
         groupRef.current.rotation.x,
         isEliminated ? 0.1 : 0,
