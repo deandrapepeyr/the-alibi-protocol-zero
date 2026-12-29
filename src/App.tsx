@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Eye } from 'lucide-react';
+import { AdminMonitorModal } from './components/ui/AdminMonitorModal';
 import { CinematicEventOverlay } from './components/ui/CinematicEventOverlay';
 import { CinematicSubtitle } from './components/ui/CinematicSubtitle';
 import { DemoControls } from './components/ui/DemoControls';
@@ -12,12 +14,45 @@ import { RoleRevealOverlay } from './components/ui/RoleRevealOverlay';
 import { SkillDock } from './components/ui/SkillDock';
 import { TerminalChat } from './components/ui/TerminalChat';
 import { VotingPanel } from './components/ui/VotingPanel';
+import { useGlobalPresence } from './hooks/useGlobalPresence';
 import { useMultiplayerGame } from './hooks/useMultiplayerGame';
 import { BunkerScene } from './scene/BunkerScene';
 import { MobileLobbyInput } from './scene/LobbyCharacterController';
 
+const OWNER_ADMIN_PIN =
+  (import.meta.env.VITE_ADMIN_PIN as string | undefined)?.trim() || 'pepe00';
+
 export function App() {
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [adminMonitorOpen, setAdminMonitorOpen] = useState(false);
+  const [isAdminAuthorized, setIsAdminAuthorized] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('alibi_owner_monitor') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('monitor') === '1') {
+      setAdminMonitorOpen(true);
+    }
+  }, []);
+
+  const handleAuthorizeAdmin = (pin: string): boolean => {
+    if (pin === OWNER_ADMIN_PIN) {
+      setIsAdminAuthorized(true);
+      try {
+        sessionStorage.setItem('alibi_owner_monitor', '1');
+      } catch {
+        // ignore storage restrictions
+      }
+      return true;
+    }
+    return false;
+  };
+
   const mobileInputRef = useRef<MobileLobbyInput>({
     joyX: 0,
     joyY: 0,
@@ -98,6 +133,14 @@ export function App() {
     castVote,
     getDisplayName,
   } = useMultiplayerGame();
+
+  const currentLocalNickname = roomCode ? getDisplayName(localSubjectId) : 'Guest';
+  const { onlinePlayers, localClientId } = useGlobalPresence({
+    nickname: currentLocalNickname,
+    roomCode,
+    sceneMode,
+    isAdminAuthorized,
+  });
 
   return (
     <main className="relative w-full h-[100dvh] overflow-hidden bg-[#050608]">
@@ -184,6 +227,7 @@ export function App() {
           onLeaveRoom={leaveRoom}
           onStartProtocol={startProtocol}
           onOpenTutorial={() => setTutorialOpen(true)}
+          onSecretAdminTrigger={() => setAdminMonitorOpen(true)}
         />
       )}
 
@@ -286,6 +330,29 @@ export function App() {
       <HowToPlayModal
         open={tutorialOpen}
         onClose={() => setTutorialOpen(false)}
+      />
+
+      {/* Discrete Owner-Only Live Monitor Pill (ONLY visible after PIN unlock) */}
+      {isAdminAuthorized && !adminMonitorOpen && (
+        <button
+          type="button"
+          onClick={() => setAdminMonitorOpen(true)}
+          title="Open Owner Live Monitor"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/75 border border-emerald-400/40 text-[10px] font-semibold text-emerald-200 backdrop-blur-xl shadow-lg hover:bg-emerald-900/80 transition-colors cursor-pointer"
+        >
+          <Eye className="w-3 h-3 text-emerald-400" />
+          <span className="tabular-nums">{onlinePlayers.length} ONLINE</span>
+        </button>
+      )}
+
+      {/* Private PIN-Locked Owner Live Monitor Modal */}
+      <AdminMonitorModal
+        open={adminMonitorOpen}
+        isAuthorized={isAdminAuthorized}
+        onlinePlayers={onlinePlayers}
+        localClientId={localClientId}
+        onAuthorize={handleAuthorizeAdmin}
+        onClose={() => setAdminMonitorOpen(false)}
       />
       {/* Touch-Only Mobile Controls for Interactive 3D Lobby Free-Roam */}
       <MobileLobbyControls

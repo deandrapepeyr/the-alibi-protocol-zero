@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -37,6 +37,7 @@ interface LobbyOverlayProps {
   onLeaveRoom: () => void;
   onStartProtocol: () => void;
   onOpenTutorial: () => void;
+  onSecretAdminTrigger?: () => void;
 }
 
 const CATEGORIES: WordCategory[] = ['all', 'food', 'social', 'popculture'];
@@ -58,11 +59,29 @@ export function LobbyOverlay({
   onLeaveRoom,
   onStartProtocol,
   onOpenTutorial,
+  onSecretAdminTrigger,
 }: LobbyOverlayProps) {
   const [nickname, setNickname] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [settingsExpanded, setSettingsExpanded] = useState(false);
+  const secretTapCountRef = useRef(0);
+  const secretTapTimerRef = useRef<number | null>(null);
+
+  const handleTitleTap = () => {
+    secretTapCountRef.current += 1;
+    if (secretTapTimerRef.current) {
+      window.clearTimeout(secretTapTimerRef.current);
+    }
+    if (secretTapCountRef.current >= 7) {
+      secretTapCountRef.current = 0;
+      onSecretAdminTrigger?.();
+      return;
+    }
+    secretTapTimerRef.current = window.setTimeout(() => {
+      secretTapCountRef.current = 0;
+    }, 2500);
+  };
 
   const handleJoinSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -94,8 +113,8 @@ export function LobbyOverlay({
             {connectionMode === 'realtime' ? 'LIVE' : 'OFFLINE'}
           </span>
 
-          {/* Minimal Title Block */}
-          <div className="mb-5 sm:mb-7 pr-14">
+          {/* Minimal Title Block (7x tap opens private Owner Monitor PIN gate) */}
+          <div className="mb-5 sm:mb-7 pr-14 select-none" onClick={handleTitleTap}>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-[0.06em] text-white leading-none">
               THE ALIBI
             </h1>
