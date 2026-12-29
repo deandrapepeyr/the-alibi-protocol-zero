@@ -93,16 +93,19 @@ function GlbAgentModel({
   const { clonedScene, normScale, centerOffset, rigBones } = useMemo(() => {
     const clone = SkeletonUtils.clone(scene) as THREE.Group;
 
+    interface RigBoneEntry {
+      bone: THREE.Object3D;
+      restQuat: THREE.Quaternion;
+    }
+
     const foundBones: {
-      lThigh: THREE.Object3D | null;
-      rThigh: THREE.Object3D | null;
-      lKnee: THREE.Object3D | null;
-      rKnee: THREE.Object3D | null;
-      lShoulder: THREE.Object3D | null;
-      rShoulder: THREE.Object3D | null;
-      lElbow: THREE.Object3D | null;
-      rElbow: THREE.Object3D | null;
-      spine: THREE.Object3D | null;
+      lThigh: RigBoneEntry | null;
+      rThigh: RigBoneEntry | null;
+      lKnee: RigBoneEntry | null;
+      rKnee: RigBoneEntry | null;
+      lShoulder: RigBoneEntry | null;
+      rShoulder: RigBoneEntry | null;
+      spine: RigBoneEntry | null;
     } = {
       lThigh: null,
       rThigh: null,
@@ -110,12 +113,10 @@ function GlbAgentModel({
       rKnee: null,
       lShoulder: null,
       rShoulder: null,
-      lElbow: null,
-      rElbow: null,
       spine: null,
     };
 
-    // Preserve all original textures/materials; enable shadows & locate main rig bones
+    // Preserve all original textures/materials; enable shadows & locate main rig bones + save rest quaternions
     clone.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
@@ -127,23 +128,19 @@ function GlbAgentModel({
       }
       const n = child.name;
       if (n === 'L_thigh_JNT_075' || /l_?thigh|left_?upleg/i.test(n)) {
-        foundBones.lThigh = child;
+        foundBones.lThigh = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'R_thigh_JNT_080' || /r_?thigh|right_?upleg/i.test(n)) {
-        foundBones.rThigh = child;
+        foundBones.rThigh = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'L_knee_JNT_076' || (/l_?knee|left_?leg$/i.test(n) && !/_0$/.test(n))) {
-        foundBones.lKnee = child;
+        foundBones.lKnee = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'R_knee_JNT_081' || (/r_?knee|right_?leg$/i.test(n) && !/_0$/.test(n))) {
-        foundBones.rKnee = child;
+        foundBones.rKnee = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'L_shoulder_JNT_021' || /l_?shoulder|left_?arm$/i.test(n)) {
-        foundBones.lShoulder = child;
+        foundBones.lShoulder = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'R_shoulder_JNT_048' || /r_?shoulder|right_?arm$/i.test(n)) {
-        foundBones.rShoulder = child;
-      } else if (n === 'L_elbow_JNT_022' || (/l_?elbow|left_?forearm$/i.test(n) && !/_0$/.test(n))) {
-        foundBones.lElbow = child;
-      } else if (n === 'R_elbow_JNT_049' || (/r_?elbow|right_?forearm$/i.test(n) && !/_0$/.test(n))) {
-        foundBones.rElbow = child;
+        foundBones.rShoulder = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'spine1_JNT_015' || /^spine1/i.test(n)) {
-        foundBones.spine = child;
+        foundBones.spine = { bone: child, restQuat: child.quaternion.clone() };
       }
     });
 
@@ -155,7 +152,7 @@ function GlbAgentModel({
     box.getCenter(center);
 
     const safeHeight = size.y > 0.001 ? size.y : 1.7;
-    const targetHeight = pose === 'seated' ? 1.56 : 1.68;
+    const targetHeight = pose === 'seated' ? 1.52 : 1.68;
     const scale = targetHeight / safeHeight;
 
     return {
@@ -197,7 +194,16 @@ function GlbAgentModel({
 
     // 1. Advance embedded GLB skeletal idle animation every frame
     if (mixerRef.current && !isEliminated) {
-      const speed = isMoving && !isJumping ? 1.8 : isJumping ? 1.25 : 1.0;
+      const speed =
+        pose === 'seated'
+          ? isTyping
+            ? 1.35
+            : 0.75
+          : isMoving && !isJumping
+            ? 1.8
+            : isJumping
+              ? 1.25
+              : 1.0;
       mixerRef.current.update(dt * speed);
     }
 
@@ -216,63 +222,92 @@ function GlbAgentModel({
     );
 
     // Coordinate-system-independent pitch rotation around character's horizontal Right axis (+X)
-    // Updates the bone's world matrix immediately so child joints (knees/elbows) inherit the exact new parent pose!
-    const applyCharacterPitch = (bone: THREE.Object3D | null, angleRad: number) => {
-      if (!bone || !bone.parent || Math.abs(angleRad) < 0.001) return;
-      groupRef.current!.getWorldQuaternion(scratchRootQuat);
-      bone.parent.getWorldQuaternion(scratchParentQuat);
-      scratchAxis
-        .set(1, 0, 0)
-        .applyQuaternion(scratchRootQuat)
-        .applyQuaternion(scratchParentQuat.invert())
-        .normalize();
-      scratchDeltaQuat.setFromAxisAngle(scratchAxis, angleRad);
-      bone.quaternion.premultiply(scratchDeltaQuat);
-      bone.updateMatrixWorld(true);
+    // ALWAYS resets from restQuat (or mixer frame) without accumulating across frames,
+    // and accounts for negative-determinant mirrored Maya parent joints!
+    const applyPitchFromRest = (
+      entry: { bone: THREE.Object3D; restQuat: THREE.Quaternion } | null,
+      angleRad: number,
+      resetToRest = true
+    ) => {
+      if (!entry || !entry.bone.parent) return;
+      if (resetToRest) {
+        entry.bone.quaternion.copy(entry.restQuat);
+      }
+      if (Math.abs(angleRad) >= 0.001) {
+        groupRef.current!.getWorldQuaternion(scratchRootQuat);
+        entry.bone.parent.getWorldQuaternion(scratchParentQuat);
+        const mirroredSign = entry.bone.parent.matrixWorld.determinant() < 0 ? -1 : 1;
+        scratchAxis
+          .set(1, 0, 0)
+          .applyQuaternion(scratchRootQuat)
+          .applyQuaternion(scratchParentQuat.invert())
+          .normalize();
+        scratchDeltaQuat.setFromAxisAngle(scratchAxis, angleRad * mirroredSign);
+        entry.bone.quaternion.premultiply(scratchDeltaQuat);
+      }
+      entry.bone.updateMatrixWorld(true);
     };
 
-    // Ensure world matrices are fresh after mixer.update before additive bone rotations
     groupRef.current.updateMatrixWorld(true);
 
     if (pose === 'seated') {
-      // Natural seated pose on Penthouse lounge chair:
-      // 1. Thighs horizontal forward on seat cushion (-1.48 rad)
-      // 2. Knees bent 90° downward toward floor (+1.48 rad, inheriting updated thigh matrix)
-      // 3. Arms resting forward over armrests / table (+ subtle typing motion)
-      const typingBob = isTyping ? Math.sin(t * 14) * 0.06 : 0;
-      applyCharacterPitch(rigBones.spine, isEliminated ? 0.22 : isActiveSpeaker ? 0.07 : 0.03);
-      applyCharacterPitch(rigBones.lThigh, -1.48);
-      applyCharacterPitch(rigBones.rThigh, -1.48);
-      applyCharacterPitch(rigBones.lKnee, 1.48);
-      applyCharacterPitch(rigBones.rKnee, 1.48);
-      applyCharacterPitch(rigBones.lShoulder, -0.62 + typingBob);
-      applyCharacterPitch(rigBones.rShoulder, -0.62 - typingBob);
-      applyCharacterPitch(rigBones.lElbow, -0.58 - typingBob * 0.8);
-      applyCharacterPitch(rigBones.rElbow, -0.58 + typingBob * 0.8);
-    } else {
-      const wb = walkBlendRef.current;
-      const jb = jumpBlendRef.current;
-      const walkPhase = t * 10 + seedOffset;
+      // Keep the character cleanly upright & composed on the Penthouse lounge chair:
+      // No aggressive leg twisting — hips sit on the 0.45m cushion, back against the -0.24 backrest,
+      // and head/torso rise clearly above the 0.78m glass table!
+      const typingNod = isTyping ? Math.sin(t * 10) * 0.04 : 0;
+      applyPitchFromRest(
+        rigBones.spine,
+        isEliminated ? 0.16 : isActiveSpeaker ? 0.05 + typingNod : typingNod,
+        true
+      );
+      applyPitchFromRest(rigBones.lShoulder, isTyping ? -0.35 + typingNod : -0.22, true);
+      applyPitchFromRest(rigBones.rShoulder, isTyping ? -0.35 - typingNod : -0.22, true);
 
-      // Leg stride + knee bend + counter-swinging arms during walk, plus airborne jump tuck!
-      const lThighPitch = Math.sin(walkPhase) * 0.58 * wb - 0.42 * jb;
-      const rThighPitch = -Math.sin(walkPhase) * 0.58 * wb - 0.25 * jb;
-      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.55 * wb + 0.62 * jb;
-      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.55 * wb + 0.45 * jb;
-      const lArmPitch = -Math.sin(walkPhase) * 0.42 * wb - 0.55 * jb;
-      const rArmPitch = Math.sin(walkPhase) * 0.42 * wb - 0.45 * jb;
-      const spinePitch = 0.08 * wb - 0.06 * jb;
-
-      applyCharacterPitch(rigBones.spine, spinePitch);
-      applyCharacterPitch(rigBones.lThigh, lThighPitch);
-      applyCharacterPitch(rigBones.rThigh, rThighPitch);
-      applyCharacterPitch(rigBones.lKnee, lKneePitch);
-      applyCharacterPitch(rigBones.rKnee, rKneePitch);
-      applyCharacterPitch(rigBones.lShoulder, lArmPitch);
-      applyCharacterPitch(rigBones.rShoulder, rArmPitch);
+      // Position cleanly centered inside the lounge chair seat (cushion top = 0.495m, backrest = -0.24)
+      const seatedY = isEliminated ? -0.08 : 0.02;
+      groupRef.current.position.x = isGlitching
+        ? (Math.random() - 0.5) * 0.03
+        : THREE.MathUtils.lerp(groupRef.current.position.x, 0, damp);
+      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, seatedY, damp);
+      groupRef.current.position.z = THREE.MathUtils.lerp(groupRef.current.position.z, 0.06, damp);
+      groupRef.current.rotation.x = THREE.MathUtils.lerp(
+        groupRef.current.rotation.x,
+        isEliminated ? 0.1 : 0,
+        damp
+      );
+      groupRef.current.rotation.z = THREE.MathUtils.lerp(groupRef.current.rotation.z, 0, damp);
+      groupRef.current.scale.set(
+        THREE.MathUtils.lerp(groupRef.current.scale.x, 1, damp),
+        THREE.MathUtils.lerp(groupRef.current.scale.y, 1, damp),
+        THREE.MathUtils.lerp(groupRef.current.scale.z, 1, damp)
+      );
+      return;
     }
 
-    // 3. Detect jump landing for responsive brief squash
+    // ================= STANDING / WALK / JUMP SKELETAL + PROCEDURAL MOTION =================
+    const wb = walkBlendRef.current;
+    const jb = jumpBlendRef.current;
+    const walkPhase = t * 10 + seedOffset;
+
+    if (wb > 0.01 || jb > 0.01) {
+      const lThighPitch = Math.sin(walkPhase) * 0.48 * wb - 0.35 * jb;
+      const rThighPitch = -Math.sin(walkPhase) * 0.48 * wb - 0.22 * jb;
+      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.45 * wb + 0.48 * jb;
+      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.45 * wb + 0.35 * jb;
+      const lArmPitch = -Math.sin(walkPhase) * 0.36 * wb - 0.45 * jb;
+      const rArmPitch = Math.sin(walkPhase) * 0.36 * wb - 0.38 * jb;
+      const spinePitch = 0.06 * wb - 0.05 * jb;
+
+      applyPitchFromRest(rigBones.spine, spinePitch, true);
+      applyPitchFromRest(rigBones.lThigh, lThighPitch, true);
+      applyPitchFromRest(rigBones.rThigh, rThighPitch, true);
+      applyPitchFromRest(rigBones.lKnee, lKneePitch, true);
+      applyPitchFromRest(rigBones.rKnee, rKneePitch, true);
+      applyPitchFromRest(rigBones.lShoulder, lArmPitch, true);
+      applyPitchFromRest(rigBones.rShoulder, rArmPitch, true);
+    }
+
+    // Detect jump landing for responsive brief squash
     if (wasJumpingRef.current && !isJumping) {
       landingSquashTimerRef.current = 0.14;
     }
@@ -287,26 +322,6 @@ function GlbAgentModel({
       groupRef.current.position.x = THREE.MathUtils.lerp(groupRef.current.position.x, 0, damp);
     }
 
-    if (pose === 'seated') {
-      // Align hips directly onto the 0.495m chair seat cushion & slightly forward of the -0.24 backrest
-      const seatedY = isEliminated ? -0.28 : -0.21;
-      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, seatedY, damp);
-      groupRef.current.position.z = THREE.MathUtils.lerp(groupRef.current.position.z, 0.08, damp);
-      groupRef.current.rotation.x = THREE.MathUtils.lerp(
-        groupRef.current.rotation.x,
-        isEliminated ? 0.12 : 0,
-        damp
-      );
-      groupRef.current.rotation.z = THREE.MathUtils.lerp(groupRef.current.rotation.z, 0, damp);
-      groupRef.current.scale.set(
-        THREE.MathUtils.lerp(groupRef.current.scale.x, 1, damp),
-        THREE.MathUtils.lerp(groupRef.current.scale.y, 1, damp),
-        THREE.MathUtils.lerp(groupRef.current.scale.z, 1, damp)
-      );
-      return;
-    }
-
-    // 4. Whole-body procedural walk bounce, sway, lean & jump stretch
     let targetY = 0;
     let targetRotX = 0;
     let targetRotZ = 0;
