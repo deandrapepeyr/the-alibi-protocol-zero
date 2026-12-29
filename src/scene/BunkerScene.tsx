@@ -88,10 +88,11 @@ export function BunkerScene({
     sceneMode === 'reveal' && endingOutcome !== null && !endingOutcome.isCorrect;
 
   return (
-    <div className="fixed inset-0 w-full h-full bg-[#050608]">
+    <div className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#050608]">
       <Canvas
         shadows
         dpr={[1, 2]}
+        resize={{ scroll: false, debounce: { scroll: 0, resize: 50 } }}
         camera={{ fov: 62, near: 0.1, far: 65, position: [0, 1.62, 11.4] }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >

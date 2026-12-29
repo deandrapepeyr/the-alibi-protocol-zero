@@ -39,6 +39,30 @@ export function App() {
     if (params.get('monitor') === '1') {
       setAdminMonitorOpen(true);
     }
+
+    // Prevent iOS Safari / Mobile PWA from getting stuck scrolled up with a black bottom gap after closing the keyboard
+    const resetMobileViewport = () => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+
+    const handleFocusOut = () => {
+      window.setTimeout(() => {
+        resetMobileViewport();
+        window.dispatchEvent(new Event('resize'));
+      }, 120);
+    };
+
+    window.addEventListener('focusout', handleFocusOut);
+    window.visualViewport?.addEventListener('resize', resetMobileViewport);
+    window.visualViewport?.addEventListener('scroll', resetMobileViewport);
+
+    return () => {
+      window.removeEventListener('focusout', handleFocusOut);
+      window.visualViewport?.removeEventListener('resize', resetMobileViewport);
+      window.visualViewport?.removeEventListener('scroll', resetMobileViewport);
+    };
   }, []);
 
   const handleAuthorizeAdmin = (pin: string): boolean => {
@@ -148,7 +172,7 @@ export function App() {
   });
 
   return (
-    <main className="relative w-full h-[100dvh] overflow-hidden bg-[#050608]">
+    <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#050608]">
       {/* 3D WebGL Secret Midnight Penthouse (dynamically scales 5..12 chairs + Free-Roam Lobby) */}
       <BunkerScene
         sceneMode={sceneMode}

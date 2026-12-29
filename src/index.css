@@ -6,6 +6,8 @@
   html,
   body,
   #root {
+    position: fixed;
+    inset: 0;
     width: 100%;
     height: 100%;
     margin: 0;
@@ -13,6 +15,8 @@
     background-color: #050608;
     color: #e5e5e5;
     overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
     font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   }
 }
