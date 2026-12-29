@@ -42,6 +42,16 @@ interface LobbyOverlayProps {
 
 const CATEGORIES: WordCategory[] = ['all', 'food', 'social', 'popculture'];
 
+const SAVED_NICKNAME_KEY = 'alibi_saved_nickname';
+
+function loadSavedNickname(): string {
+  try {
+    return localStorage.getItem(SAVED_NICKNAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function LobbyOverlay({
   connectionMode,
   roomCode,
@@ -61,12 +71,21 @@ export function LobbyOverlay({
   onOpenTutorial,
   onSecretAdminTrigger,
 }: LobbyOverlayProps) {
-  const [nickname, setNickname] = useState('');
+  const [nickname, setNickname] = useState<string>(() => loadSavedNickname());
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [settingsExpanded, setSettingsExpanded] = useState(false);
   const secretTapCountRef = useRef(0);
   const secretTapTimerRef = useRef<number | null>(null);
+
+  const handleNicknameChange = (val: string) => {
+    setNickname(val);
+    try {
+      localStorage.setItem(SAVED_NICKNAME_KEY, val);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleTitleTap = () => {
     secretTapCountRef.current += 1;
@@ -124,12 +143,12 @@ export function LobbyOverlay({
           </div>
 
           <div className="space-y-3">
-            {/* Single Clean Nickname Input */}
+            {/* Single Clean Nickname Input (auto-saved in localStorage) */}
             <input
               type="text"
               maxLength={18}
               value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
+              onChange={(e) => handleNicknameChange(e.target.value)}
               placeholder="Nickname"
               className="w-full px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl text-sm bg-white/[0.06] border border-white/10 text-white placeholder-neutral-400 focus:outline-none focus:border-amber-400/60 focus:bg-white/[0.09] transition-colors"
             />

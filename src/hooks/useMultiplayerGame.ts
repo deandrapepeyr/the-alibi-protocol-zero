@@ -233,6 +233,7 @@ export function useMultiplayerGame() {
   const remoteLobbyTransformsRef = useRef<LobbyTransformMap>({});
   const lastMoveBroadcastMsRef = useRef<number>(0);
   const lobbyBubbleTimersRef = useRef<Partial<Record<SubjectId, number>>>({});
+  const lockedSeatByClientIdRef = useRef<Record<string, SubjectId>>({});
 
   const isHostRef = useRef(isHost);
   const selectedCategoryRef = useRef(selectedCategory);
@@ -605,6 +606,13 @@ export function useMultiplayerGame() {
       if (rosterNicknames) {
         setNicknamesBySubject((prev) => ({ ...prev, ...rosterNicknames }));
       }
+      // Lock clientId -> subjectId mapping so mid-game disconnects never shift other players' seats
+      const seatLock: Record<string, SubjectId> = {};
+      for (const p of lobbyPlayersRef.current) {
+        seatLock[p.clientId] = p.subjectId;
+      }
+      lockedSeatByClientIdRef.current = seatLock;
+
       setActiveCase(scenario);
       setActiveSeats(seats);
       setTurnOrder(shuffledOrder);
@@ -1445,6 +1453,7 @@ export function useMultiplayerGame() {
     setLobbyChatMessages([]);
     setLobbyBubbles({});
     setNicknamesBySubject({});
+    lockedSeatByClientIdRef.current = {};
     usedCaseIdsRef.current = [];
     setLobbyError(null);
     setEndingOutcome(null);
@@ -1535,7 +1544,10 @@ export function useMultiplayerGame() {
         },
       });
 
+      let duplicateRejected = false;
+
       channel.on('presence', { event: 'sync' }, () => {
+        if (duplicateRejected) return;
         const state = channel.presenceState<PresencePayload>();
         const flat: PresencePayload[] = [];
 
@@ -1551,20 +1563,206 @@ export function useMultiplayerGame() {
         });
 
         const limited = flat.slice(0, SUBJECT_IDS.length);
-        const mapped: LobbyPlayer[] = limited.map((p, index) => ({
-          clientId: p.clientId,
-          nickname: p.nickname,
-          subjectId: SUBJECT_IDS[index],
-          isHost: index === 0,
-          joinedAt: p.joinedAt,
-        }));
+
+        // Reject joining if an earlier player in the room already uses the same nickname (case-insensitive)
+        if (sceneModeRef.current === 'lobby') {
+          const myIndex = limited.findIndex((p) => p.clientId === clientId);
+          if (myIndex > 0) {
+            const myNorm = limited[myIndex].nickname.trim().toLowerCase();
+            const hasEarlierSameName = limited
+              .slice(0, myIndex)
+              .some((p) => p.nickname.trim().toLowerCase() === myNorm);
+            if (hasEarlierSameName) {
+              duplicateRejected = true;
+              void supabase?.removeChannel(channel);
+              if (channelRef.current === channel) {
+                channelRef.current = null;
+              }
+              setRoomCode(null);
+              setLobbyPlayers([]);
+              setIsJoining(false);
+              setLobbyError(
+                `Nickname "${limited[myIndex].nickname}" sudah dipakai di room ini. Gunakan nama lain.`
+              );
+              return;
+            }
+          }
+        }
+
+        // Deterministic deduplication fallback in case two players ever hit JOIN at the exact same ms
+        const seenNameCounts = new Map<string, number>();
+        const inActiveMatch = sceneModeRef.current !== 'lobby';
+        const usedSeats = new Set<SubjectId>();
+
+        const mapped: LobbyPlayer[] = limited.map((p, index) => {
+          const baseName = p.nickname.trim() || `PLAYER-${index + 1}`;
+          const norm = baseName.toLowerCase();
+          const count = (seenNameCounts.get(norm) ?? 0) + 1;
+          seenNameCounts.set(norm, count);
+          const uniqueNick = count === 1 ? baseName : `${baseName} (${count})`;
+
+          let seatId: SubjectId = SUBJECT_IDS[index];
+          if (inActiveMatch) {
+            const locked = lockedSeatByClientIdRef.current[p.clientId];
+            if (locked && !usedSeats.has(locked)) {
+              seatId = locked;
+            } else {
+              seatId =
+                SUBJECT_IDS.find((id) => !usedSeats.has(id)) ?? SUBJECT_IDS[index];
+            }
+          }
+          usedSeats.add(seatId);
+
+          return {
+            clientId: p.clientId,
+            nickname: uniqueNick,
+            subjectId: seatId,
+            isHost: index === 0,
+            joinedAt: p.joinedAt,
+          };
+        });
 
         setLobbyPlayers(mapped);
 
         const me = mapped.find((p) => p.clientId === clientId);
         if (me) {
-          setLocalSubjectId(me.subjectId);
+          if (!inActiveMatch) {
+            setLocalSubjectId(me.subjectId);
+          }
           setIsHost(me.isHost);
+        }
+
+        // If a player disconnects mid-game, remove them cleanly from activeSeats, turnOrder, votes, & 3D table!
+        if (inActiveMatch && mapped.length > 0) {
+          const presentSeats = new Set<SubjectId>(mapped.map((p) => p.subjectId));
+          const disconnectedSeats = activeSeatsRef.current.filter(
+            (id) => !presentSeats.has(id)
+          );
+
+          if (disconnectedSeats.length > 0) {
+            const nextActiveSeats = activeSeatsRef.current.filter((id) =>
+              presentSeats.has(id)
+            );
+            activeSeatsRef.current = nextActiveSeats;
+            setActiveSeats(nextActiveSeats);
+
+            const nextEliminated = eliminatedRef.current.filter((id) =>
+              presentSeats.has(id)
+            );
+            eliminatedRef.current = nextEliminated;
+            setEliminatedSubjectIds(nextEliminated);
+
+            const nextTurnOrder = turnOrderRef.current.filter((id) =>
+              presentSeats.has(id)
+            );
+            turnOrderRef.current = nextTurnOrder;
+            setTurnOrder(nextTurnOrder);
+
+            setVotes((prev) => {
+              const next = { ...prev };
+              for (const leftId of disconnectedSeats) {
+                delete next[leftId];
+                for (const [voter, target] of Object.entries(next) as Array<
+                  [SubjectId, SubjectId]
+                >) {
+                  if (target === leftId) delete next[voter];
+                }
+              }
+              return next;
+            });
+
+            setSubjects((prev) => {
+              const next = { ...prev };
+              for (const leftId of disconnectedSeats) {
+                if (next[leftId]) {
+                  next[leftId] = {
+                    ...next[leftId],
+                    isLit: false,
+                    isTyping: false,
+                    status: 'STANDBY',
+                  };
+                }
+              }
+              return next;
+            });
+
+            for (const leftId of disconnectedSeats) {
+              const leftName = nicknamesBySubjectRef.current[leftId] ?? leftId;
+              appendMessage({
+                id: `left-${leftId}-${Date.now()}`,
+                sender: 'SYSTEM',
+                text: `${leftName} meninggalkan permainan.`,
+                timestamp: formatElapsedTime(
+                  (performance.now() - sessionStartRef.current) / 1000
+                ),
+                isAlert: true,
+              });
+            }
+
+            // Host checks if game should end or turn should advance after disconnect
+            const amNowHost = mapped[0]?.clientId === clientId;
+            if (amNowHost && sceneModeRef.current !== 'reveal') {
+              const remainingAlive = nextActiveSeats.filter(
+                (id) => !nextEliminated.includes(id)
+              );
+              const aliveSaboteurs = remainingAlive.filter((id) =>
+                saboteurSubjectIdsRef.current.includes(id)
+              );
+              const aliveCrew = remainingAlive.filter(
+                (id) => !saboteurSubjectIdsRef.current.includes(id)
+              );
+
+              if (aliveSaboteurs.length === 0 && remainingAlive.length > 0) {
+                const scenario = activeCaseRef.current;
+                const outcome: EndingOutcome = {
+                  winner: 'CREW',
+                  accusedSubjectId: disconnectedSeats[0],
+                  actualSaboteurIds: saboteurSubjectIdsRef.current,
+                  actualJokerId: jokerSubjectIdRef.current,
+                  isCorrect: true,
+                  voteSummary: '(Impostor meninggalkan ruangan)',
+                  crewWord: scenario.crewWord,
+                  saboteurWord: scenario.saboteurWord,
+                };
+                applyEndingReveal(outcome);
+                broadcastEvent('scene:reveal', { outcome });
+              } else if (aliveSaboteurs.length >= aliveCrew.length && remainingAlive.length > 0) {
+                const scenario = activeCaseRef.current;
+                const outcome: EndingOutcome = {
+                  winner: 'SABOTEUR',
+                  accusedSubjectId: disconnectedSeats[0],
+                  actualSaboteurIds: saboteurSubjectIdsRef.current,
+                  actualJokerId: jokerSubjectIdRef.current,
+                  isCorrect: false,
+                  voteSummary: `(${aliveSaboteurs.length} Saboteur vs ${aliveCrew.length} Crew)`,
+                  crewWord: scenario.crewWord,
+                  saboteurWord: scenario.saboteurWord,
+                };
+                applyEndingReveal(outcome);
+                broadcastEvent('scene:reveal', { outcome });
+              } else if (
+                sceneModeRef.current === 'main' &&
+                activeTurnRef.current &&
+                disconnectedSeats.includes(activeTurnRef.current)
+              ) {
+                const nextSpeaker = nextTurnOrder[0] ?? remainingAlive[0] ?? null;
+                const turnSeconds = getTurnDurationSeconds(nextActiveSeats.length);
+                const nextTurnPayload: TurnChangePayload = {
+                  turnOrder: nextTurnOrder,
+                  activeTurnSubjectId: nextSpeaker,
+                  turnTimer: turnSeconds,
+                  turnRound: 1,
+                  totalTurnsCompleted: totalTurnsCompletedRef.current,
+                  votingReady: false,
+                };
+                applyTurnState(nextTurnPayload, false);
+                broadcastEvent(
+                  'turn:change',
+                  nextTurnPayload as unknown as Record<string, unknown>
+                );
+              }
+            }
+          }
         }
       });
 
