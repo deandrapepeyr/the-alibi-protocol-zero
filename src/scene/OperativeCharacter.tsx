@@ -9,8 +9,9 @@ import {
   useState,
 } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useGLTF } from '@react-three/drei';
+import { useAnimations, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { SkeletonUtils } from 'three-stdlib';
 
 export interface OperativeCharacterProps {
   accentColor: string;
@@ -25,6 +26,9 @@ export interface OperativeCharacterProps {
 }
 
 const OPTIONAL_GLB_URL = '/models/agent.glb';
+
+// Start preloading the 3D character model immediately
+useGLTF.preload(OPTIONAL_GLB_URL);
 
 // Cached one-time check so we only mount useGLTF when a real binary .glb exists in public/models/
 let glbProbePromise: Promise<boolean> | null = null;
@@ -79,18 +83,89 @@ class GlbErrorBoundary extends Component<GlbErrorBoundaryProps, GlbErrorBoundary
 }
 
 /**
- * Optional external GLB Agent renderer (auto-activates if public/models/agent.glb is present).
+ * Real 3D GLB Agent renderer (`/models/agent.glb`):
+ * - Uses `SkeletonUtils.clone(scene)` so every player gets an independent skinned instance.
+ * - Plays the first embedded animation clip via `useAnimations` with slight per-player phase offset.
+ * - Auto-normalizes scale and Y/X/Z bounds so feet sit flush on the Lobby floor and align cleanly on Penthouse chairs.
+ * - Preserves all original embedded textures & materials.
  */
 function GlbAgentModel({
   pose,
-  isMoving,
-  isJumping,
-  isGlitching,
+  isMoving = false,
+  isJumping = false,
+  isEliminated = false,
+  isGlitching = false,
   seedOffset = 0,
 }: OperativeCharacterProps) {
-  const { scene } = useGLTF(OPTIONAL_GLB_URL);
-  const clonedScene = useMemo(() => scene.clone(true), [scene]);
+  const { scene, animations } = useGLTF(OPTIONAL_GLB_URL);
   const groupRef = useRef<THREE.Group>(null);
+  const clonedRef = useRef<THREE.Group>(null);
+
+  // Independent skinned clone + automatic bounding-box normalization
+  const { clonedScene, normScale, centerOffset } = useMemo(() => {
+    const clone = SkeletonUtils.clone(scene) as THREE.Group;
+
+    // Preserve all original textures/materials; enable shadows & prevent skinned frustum pop-out
+    clone.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+          mesh.frustumCulled = false;
+        }
+      }
+    });
+
+    clone.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const safeHeight = size.y > 0.001 ? size.y : 1.7;
+    const targetHeight = pose === 'seated' ? 1.56 : 1.68;
+    const scale = targetHeight / safeHeight;
+
+    return {
+      clonedScene: clone,
+      normScale: scale,
+      centerOffset: [
+        -center.x * scale,
+        -box.min.y * scale,
+        -center.z * scale,
+      ] as [number, number, number],
+    };
+  }, [pose, scene]);
+
+  const { actions, names } = useAnimations(animations, clonedRef);
+
+  // Play the first embedded animation clip (idle/animated loop) with subtle phase offset
+  useEffect(() => {
+    if (!names || names.length === 0) return;
+    const firstClipName = names[0];
+    const action = actions[firstClipName];
+    if (!action) return;
+
+    action.reset().fadeIn(0.3).play();
+    const duration = action.getClip()?.duration ?? 0;
+    if (duration > 0 && seedOffset > 0) {
+      action.time = (seedOffset * 0.37) % duration;
+    }
+
+    return () => {
+      action.fadeOut(0.2);
+    };
+  }, [actions, names, seedOffset]);
+
+  // Adjust animation playback speed cleanly based on movement / elimination state
+  useEffect(() => {
+    if (!names || names.length === 0) return;
+    const action = actions[names[0]];
+    if (!action) return;
+    action.timeScale = isEliminated ? 0 : isMoving ? 1.35 : 0.85;
+  }, [actions, isEliminated, isMoving, names]);
 
   useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
@@ -99,22 +174,40 @@ function GlbAgentModel({
     const damp = 1 - Math.exp(-dt * 12);
 
     if (isGlitching) {
-      groupRef.current.position.x = (Math.random() - 0.5) * 0.025;
+      groupRef.current.position.x = (Math.random() - 0.5) * 0.03;
     } else {
       groupRef.current.position.x = THREE.MathUtils.lerp(groupRef.current.position.x, 0, damp);
     }
 
     if (pose === 'seated') {
-      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, -0.25, damp);
+      // Lower cleanly into the Penthouse chair so torso & head rise naturally above the glass table
+      const seatedY = isEliminated ? -0.34 : -0.18;
+      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, seatedY, damp);
+      groupRef.current.rotation.x = THREE.MathUtils.lerp(
+        groupRef.current.rotation.x,
+        isEliminated ? 0.18 : 0,
+        damp
+      );
     } else {
-      const bob = isMoving && !isJumping ? Math.abs(Math.sin(t * 10 + seedOffset)) * 0.04 : 0;
+      const bob = isMoving && !isJumping ? Math.abs(Math.sin(t * 10 + seedOffset)) * 0.038 : 0;
       groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, bob, damp);
+      groupRef.current.rotation.x = THREE.MathUtils.lerp(
+        groupRef.current.rotation.x,
+        isJumping ? 0.08 : isMoving ? 0.05 : 0,
+        damp
+      );
     }
   });
 
   return (
     <group ref={groupRef} name="glb-noir-agent">
-      <primitive object={clonedScene} />
+      <group
+        ref={clonedRef}
+        position={centerOffset}
+        scale={[normScale, normScale, normScale]}
+      >
+        <primitive object={clonedScene} />
+      </group>
     </group>
   );
 }

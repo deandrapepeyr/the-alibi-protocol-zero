@@ -88,7 +88,7 @@ export function SubjectAvatar({
       rotation={[0, config.angleRad + Math.PI, 0]}
       name={`avatar-${config.id}`}
     >
-      {/* Sleek Cyberpunk / Noir Operative Seated at the Penthouse Table */}
+      {/* 3D Operative Character (GLB Model with Procedural Fallback) Seated at Penthouse Table */}
       <OperativeCharacter
         accentColor={accentColor}
         pose="seated"
@@ -98,6 +98,44 @@ export function SubjectAvatar({
         isGlitching={isRevealAnomaly || isJammed || isKillRevealTarget}
         seedOffset={config.seatIndex * 1.4}
       />
+
+      {/* Subtle Per-Player Glowing Accent Floor Ring beneath the chair */}
+      <mesh
+        position={[0, 0.026, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+      >
+        <ringGeometry args={[0.42, 0.49, 40]} />
+        <meshBasicMaterial
+          color={isEliminated && sceneMode !== 'reveal' ? '#404040' : accentColor}
+          transparent
+          opacity={
+            isEliminated && sceneMode !== 'reveal'
+              ? 0.16
+              : isActiveSpeaker || state.isTyping || isRevealAnomaly || isJammed
+                ? 0.85
+                : 0.48
+          }
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh
+        position={[0, 0.024, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+      >
+        <ringGeometry args={[0.49, 0.62, 40]} />
+        <meshBasicMaterial
+          color={isEliminated && sceneMode !== 'reveal' ? '#262626' : accentColor}
+          transparent
+          opacity={
+            isEliminated && sceneMode !== 'reveal'
+              ? 0.05
+              : isActiveSpeaker || state.isTyping || isRevealAnomaly || isJammed
+                ? 0.28
+                : 0.12
+          }
+          depthWrite={false}
+        />
+      </mesh>
 
       {/* Sleek Compact Subject Nameplate Pill */}
       <Html
