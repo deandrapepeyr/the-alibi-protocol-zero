@@ -1,0 +1,436 @@
+import { MutableRefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import * as THREE from 'three';
+import { audioEngine } from '../lib/audioEngine';
+import {
+  LobbyPlayer,
+  LobbyTransform,
+  LobbyTransformMap,
+  SubjectId,
+} from '../types/game';
+import { OperativeCharacter } from './OperativeCharacter';
+
+export interface MobileLobbyInput {
+  forward: boolean;
+  backward: boolean;
+  left: boolean;
+  right: boolean;
+  jumpRequested: boolean;
+  emoteRequested: boolean;
+}
+
+interface LobbyCharacterControllerProps {
+  lobbyPlayers: LobbyPlayer[];
+  localSubjectId: SubjectId;
+  tableRadius: number;
+  localLobbyTransformRef: MutableRefObject<LobbyTransform>;
+  remoteLobbyTransformsRef: MutableRefObject<LobbyTransformMap>;
+  mobileInputRef: MutableRefObject<MobileLobbyInput>;
+  onUpdateLocalTransform: (transform: LobbyTransform, forceBroadcast?: boolean) => void;
+}
+
+const MOVE_SPEED = 3.6;
+const JUMP_VELOCITY = 5.4;
+const EMOTE_HOP_VELOCITY = 3.1;
+const GRAVITY = -16.5;
+
+// Outdoor Rooftop Terrace / VIP Foyer free-roam bounds (outside the z=6.0 VIP glass doors!)
+const TERRACE_MIN_X = -5.45;
+const TERRACE_MAX_X = 5.45;
+const TERRACE_MIN_Z = 7.05;
+const TERRACE_MAX_Z = 14.75;
+
+const OTHER_ACCENT_PALETTE = ['#5ca8ff', '#a78bfa', '#f46b78', '#4fd1a5', '#38bdf8'];
+
+function getSpawnPoint(index: number, total: number, _tableRadius: number): [number, number] {
+  const count = Math.max(1, total);
+  const spread = Math.min(3.4, 1.15 * (count - 1));
+  const row = Math.floor(index / 4);
+  const col = index % 4;
+  const colsInRow = Math.min(4, count - row * 4);
+  const x =
+    colsInRow <= 1
+      ? 0
+      : -spread / 2 + (col / (colsInRow - 1)) * spread;
+  const z = 10.6 + row * 1.45;
+  return [x, Math.min(13.8, z)];
+}
+
+function lerpAngle(current: number, target: number, alpha: number): number {
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + diff * alpha;
+}
+
+interface RoamingAvatarMeshProps {
+  player: LobbyPlayer;
+  isLocal: boolean;
+  spawnIndex: number;
+  totalPlayers: number;
+  tableRadius: number;
+  localLobbyTransformRef: MutableRefObject<LobbyTransform>;
+  remoteLobbyTransformsRef: MutableRefObject<LobbyTransformMap>;
+}
+
+function RoamingAvatarMesh({
+  player,
+  isLocal,
+  spawnIndex,
+  totalPlayers,
+  tableRadius,
+  localLobbyTransformRef,
+  remoteLobbyTransformsRef,
+}: RoamingAvatarMeshProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  const floorRingRef = useRef<THREE.Mesh>(null);
+  const emoteRingRef = useRef<THREE.Mesh>(null);
+  const lastEmoteRef = useRef<number>(0);
+  const emoteProgressRef = useRef<number>(1);
+
+  const [animFlags, setAnimFlags] = useState({ isMoving: false, isJumping: false });
+  const animFlagsRef = useRef(animFlags);
+
+  const [spawnX, spawnZ] = useMemo(
+    () => getSpawnPoint(spawnIndex, totalPlayers, tableRadius),
+    [spawnIndex, tableRadius, totalPlayers]
+  );
+
+  const smoothState = useRef({
+    x: spawnX,
+    y: 0,
+    z: spawnZ,
+    rotY: Math.PI, // Facing the VIP glass entrance doors (-Z)
+  });
+
+  const accentColor = isLocal
+    ? '#f5b951'
+    : OTHER_ACCENT_PALETTE[spawnIndex % OTHER_ACCENT_PALETTE.length];
+
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.1);
+    const t = clock.getElapsedTime();
+
+    let target: LobbyTransform;
+    if (isLocal) {
+      target = localLobbyTransformRef.current;
+      smoothState.current.x = target.x;
+      smoothState.current.y = target.y;
+      smoothState.current.z = target.z;
+      smoothState.current.rotY = target.rotY;
+    } else {
+      const remote = remoteLobbyTransformsRef.current[player.subjectId];
+      if (remote) {
+        const alpha = 1 - Math.exp(-dt * 11);
+        smoothState.current.x = THREE.MathUtils.lerp(smoothState.current.x, remote.x, alpha);
+        smoothState.current.y = THREE.MathUtils.lerp(smoothState.current.y, remote.y, alpha);
+        smoothState.current.z = THREE.MathUtils.lerp(smoothState.current.z, remote.z, alpha);
+        smoothState.current.rotY = lerpAngle(smoothState.current.rotY, remote.rotY, alpha);
+        target = remote;
+      } else {
+        target = {
+          x: spawnX,
+          y: 0,
+          z: spawnZ,
+          rotY: Math.atan2(-spawnX, -spawnZ),
+          isMoving: false,
+          isJumping: false,
+          emoteAt: 0,
+        };
+      }
+    }
+
+    if (
+      animFlagsRef.current.isMoving !== target.isMoving ||
+      animFlagsRef.current.isJumping !== target.isJumping
+    ) {
+      const nextFlags = { isMoving: target.isMoving, isJumping: target.isJumping };
+      animFlagsRef.current = nextFlags;
+      setAnimFlags(nextFlags);
+    }
+
+    if (groupRef.current) {
+      groupRef.current.position.set(
+        smoothState.current.x,
+        smoothState.current.y,
+        smoothState.current.z
+      );
+      groupRef.current.rotation.y = smoothState.current.rotY;
+    }
+
+    // Subtle floating hover on base floor ring
+    if (floorRingRef.current) {
+      floorRingRef.current.position.y =
+        0.02 + Math.sin(t * 2.4 + spawnIndex) * 0.008 - smoothState.current.y;
+    }
+
+    // Trigger neon floor ring pulse when emoteAt changes
+    if (target.emoteAt > 0 && target.emoteAt !== lastEmoteRef.current) {
+      lastEmoteRef.current = target.emoteAt;
+      emoteProgressRef.current = 0;
+    }
+
+    if (emoteRingRef.current) {
+      emoteRingRef.current.position.y = 0.03 - smoothState.current.y;
+      if (emoteProgressRef.current < 1) {
+        emoteProgressRef.current = Math.min(1, emoteProgressRef.current + dt * 1.4);
+        const p = emoteProgressRef.current;
+        const scale = 0.5 + p * 2.4;
+        emoteRingRef.current.scale.set(scale, scale, 1);
+        const mat = emoteRingRef.current.material as THREE.MeshBasicMaterial;
+        mat.opacity = (1 - p) * 0.85;
+      } else {
+        const mat = emoteRingRef.current.material as THREE.MeshBasicMaterial;
+        mat.opacity = 0;
+      }
+    }
+  });
+
+  return (
+    <group
+      ref={groupRef}
+      position={[spawnX, 0, spawnZ]}
+      name={`lobby-avatar-${player.subjectId}`}
+    >
+      {/* Sleek Cyberpunk / Noir Operative Character */}
+      <OperativeCharacter
+        accentColor={accentColor}
+        pose="standing"
+        isMoving={animFlags.isMoving}
+        isJumping={animFlags.isJumping}
+        seedOffset={spawnIndex * 1.3}
+      />
+
+      {/* Base subtle neon floor ring */}
+      <mesh ref={floorRingRef} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.28, 0.33, 32]} />
+        <meshBasicMaterial color={accentColor} transparent opacity={0.55} />
+      </mesh>
+
+      {/* Expanding Neon Emote Pulse Ring */}
+      <mesh ref={emoteRingRef} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.32, 0.42, 36]} />
+        <meshBasicMaterial color="#ffd27d" transparent opacity={0} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* Compact Sleek Floating Nameplate Pill */}
+      <Html position={[0, 2.12, 0]} center distanceFactor={5.2} zIndexRange={[10, 0]}>
+        <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-sm font-mono whitespace-nowrap">
+          <span
+            className="inline-block w-1.5 h-1.5 rounded-full"
+            style={{ backgroundColor: accentColor }}
+          />
+          <span
+            className={`text-[9px] font-medium tracking-[0.1em] ${
+              isLocal ? 'text-amber-200' : 'text-neutral-200'
+            }`}
+          >
+            {player.nickname}
+          </span>
+          <span className="text-[8px] text-neutral-500">
+            {player.subjectId.replace('SUBJECT-', 'S-')}
+          </span>
+        </div>
+      </Html>
+    </group>
+  );
+}
+
+export function LobbyCharacterController({
+  lobbyPlayers,
+  localSubjectId,
+  tableRadius,
+  localLobbyTransformRef,
+  remoteLobbyTransformsRef,
+  mobileInputRef,
+  onUpdateLocalTransform,
+}: LobbyCharacterControllerProps) {
+  const keysRef = useRef<Record<string, boolean>>({});
+  const velocityYRef = useRef<number>(0);
+  const groundedRef = useRef<boolean>(true);
+  const emoteCooldownRef = useRef<number>(0);
+
+  useEffect(() => {
+    const myIndex = Math.max(
+      0,
+      lobbyPlayers.findIndex((p) => p.subjectId === localSubjectId)
+    );
+    const [sx, sz] = getSpawnPoint(myIndex, Math.max(1, lobbyPlayers.length), tableRadius);
+    const initial: LobbyTransform = {
+      x: sx,
+      y: 0,
+      z: sz,
+      rotY: Math.atan2(-sx, -sz),
+      isMoving: false,
+      isJumping: false,
+      emoteAt: 0,
+    };
+    localLobbyTransformRef.current = initial;
+    onUpdateLocalTransform(initial, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localSubjectId]);
+
+  useEffect(() => {
+    const isTypingInInput = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isTypingInInput(e.target)) return;
+      const code = e.code;
+      keysRef.current[code] = true;
+
+      if (code === 'Space') {
+        e.preventDefault();
+        if (groundedRef.current) {
+          velocityYRef.current = JUMP_VELOCITY;
+          groundedRef.current = false;
+        }
+      } else if (code === 'KeyE') {
+        const now = performance.now();
+        if (now - emoteCooldownRef.current > 650) {
+          emoteCooldownRef.current = now;
+          audioEngine.playEmotePing();
+          if (groundedRef.current) {
+            velocityYRef.current = EMOTE_HOP_VELOCITY;
+            groundedRef.current = false;
+          }
+          const cur = localLobbyTransformRef.current;
+          onUpdateLocalTransform({ ...cur, isJumping: true, emoteAt: now }, true);
+        }
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      keysRef.current[e.code] = false;
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, [localLobbyTransformRef, onUpdateLocalTransform]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.08);
+    const keys = keysRef.current;
+    const mobile = mobileInputRef.current;
+
+    if (mobile.jumpRequested) {
+      mobile.jumpRequested = false;
+      if (groundedRef.current) {
+        velocityYRef.current = JUMP_VELOCITY;
+        groundedRef.current = false;
+      }
+    }
+
+    let forcedBroadcast = false;
+    let nextEmoteAt = localLobbyTransformRef.current.emoteAt;
+
+    if (mobile.emoteRequested) {
+      mobile.emoteRequested = false;
+      const now = performance.now();
+      if (now - emoteCooldownRef.current > 650) {
+        emoteCooldownRef.current = now;
+        audioEngine.playEmotePing();
+        nextEmoteAt = now;
+        forcedBroadcast = true;
+        if (groundedRef.current) {
+          velocityYRef.current = EMOTE_HOP_VELOCITY;
+          groundedRef.current = false;
+        }
+      }
+    }
+
+    let moveX = 0;
+    let moveZ = 0;
+    if (keys['KeyW'] || keys['ArrowUp'] || mobile.forward) moveZ -= 1;
+    if (keys['KeyS'] || keys['ArrowDown'] || mobile.backward) moveZ += 1;
+    if (keys['KeyA'] || keys['ArrowLeft'] || mobile.left) moveX -= 1;
+    if (keys['KeyD'] || keys['ArrowRight'] || mobile.right) moveX += 1;
+
+    const isMoving = moveX !== 0 || moveZ !== 0;
+    const cur = localLobbyTransformRef.current;
+
+    let nextX = cur.x;
+    let nextZ = cur.z;
+    let nextRotY = cur.rotY;
+
+    if (isMoving) {
+      const len = Math.hypot(moveX, moveZ);
+      const nx = moveX / len;
+      const nz = moveZ / len;
+      nextX += nx * MOVE_SPEED * dt;
+      nextZ += nz * MOVE_SPEED * dt;
+
+      const desiredRotY = Math.atan2(nx, nz);
+      nextRotY = lerpAngle(cur.rotY, desiredRotY, 1 - Math.exp(-dt * 12));
+    }
+
+    // Outdoor Rooftop Terrace wall & glass railing bounds (stay outside the z=6.0 VIP doors!)
+    nextX = THREE.MathUtils.clamp(nextX, TERRACE_MIN_X, TERRACE_MAX_X);
+    nextZ = THREE.MathUtils.clamp(nextZ, TERRACE_MIN_Z, TERRACE_MAX_Z);
+
+    // Keep players from walking through the 2 side lounge sofas (|x| > 3.85, z in [9.2, 12.8])
+    if (nextZ > 9.15 && nextZ < 12.85) {
+      if (nextX < -3.85) nextX = -3.85;
+      if (nextX > 3.85) nextX = 3.85;
+    }
+
+    let nextY = cur.y;
+    const wasGrounded = groundedRef.current;
+    if (!groundedRef.current || velocityYRef.current !== 0) {
+      nextY += velocityYRef.current * dt;
+      velocityYRef.current += GRAVITY * dt;
+      if (nextY <= 0) {
+        nextY = 0;
+        velocityYRef.current = 0;
+        groundedRef.current = true;
+        if (!wasGrounded) {
+          audioEngine.playSoftLanding();
+          forcedBroadcast = true;
+        }
+      }
+    }
+
+    const nextTransform: LobbyTransform = {
+      x: nextX,
+      y: nextY,
+      z: nextZ,
+      rotY: nextRotY,
+      isMoving,
+      isJumping: !groundedRef.current,
+      emoteAt: nextEmoteAt,
+    };
+
+    const movedEnough =
+      isMoving ||
+      !groundedRef.current ||
+      cur.isMoving !== nextTransform.isMoving ||
+      cur.isJumping !== nextTransform.isJumping;
+
+    if (movedEnough || forcedBroadcast) {
+      onUpdateLocalTransform(nextTransform, forcedBroadcast);
+    }
+  });
+
+  return (
+    <group name="lobby-free-roam-characters">
+      {lobbyPlayers.map((player, idx) => (
+        <RoamingAvatarMesh
+          key={player.subjectId}
+          player={player}
+          isLocal={player.subjectId === localSubjectId}
+          spawnIndex={idx}
+          totalPlayers={lobbyPlayers.length}
+          tableRadius={tableRadius}
+          localLobbyTransformRef={localLobbyTransformRef}
+          remoteLobbyTransformsRef={remoteLobbyTransformsRef}
+        />
+      ))}
+    </group>
+  );
+}

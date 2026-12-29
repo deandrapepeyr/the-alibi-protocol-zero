@@ -1,0 +1,2646 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import {
+  WORD_PAIR_CASES,
+  WordCategory,
+  WordPairCase,
+  getWordPairById,
+  pickRandomWordPair,
+} from '../config/cases';
+import {
+  INTRO_DURATION_SECONDS,
+  SUBJECT_CONFIGS,
+  SUBJECT_IDS,
+  getSaboteurCount,
+  getTurnDurationSeconds,
+} from '../config/subjects';
+import { audioEngine } from '../lib/audioEngine';
+import {
+  computeHumanTypingDurationMs,
+  generateParasiteReply,
+} from '../lib/parasiteAI';
+import {
+  generateRoomCode,
+  getSessionClientId,
+  isSupabaseConfigured,
+  supabase,
+} from '../lib/supabase';
+import {
+  ChatMessage,
+  CinematicEvent,
+  ConnectionMode,
+  EndingOutcome,
+  IntroTimelineState,
+  LobbyPlayer,
+  LobbyTransform,
+  LobbyTransformMap,
+  PlayerRole,
+  SceneMode,
+  SubjectId,
+  SubjectRuntimeState,
+  VoteMap,
+} from '../types/game';
+
+interface PresencePayload {
+  clientId: string;
+  nickname: string;
+  joinedAt: number;
+}
+
+interface TurnChangePayload {
+  turnOrder?: SubjectId[];
+  activeTurnSubjectId: SubjectId | null;
+  turnTimer: number;
+  turnRound: number;
+  totalTurnsCompleted: number;
+  votingReady: boolean;
+}
+
+const MAX_INTERROGATION_ROUNDS = 2;
+const MIDNIGHT_KILL_SECONDS = 15;
+
+/** Fisher-Yates shuffle for fair randomized speaking order each cycle */
+function shuffleSubjects(list: SubjectId[]): SubjectId[] {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function formatElapsedTime(seconds: number): string {
+  const mins = Math.floor(seconds / 60)
+    .toString()
+    .padStart(2, '0');
+  const secs = Math.floor(seconds % 60)
+    .toString()
+    .padStart(2, '0');
+  return `00:${mins}:${secs}`;
+}
+
+function createInitialSubjects(allLit: boolean): Record<SubjectId, SubjectRuntimeState> {
+  const map = {} as Record<SubjectId, SubjectRuntimeState>;
+  for (const cfg of SUBJECT_CONFIGS) {
+    map[cfg.id] = {
+      id: cfg.id,
+      isLit: allLit,
+      isTyping: false,
+      bpm: 68 + cfg.seatIndex * 4,
+      status: allLit ? 'ONLINE' : 'STANDBY',
+    };
+  }
+  return map;
+}
+
+function createCaseOpeningMessages(wordPair: WordPairCase, turnSeconds: number): ChatMessage[] {
+  return [
+    {
+      id: `sys-case-${wordPair.id}`,
+      sender: 'SYSTEM',
+      text: `THE ALIBI: PROTOCOL ZERO // CYCLE 1 — KATA RAHASIA DIBAGIKAN (${wordPair.category.toUpperCase()}).`,
+      timestamp: '00:00:08',
+      isAlert: true,
+    },
+    {
+      id: `sys-rules-${wordPair.id}`,
+      sender: 'SYSTEM',
+      text: `INTEROGASI BERGILIRAN AKTIF (${turnSeconds} DETIK/GILIRAN). CEK KATA RAHASIA & PERTANYAAN PANCINGAN DI PANEL DOSSIER.`,
+      timestamp: '00:00:10',
+    },
+  ];
+}
+
+export function useMultiplayerGame() {
+  const clientId = useMemo(() => getSessionClientId(), []);
+  const connectionMode: ConnectionMode = isSupabaseConfigured ? 'realtime' : 'offline';
+
+  // Room & Lobby State
+  const [roomCode, setRoomCode] = useState<string | null>(null);
+  const [isJoining, setIsJoining] = useState(false);
+  const [lobbyError, setLobbyError] = useState<string | null>(null);
+  const [lobbyPlayers, setLobbyPlayers] = useState<LobbyPlayer[]>([]);
+  const [nicknamesBySubject, setNicknamesBySubject] = useState<
+    Partial<Record<SubjectId, string>>
+  >({});
+  const [localSubjectId, setLocalSubjectId] = useState<SubjectId>('SUBJECT-A');
+  const [isHost, setIsHost] = useState(true);
+  const [selectedCategory, setSelectedCategory] = useState<WordCategory>('all');
+  const [enableJokerRole, setEnableJokerRole] = useState<boolean>(false);
+
+  // Secret Word Pair, Multi-Cycle, Multi-Saboteur, Joker & Elimination State
+  const [activeCase, setActiveCase] = useState<WordPairCase>(WORD_PAIR_CASES[0]);
+  const [saboteurSubjectIds, setSaboteurSubjectIds] = useState<SubjectId[]>(['SUBJECT-C']);
+  const [jokerSubjectId, setJokerSubjectId] = useState<SubjectId | null>(null);
+  const [activeSeats, setActiveSeats] = useState<SubjectId[]>([
+    'SUBJECT-A',
+    'SUBJECT-B',
+    'SUBJECT-C',
+    'SUBJECT-D',
+  ]);
+  const [turnOrder, setTurnOrder] = useState<SubjectId[]>([
+    'SUBJECT-A',
+    'SUBJECT-B',
+    'SUBJECT-C',
+    'SUBJECT-D',
+  ]);
+  const [eliminatedSubjectIds, setEliminatedSubjectIds] = useState<SubjectId[]>([]);
+  const [cycle, setCycle] = useState<number>(1);
+  const [killTimer, setKillTimer] = useState<number>(MIDNIGHT_KILL_SECONDS);
+  const [killAnnouncement, setKillAnnouncement] = useState<string | null>(null);
+  const [cinematicEvent, setCinematicEvent] = useState<CinematicEvent | null>(null);
+
+  const [sabotageUsed, setSabotageUsed] = useState(false);
+  const [sabotageGlitchActive, setSabotageGlitchActive] = useState(false);
+
+  // Round-2 Saboteur Skill: 1x SIGNAL JAM (SKIP TURN)
+  const [skipSkillUsed, setSkipSkillUsed] = useState(false);
+  const [skippedSubjectId, setSkippedSubjectId] = useState<SubjectId | null>(null);
+  const [jammedSubjectId, setJammedSubjectId] = useState<SubjectId | null>(null);
+
+  // Turn-Based Interrogation State
+  const [activeTurnSubjectId, setActiveTurnSubjectId] = useState<SubjectId | null>('SUBJECT-A');
+  const [turnTimer, setTurnTimer] = useState<number>(25);
+  const [turnRound, setTurnRound] = useState<number>(1);
+  const [totalTurnsCompleted, setTotalTurnsCompleted] = useState<number>(0);
+  const [votingReady, setVotingReady] = useState<boolean>(false);
+
+  // Scene & Visual State
+  const [sceneMode, setSceneMode] = useState<SceneMode>('lobby');
+  const [spotlightTarget, setSpotlightTarget] = useState<SubjectId>('SUBJECT-C');
+  const [endingOutcome, setEndingOutcome] = useState<EndingOutcome | null>(null);
+  const [introRunId, setIntroRunId] = useState(1);
+  const [introTimeline, setIntroTimeline] = useState<IntroTimelineState>({
+    elapsed: 0,
+    doorOpenProgress: 0,
+    litCount: 0,
+    subtitleVisible: false,
+    completed: false,
+  });
+
+  const [subjects, setSubjects] = useState<Record<SubjectId, SubjectRuntimeState>>(() =>
+    createInitialSubjects(false)
+  );
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    createCaseOpeningMessages(WORD_PAIR_CASES[0], 25)
+  );
+
+  // Final Voting & Audio State
+  const [votingOpen, setVotingOpen] = useState(false);
+  const [votingCountdown, setVotingCountdown] = useState<number | null>(null);
+  const [votingTimeLeft, setVotingTimeLeft] = useState<number>(30);
+  const [resolveCountdown, setResolveCountdown] = useState<number | null>(null);
+  const [votes, setVotes] = useState<VoteMap>({});
+  const [votesRevealed, setVotesRevealed] = useState(false);
+  const [isAudioMuted, setIsAudioMuted] = useState(false);
+
+  // Refs for fresh async access
+  const channelRef = useRef<RealtimeChannel | null>(null);
+  const introStartRef = useRef<number>(performance.now());
+  const sessionStartRef = useRef<number>(performance.now());
+  const typingBroadcastTimeoutRef = useRef<number | null>(null);
+  const sabotageGlitchTimeoutRef = useRef<number | null>(null);
+  const killAnnouncementTimeoutRef = useRef<number | null>(null);
+  const cinematicTimeoutRef = useRef<number | null>(null);
+  const revealDelayTimeoutRef = useRef<number | null>(null);
+  const revealPendingRef = useRef(false);
+  const hasResolvedVoteRef = useRef(false);
+  const voteRevealBroadcastedRef = useRef(false);
+  const autoResolveTimeoutRef = useRef<number | null>(null);
+  const usedCaseIdsRef = useRef<string[]>([]);
+  const signalJamTimeoutRef = useRef<number | null>(null);
+  const jamProcessedForTurnRef = useRef<string | null>(null);
+  const killResolvedRef = useRef(false);
+  const soloSimTimerRef = useRef<number[]>([]);
+
+  const localLobbyTransformRef = useRef<LobbyTransform>({
+    x: 0,
+    y: 0,
+    z: 10.8,
+    rotY: Math.PI,
+    isMoving: false,
+    isJumping: false,
+    emoteAt: 0,
+  });
+  const remoteLobbyTransformsRef = useRef<LobbyTransformMap>({});
+  const lastMoveBroadcastMsRef = useRef<number>(0);
+
+  const isHostRef = useRef(isHost);
+  const sceneModeRef = useRef(sceneMode);
+  const messagesRef = useRef(messages);
+  const votesRef = useRef(votes);
+  const spotlightTargetRef = useRef(spotlightTarget);
+  const lobbyPlayersRef = useRef(lobbyPlayers);
+  const nicknamesBySubjectRef = useRef(nicknamesBySubject);
+  const activeCaseRef = useRef(activeCase);
+  const saboteurSubjectIdsRef = useRef(saboteurSubjectIds);
+  const jokerSubjectIdRef = useRef(jokerSubjectId);
+  const activeSeatsRef = useRef(activeSeats);
+  const turnOrderRef = useRef(turnOrder);
+  const eliminatedRef = useRef(eliminatedSubjectIds);
+  const cycleRef = useRef(cycle);
+  const activeTurnRef = useRef(activeTurnSubjectId);
+  const totalTurnsCompletedRef = useRef(totalTurnsCompleted);
+
+  useEffect(() => {
+    isHostRef.current = isHost;
+  }, [isHost]);
+  useEffect(() => {
+    sceneModeRef.current = sceneMode;
+  }, [sceneMode]);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+  useEffect(() => {
+    votesRef.current = votes;
+  }, [votes]);
+  useEffect(() => {
+    spotlightTargetRef.current = spotlightTarget;
+  }, [spotlightTarget]);
+  useEffect(() => {
+    lobbyPlayersRef.current = lobbyPlayers;
+    if (lobbyPlayers.length > 0) {
+      setNicknamesBySubject((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const p of lobbyPlayers) {
+          const clean = p.nickname.trim();
+          if (clean && next[p.subjectId] !== clean) {
+            next[p.subjectId] = clean;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }
+  }, [lobbyPlayers]);
+  useEffect(() => {
+    nicknamesBySubjectRef.current = nicknamesBySubject;
+  }, [nicknamesBySubject]);
+  useEffect(() => {
+    activeCaseRef.current = activeCase;
+  }, [activeCase]);
+  useEffect(() => {
+    saboteurSubjectIdsRef.current = saboteurSubjectIds;
+  }, [saboteurSubjectIds]);
+  useEffect(() => {
+    jokerSubjectIdRef.current = jokerSubjectId;
+  }, [jokerSubjectId]);
+  useEffect(() => {
+    activeSeatsRef.current = activeSeats;
+  }, [activeSeats]);
+  useEffect(() => {
+    turnOrderRef.current = turnOrder;
+  }, [turnOrder]);
+  useEffect(() => {
+    eliminatedRef.current = eliminatedSubjectIds;
+  }, [eliminatedSubjectIds]);
+  useEffect(() => {
+    cycleRef.current = cycle;
+  }, [cycle]);
+  useEffect(() => {
+    activeTurnRef.current = activeTurnSubjectId;
+  }, [activeTurnSubjectId]);
+  useEffect(() => {
+    totalTurnsCompletedRef.current = totalTurnsCompleted;
+  }, [totalTurnsCompleted]);
+
+  const aliveSeats = useMemo(
+    () => activeSeats.filter((id) => !eliminatedSubjectIds.includes(id)),
+    [activeSeats, eliminatedSubjectIds]
+  );
+
+  const isSpectator = eliminatedSubjectIds.includes(localSubjectId);
+
+  const localRole: PlayerRole =
+    saboteurSubjectIds.includes(localSubjectId)
+      ? 'SABOTEUR'
+      : localSubjectId === jokerSubjectId
+        ? 'JOKER'
+        : 'CREW';
+
+  const fellowSaboteurs = useMemo<SubjectId[]>(
+    () =>
+      localRole === 'SABOTEUR'
+        ? saboteurSubjectIds.filter((id) => id !== localSubjectId)
+        : [],
+    [localRole, localSubjectId, saboteurSubjectIds]
+  );
+
+  const localSecretWord =
+    localRole === 'SABOTEUR' ? activeCase.saboteurWord : activeCase.crewWord;
+
+  const allAliveVoted = useMemo(
+    () => aliveSeats.length > 0 && aliveSeats.every((id) => Boolean(votes[id])),
+    [aliveSeats, votes]
+  );
+
+  const effectiveVotesRevealed =
+    votesRevealed || allAliveVoted || (votingOpen && votingTimeLeft <= 0);
+
+  const currentPrompt =
+    activeCase.prompts[(cycle - 1) % activeCase.prompts.length] ??
+    activeCase.prompts[0] ??
+    'Deskripsikan kata rahasiamu dalam 1 kalimat singkat!';
+
+  const getNicknameForSubject = useCallback((id: SubjectId): string => {
+    const live = lobbyPlayersRef.current.find((p) => p.subjectId === id)?.nickname?.trim();
+    if (live) return live;
+    const saved = nicknamesBySubjectRef.current[id]?.trim();
+    if (saved) return saved;
+    return id;
+  }, []);
+
+  /** Reactive display name helper for all in-game UI & 3D nameplates */
+  const getDisplayName = useCallback(
+    (id: SubjectId): string => {
+      const live = lobbyPlayers.find((p) => p.subjectId === id)?.nickname?.trim();
+      if (live) return live;
+      const saved = nicknamesBySubject[id]?.trim();
+      if (saved) return saved;
+      return id;
+    },
+    [lobbyPlayers, nicknamesBySubject]
+  );
+
+  const clearSoloTimers = useCallback(() => {
+    soloSimTimerRef.current.forEach((t) => window.clearTimeout(t));
+    soloSimTimerRef.current = [];
+  }, []);
+
+  const toggleAudioMute = useCallback(() => {
+    const nextMuted = audioEngine.toggleMute();
+    setIsAudioMuted(nextMuted);
+  }, []);
+
+  useEffect(() => {
+    const handleUnlock = () => audioEngine.unlock();
+    window.addEventListener('pointerdown', handleUnlock, { once: true });
+    window.addEventListener('keydown', handleUnlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, []);
+
+  const appendMessage = useCallback((msg: ChatMessage) => {
+    setMessages((prev) => {
+      if (prev.some((m) => m.id === msg.id)) return prev;
+      audioEngine.playMessagePing(Boolean(msg.isAlert));
+      return [...prev.slice(-34), msg];
+    });
+  }, []);
+
+  const broadcastEvent = useCallback((event: string, payload: Record<string, unknown>) => {
+    if (!channelRef.current) return;
+    void channelRef.current.send({
+      type: 'broadcast',
+      event,
+      payload,
+    });
+  }, []);
+
+  /**
+   * Updates local player's free-roam transform at 60fps (via ref) and broadcasts
+   * `lobby:move` throttled to ~90ms (or immediately on jump/emote).
+   */
+  const updateLocalLobbyTransform = useCallback(
+    (transform: LobbyTransform, forceBroadcast = false) => {
+      localLobbyTransformRef.current = transform;
+      const now = performance.now();
+      if (forceBroadcast || now - lastMoveBroadcastMsRef.current >= 90) {
+        lastMoveBroadcastMsRef.current = now;
+        broadcastEvent('lobby:move', {
+          subjectId: localSubjectId,
+          transform,
+        });
+      }
+    },
+    [broadcastEvent, localSubjectId]
+  );
+
+  const applyTurnState = useCallback(
+    (payload: TurnChangePayload, announceVoting = false) => {
+      if (payload.turnOrder && payload.turnOrder.length > 0) {
+        setTurnOrder(payload.turnOrder);
+      }
+      setActiveTurnSubjectId(payload.activeTurnSubjectId);
+      setTurnTimer(payload.turnTimer);
+      setTurnRound(payload.turnRound);
+      setTotalTurnsCompleted(payload.totalTurnsCompleted);
+      setVotingReady(payload.votingReady);
+
+      if (payload.votingReady) {
+        setVotingCountdown(4);
+      } else {
+        setVotingCountdown(null);
+      }
+
+      if (payload.votingReady && announceVoting) {
+        appendMessage({
+          id: `voting-ready-c${cycleRef.current}-${Date.now()}`,
+          sender: 'SYSTEM',
+          text: `CYCLE ${cycleRef.current}: 2 PUTARAN SELESAI — VOTING DIBUKA OTOMATIS DALAM 4 DETIK...`,
+          timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+          isAlert: true,
+        });
+      }
+    },
+    [appendMessage]
+  );
+
+  // Advance turn strictly following the shuffled turnOrder of ALIVE seats
+  const advanceTurnAndBroadcast = useCallback(
+    (timedOutSubject?: SubjectId) => {
+      const aliveOrdered = turnOrderRef.current.filter(
+        (id) => !eliminatedRef.current.includes(id)
+      );
+      if (aliveOrdered.length === 0) return;
+
+      const turnSeconds = getTurnDurationSeconds(activeSeatsRef.current.length);
+
+      if (timedOutSubject) {
+        const name = getNicknameForSubject(timedOutSubject);
+        const timeoutMsg: ChatMessage = {
+          id: `timeout-${timedOutSubject}-${Date.now()}`,
+          sender: 'SYSTEM',
+          text: `[TIMEOUT] ${name} melewati batas ${turnSeconds} detik tanpa pernyataan alibi.`,
+          timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+          isAlert: true,
+        };
+        appendMessage(timeoutMsg);
+        broadcastEvent('chat:message', timeoutMsg as unknown as Record<string, unknown>);
+      }
+
+      const nextCompleted = totalTurnsCompletedRef.current + 1;
+      const totalRequiredTurns = aliveOrdered.length * MAX_INTERROGATION_ROUNDS;
+
+      if (nextCompleted >= totalRequiredTurns) {
+        const payload: TurnChangePayload = {
+          turnOrder: aliveOrdered,
+          activeTurnSubjectId: null,
+          turnTimer: 0,
+          turnRound: MAX_INTERROGATION_ROUNDS,
+          totalTurnsCompleted: nextCompleted,
+          votingReady: true,
+        };
+        applyTurnState(payload, true);
+        broadcastEvent('turn:change', payload as unknown as Record<string, unknown>);
+        return;
+      }
+
+      const nextSeat = aliveOrdered[nextCompleted % aliveOrdered.length];
+      const nextRound = Math.floor(nextCompleted / aliveOrdered.length) + 1;
+
+      const payload: TurnChangePayload = {
+        turnOrder: aliveOrdered,
+        activeTurnSubjectId: nextSeat,
+        turnTimer: turnSeconds,
+        turnRound: nextRound,
+        totalTurnsCompleted: nextCompleted,
+        votingReady: false,
+      };
+
+      applyTurnState(payload, false);
+      broadcastEvent('turn:change', payload as unknown as Record<string, unknown>);
+    },
+    [appendMessage, applyTurnState, broadcastEvent]
+  );
+
+  const applyStartMatch = useCallback(
+    (
+      scenario: WordPairCase,
+      seats: SubjectId[],
+      shuffledOrder: SubjectId[],
+      chosenSaboteurs: SubjectId[],
+      chosenJoker: SubjectId | null,
+      rosterNicknames?: Partial<Record<SubjectId, string>>,
+      skipIntro = false
+    ) => {
+      clearSoloTimers();
+      if (killAnnouncementTimeoutRef.current) {
+        window.clearTimeout(killAnnouncementTimeoutRef.current);
+      }
+      if (cinematicTimeoutRef.current) {
+        window.clearTimeout(cinematicTimeoutRef.current);
+      }
+      if (revealDelayTimeoutRef.current) {
+        window.clearTimeout(revealDelayTimeoutRef.current);
+      }
+      if (autoResolveTimeoutRef.current) {
+        window.clearTimeout(autoResolveTimeoutRef.current);
+        autoResolveTimeoutRef.current = null;
+      }
+      revealPendingRef.current = false;
+      hasResolvedVoteRef.current = false;
+      voteRevealBroadcastedRef.current = false;
+      audioEngine.stopEmergencyLoop();
+      audioEngine.stopMidnightHeartbeat();
+
+      if (!usedCaseIdsRef.current.includes(scenario.id)) {
+        usedCaseIdsRef.current = [...usedCaseIdsRef.current, scenario.id];
+      }
+
+      introStartRef.current = performance.now();
+      sessionStartRef.current = performance.now();
+
+      const turnSeconds = getTurnDurationSeconds(seats.length);
+
+      if (rosterNicknames) {
+        setNicknamesBySubject((prev) => ({ ...prev, ...rosterNicknames }));
+      }
+      setActiveCase(scenario);
+      setActiveSeats(seats);
+      setTurnOrder(shuffledOrder);
+      setSaboteurSubjectIds(chosenSaboteurs);
+      setJokerSubjectId(chosenJoker);
+      setEliminatedSubjectIds([]);
+      setCycle(1);
+      setKillTimer(MIDNIGHT_KILL_SECONDS);
+      setKillAnnouncement(null);
+      setCinematicEvent(null);
+      killResolvedRef.current = false;
+
+      setSabotageUsed(false);
+      setSabotageGlitchActive(false);
+      setSkipSkillUsed(false);
+      setSkippedSubjectId(null);
+      setJammedSubjectId(null);
+      jamProcessedForTurnRef.current = null;
+      if (signalJamTimeoutRef.current) {
+        window.clearTimeout(signalJamTimeoutRef.current);
+      }
+
+      setActiveTurnSubjectId(shuffledOrder[0] ?? seats[0] ?? 'SUBJECT-A');
+      setTurnTimer(turnSeconds);
+      setTurnRound(1);
+      setTotalTurnsCompleted(0);
+      setVotingReady(false);
+
+      setEndingOutcome(null);
+      setVotingOpen(false);
+      setVotingCountdown(null);
+      setVotingTimeLeft(30);
+      setResolveCountdown(null);
+      setVotes({});
+      setVotesRevealed(false);
+      setMessages(createCaseOpeningMessages(scenario, turnSeconds));
+
+      if (skipIntro) {
+        setSceneMode('main');
+        setIntroTimeline({
+          elapsed: INTRO_DURATION_SECONDS,
+          doorOpenProgress: 1,
+          litCount: Math.max(5, seats.length),
+          subtitleVisible: false,
+          completed: true,
+        });
+        setSubjects(createInitialSubjects(true));
+      } else {
+        setSceneMode('intro');
+        setIntroRunId((n) => n + 1);
+        setIntroTimeline({
+          elapsed: 0,
+          doorOpenProgress: 0,
+          litCount: 0,
+          subtitleVisible: false,
+          completed: false,
+        });
+        setSubjects(createInitialSubjects(false));
+      }
+    },
+    [clearSoloTimers]
+  );
+
+  const applyMainView = useCallback(() => {
+    setEndingOutcome(null);
+    setSceneMode('main');
+    setIntroTimeline({
+      elapsed: INTRO_DURATION_SECONDS,
+      doorOpenProgress: 1,
+      litCount: Math.max(5, activeSeatsRef.current.length),
+      subtitleVisible: false,
+      completed: true,
+    });
+    setSubjects((prev) => {
+      const next = { ...prev };
+      for (const cfg of SUBJECT_CONFIGS) {
+        next[cfg.id] = {
+          ...next[cfg.id],
+          isLit: !eliminatedRef.current.includes(cfg.id),
+          status: next[cfg.id].isTyping ? 'TRANSMITTING' : 'ONLINE',
+        };
+      }
+      return next;
+    });
+  }, []);
+
+  const applyEmergencySpotlight = useCallback(
+    (target: SubjectId, flaggedBy?: SubjectId) => {
+      setEndingOutcome(null);
+      setSpotlightTarget(target);
+      setSceneMode('emergency');
+      setIntroTimeline((prev) => ({
+        ...prev,
+        doorOpenProgress: 1,
+        litCount: 5,
+        subtitleVisible: false,
+        completed: true,
+      }));
+      setSubjects((prev) => {
+        const next = { ...prev };
+        for (const cfg of SUBJECT_CONFIGS) {
+          next[cfg.id] = {
+            ...next[cfg.id],
+            isLit: !eliminatedRef.current.includes(cfg.id),
+            status: cfg.id === target ? 'ANOMALY' : 'ONLINE',
+          };
+        }
+        return next;
+      });
+      appendMessage({
+        id: `flag-${target}-${Date.now()}`,
+        sender: 'SYSTEM',
+        text: flaggedBy
+          ? `EMERGENCY FLAG: ${getNicknameForSubject(flaggedBy)} MENUDUH ${getNicknameForSubject(target)}. LAMPU DARURAT AKTIF.`
+          : `PERINGATAN DARURAT: LAMPU SOROT DIARAHKAN KE ${getNicknameForSubject(target)}.`,
+        timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+        isAlert: true,
+      });
+    },
+    [appendMessage, getNicknameForSubject]
+  );
+
+  const applySabotageGlitch = useCallback(
+    (fakeLogText: string) => {
+      audioEngine.playRevealSting(true);
+      setSabotageGlitchActive(true);
+      if (sabotageGlitchTimeoutRef.current) {
+        window.clearTimeout(sabotageGlitchTimeoutRef.current);
+      }
+      sabotageGlitchTimeoutRef.current = window.setTimeout(() => {
+        setSabotageGlitchActive(false);
+      }, 1500);
+
+      appendMessage({
+        id: `sabotage-${Date.now()}`,
+        sender: 'SYSTEM',
+        text: fakeLogText,
+        timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+        isAlert: true,
+      });
+    },
+    [appendMessage]
+  );
+
+  const applyEndingReveal = useCallback(
+    (outcome: EndingOutcome) => {
+      clearSoloTimers();
+      if (killAnnouncementTimeoutRef.current) {
+        window.clearTimeout(killAnnouncementTimeoutRef.current);
+      }
+      if (cinematicTimeoutRef.current) {
+        window.clearTimeout(cinematicTimeoutRef.current);
+      }
+      if (revealDelayTimeoutRef.current) {
+        window.clearTimeout(revealDelayTimeoutRef.current);
+      }
+      revealPendingRef.current = false;
+      audioEngine.stopEmergencyLoop();
+      audioEngine.stopMidnightHeartbeat();
+      audioEngine.playRevealSting(outcome.isCorrect);
+      if (!outcome.isCorrect) {
+        audioEngine.playBlastDoorHydraulics('close');
+      }
+
+      setKillAnnouncement(null);
+      setCinematicEvent(null);
+      setEndingOutcome(outcome);
+      setSpotlightTarget(outcome.accusedSubjectId);
+      setVotingOpen(false);
+      setSceneMode('reveal');
+
+      setIntroTimeline((prev) => ({
+        ...prev,
+        doorOpenProgress: outcome.isCorrect ? 1 : 0,
+        litCount: 5,
+        subtitleVisible: false,
+        completed: true,
+      }));
+
+      setSubjects((prev) => {
+        const next = { ...prev };
+        for (const cfg of SUBJECT_CONFIGS) {
+          next[cfg.id] = {
+            ...next[cfg.id],
+            isLit: true,
+            isTyping: false,
+            status:
+              cfg.id === outcome.accusedSubjectId ||
+              outcome.actualSaboteurIds.includes(cfg.id)
+                ? 'ANOMALY'
+                : 'ONLINE',
+          };
+        }
+        return next;
+      });
+
+      const saboteurListText = outcome.actualSaboteurIds
+        .map((id) => getNicknameForSubject(id))
+        .join(', ');
+      const jokerName = outcome.actualJokerId
+        ? getNicknameForSubject(outcome.actualJokerId)
+        : '';
+      appendMessage({
+        id: `ending-${outcome.accusedSubjectId}-${Date.now()}`,
+        sender: 'SYSTEM',
+        text:
+          outcome.winner === 'JOKER'
+            ? `JOKER WINS — SYSTEM DECEIVED! ${jokerName} BERHASIL MEMANCING VOTE! SABOTEUR ASLI: ${saboteurListText}.`
+            : outcome.isCorrect
+              ? `SABOTEUR TERMINATED — CREW WINS! SEMUA SABOTEUR (${saboteurListText}) TERBONGKAR ${outcome.voteSummary}.`
+              : `INNOCENT ELIMINATED — SABOTEUR WINS! PELAKU ASLI: ${saboteurListText}.`,
+        timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+        isAlert: true,
+      });
+    },
+    [appendMessage, clearSoloTimers, getNicknameForSubject]
+  );
+
+  const applyEnterMidnightKill = useCallback(
+    (votedOutId: SubjectId | null, nextEliminated: SubjectId[], wasSaboteur: boolean) => {
+      clearSoloTimers();
+      audioEngine.stopEmergencyLoop();
+      killResolvedRef.current = false;
+
+      setEliminatedSubjectIds(nextEliminated);
+      setVotingOpen(false);
+      setVotingTimeLeft(30);
+      setResolveCountdown(null);
+      hasResolvedVoteRef.current = false;
+      voteRevealBroadcastedRef.current = false;
+      if (autoResolveTimeoutRef.current) {
+        window.clearTimeout(autoResolveTimeoutRef.current);
+        autoResolveTimeoutRef.current = null;
+      }
+      setVotes({});
+      setVotesRevealed(false);
+      setKillTimer(MIDNIGHT_KILL_SECONDS);
+      setKillAnnouncement(null);
+      setSceneMode('midnight_kill');
+
+      setSubjects((prev) => {
+        const next = { ...prev };
+        for (const id of nextEliminated) {
+          if (next[id]) {
+            next[id] = { ...next[id], isLit: false, isTyping: false, status: 'STANDBY' };
+          }
+        }
+        return next;
+      });
+
+      appendMessage({
+        id: `vote-elim-${votedOutId ?? 'tie'}-${Date.now()}`,
+        sender: 'SYSTEM',
+        text:
+          votedOutId === null
+            ? 'POWER FAILURE — FASE MIDNIGHT KILL DIMULAI (15 DETIK)...'
+            : wasSaboteur
+              ? `${getNicknameForSubject(votedOutId)} ADALAH SABOTEUR! NAMUN MASIH ADA SABOTEUR TERSISA — FASE MIDNIGHT KILL DIMULAI (15 DETIK)...`
+              : `${getNicknameForSubject(votedOutId)} BUKAN SABOTEUR! POWER FAILURE — FASE MIDNIGHT KILL DIMULAI (15 DETIK)...`,
+        timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+        isAlert: true,
+      });
+    },
+    [appendMessage, clearSoloTimers, getNicknameForSubject]
+  );
+
+  const applyVoteTiedCutscene = useCallback(() => {
+    clearSoloTimers();
+    if (cinematicTimeoutRef.current) {
+      window.clearTimeout(cinematicTimeoutRef.current);
+    }
+    audioEngine.stopEmergencyLoop();
+    audioEngine.playWrongVoteImpact();
+
+    setVotingOpen(false);
+    setVotingTimeLeft(30);
+    setResolveCountdown(null);
+    hasResolvedVoteRef.current = false;
+    voteRevealBroadcastedRef.current = false;
+    if (autoResolveTimeoutRef.current) {
+      window.clearTimeout(autoResolveTimeoutRef.current);
+      autoResolveTimeoutRef.current = null;
+    }
+    setVotes({});
+    setVotesRevealed(false);
+    setCinematicEvent({
+      type: 'vote_tied',
+      nickname: 'VOTE TIED',
+      subtitle: 'NO ONE ELIMINATED',
+    });
+
+    appendMessage({
+      id: `vote-tied-${Date.now()}`,
+      sender: 'SYSTEM',
+      text: '[VOTE TIED] Hasil voting seri — tidak ada pemain yang dieliminasi.',
+      timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+      isAlert: true,
+    });
+
+    cinematicTimeoutRef.current = window.setTimeout(() => {
+      setCinematicEvent(null);
+      const remainingAlive = activeSeatsRef.current.filter(
+        (id) => !eliminatedRef.current.includes(id)
+      );
+
+      if (remainingAlive.length >= 3) {
+        applyEnterMidnightKill(null, eliminatedRef.current, false);
+        return;
+      }
+
+      // Fallback to next Cycle if < 3 alive
+      const nextCycle = cycleRef.current + 1;
+      const turnSeconds = getTurnDurationSeconds(activeSeatsRef.current.length);
+      setCycle(nextCycle);
+      setSceneMode('main');
+      setSkipSkillUsed(false);
+      setSkippedSubjectId(null);
+      setJammedSubjectId(null);
+      jamProcessedForTurnRef.current = null;
+
+      if (isHostRef.current) {
+        const shuffledNext = shuffleSubjects(remainingAlive);
+        const nextTurnPayload: TurnChangePayload = {
+          turnOrder: shuffledNext,
+          activeTurnSubjectId: shuffledNext[0] ?? null,
+          turnTimer: turnSeconds,
+          turnRound: 1,
+          totalTurnsCompleted: 0,
+          votingReady: false,
+        };
+        applyTurnState(nextTurnPayload, false);
+        broadcastEvent('turn:change', nextTurnPayload as unknown as Record<string, unknown>);
+      }
+    }, 3000);
+  }, [appendMessage, applyEnterMidnightKill, applyTurnState, broadcastEvent, clearSoloTimers]);
+
+  const applyWrongVoteCutscene = useCallback(
+    (
+      votedOutId: SubjectId,
+      nextEliminated: SubjectId[],
+      wasSaboteur: boolean,
+      leadsToSaboteurWin: boolean
+    ) => {
+      clearSoloTimers();
+      if (cinematicTimeoutRef.current) {
+        window.clearTimeout(cinematicTimeoutRef.current);
+      }
+      audioEngine.stopEmergencyLoop();
+      audioEngine.playWrongVoteImpact();
+
+      const nickname = getNicknameForSubject(votedOutId);
+      setVotingOpen(false);
+      setVotingTimeLeft(30);
+      setResolveCountdown(null);
+      hasResolvedVoteRef.current = false;
+      voteRevealBroadcastedRef.current = false;
+      if (autoResolveTimeoutRef.current) {
+        window.clearTimeout(autoResolveTimeoutRef.current);
+        autoResolveTimeoutRef.current = null;
+      }
+      setVotes({});
+      setVotesRevealed(false);
+      setEliminatedSubjectIds(nextEliminated);
+      setSpotlightTarget(votedOutId);
+      setSceneMode('wrong_vote');
+      setCinematicEvent({
+        type: 'wrong_vote',
+        subjectId: votedOutId,
+        nickname,
+        subtitle: wasSaboteur ? 'SABOTEUR ELIMINATED' : 'NOT A SABOTEUR',
+      });
+
+      setSubjects((prev) => ({
+        ...prev,
+        [votedOutId]: {
+          ...prev[votedOutId],
+          isLit: true,
+          isTyping: false,
+          status: 'ANOMALY',
+        },
+      }));
+
+      appendMessage({
+        id: `wrong-vote-cutscene-${votedOutId}-${Date.now()}`,
+        sender: 'SYSTEM',
+        text: wasSaboteur
+          ? `${nickname} adalah SABOTEUR! Masih ada Saboteur tersisa.`
+          : `${nickname} BUKAN SABOTEUR.`,
+        timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+        isAlert: true,
+      });
+
+      cinematicTimeoutRef.current = window.setTimeout(() => {
+        setCinematicEvent(null);
+        setSubjects((prev) => ({
+          ...prev,
+          [votedOutId]: {
+            ...prev[votedOutId],
+            isLit: false,
+            isTyping: false,
+            status: 'STANDBY',
+          },
+        }));
+
+        if (leadsToSaboteurWin) {
+          const remainingAlive = activeSeatsRef.current.filter(
+            (id) => !nextEliminated.includes(id)
+          );
+          const aliveSaboteurs = remainingAlive.filter((id) =>
+            saboteurSubjectIdsRef.current.includes(id)
+          );
+          const aliveCrew = remainingAlive.filter(
+            (id) => !saboteurSubjectIdsRef.current.includes(id)
+          );
+          const scenario = activeCaseRef.current;
+          const outcome: EndingOutcome = {
+            winner: 'SABOTEUR',
+            accusedSubjectId: votedOutId,
+            actualSaboteurIds: saboteurSubjectIdsRef.current,
+            actualJokerId: jokerSubjectIdRef.current,
+            isCorrect: false,
+            voteSummary: `(${aliveSaboteurs.length} Saboteur vs ${aliveCrew.length} Crew)`,
+            crewWord: scenario.crewWord,
+            saboteurWord: scenario.saboteurWord,
+          };
+          applyEndingReveal(outcome);
+          if (isHostRef.current) {
+            broadcastEvent('scene:reveal', { outcome });
+          }
+          return;
+        }
+
+        applyEnterMidnightKill(votedOutId, nextEliminated, wasSaboteur);
+      }, 3500);
+    },
+    [
+      appendMessage,
+      applyEndingReveal,
+      applyEnterMidnightKill,
+      broadcastEvent,
+      clearSoloTimers,
+      getNicknameForSubject,
+    ]
+  );
+
+  const applySaboteurKillResult = useCallback(
+    (victimId: SubjectId) => {
+      if (killResolvedRef.current) return;
+      killResolvedRef.current = true;
+
+      if (cinematicTimeoutRef.current) {
+        window.clearTimeout(cinematicTimeoutRef.current);
+      }
+
+      audioEngine.stopMidnightHeartbeat();
+      audioEngine.playKillImpact();
+
+      const nextEliminated = eliminatedRef.current.includes(victimId)
+        ? eliminatedRef.current
+        : [...eliminatedRef.current, victimId];
+      const nickname = getNicknameForSubject(victimId);
+
+      setEliminatedSubjectIds(nextEliminated);
+      setSpotlightTarget(victimId);
+      setKillAnnouncement(null);
+      setSceneMode('kill_reveal');
+      setCinematicEvent({
+        type: 'kill_reveal',
+        subjectId: victimId,
+        nickname,
+        subtitle: 'ELIMINATED',
+      });
+
+      setSubjects((prev) => ({
+        ...prev,
+        [victimId]: {
+          ...prev[victimId],
+          isLit: false,
+          isTyping: false,
+          status: 'STANDBY',
+        },
+      }));
+
+      appendMessage({
+        id: `midnight-victim-${victimId}-${Date.now()}`,
+        sender: 'SYSTEM',
+        text: `[MIDNIGHT KILL] ${nickname} TELAH DIELIMINASI DALAM GELAP!`,
+        timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+        isAlert: true,
+      });
+
+      // After 3.5 seconds of dramatic KILL_REVEAL cutscene, check win condition or start next Cycle!
+      cinematicTimeoutRef.current = window.setTimeout(() => {
+        setCinematicEvent(null);
+        const remainingAlive = activeSeatsRef.current.filter(
+          (id) => !nextEliminated.includes(id)
+        );
+        const aliveSaboteurs = remainingAlive.filter((id) =>
+          saboteurSubjectIdsRef.current.includes(id)
+        );
+        const aliveCrew = remainingAlive.filter(
+          (id) => !saboteurSubjectIdsRef.current.includes(id)
+        );
+
+        if (aliveSaboteurs.length >= aliveCrew.length) {
+          const scenario = activeCaseRef.current;
+          const outcome: EndingOutcome = {
+            winner: 'SABOTEUR',
+            accusedSubjectId: victimId,
+            actualSaboteurIds: saboteurSubjectIdsRef.current,
+            actualJokerId: jokerSubjectIdRef.current,
+            isCorrect: false,
+            voteSummary: `(${aliveSaboteurs.length} Saboteur vs ${aliveCrew.length} Crew)`,
+            crewWord: scenario.crewWord,
+            saboteurWord: scenario.saboteurWord,
+          };
+          applyEndingReveal(outcome);
+          if (isHostRef.current) {
+            broadcastEvent('scene:reveal', { outcome });
+          }
+          return;
+        }
+
+        // Advance to next Cycle with freshly shuffled turnOrder & reset Round-2 Signal Jam skill
+        const nextCycle = cycleRef.current + 1;
+        const turnSeconds = getTurnDurationSeconds(activeSeatsRef.current.length);
+        setCycle(nextCycle);
+        setSceneMode('main');
+        setVotes({});
+        setVotesRevealed(false);
+        setSkipSkillUsed(false);
+        setSkippedSubjectId(null);
+        setJammedSubjectId(null);
+        jamProcessedForTurnRef.current = null;
+
+        if (isHostRef.current) {
+          const shuffledNext = shuffleSubjects(remainingAlive);
+          const nextTurnPayload: TurnChangePayload = {
+            turnOrder: shuffledNext,
+            activeTurnSubjectId: shuffledNext[0] ?? null,
+            turnTimer: turnSeconds,
+            turnRound: 1,
+            totalTurnsCompleted: 0,
+            votingReady: false,
+          };
+          applyTurnState(nextTurnPayload, false);
+          broadcastEvent('turn:change', nextTurnPayload as unknown as Record<string, unknown>);
+        }
+
+        appendMessage({
+          id: `cycle-start-${nextCycle}-${Date.now()}`,
+          sender: 'SYSTEM',
+          text: `DAYA KEMBALI PULIH // CYCLE ${nextCycle} DIMULAI (${remainingAlive.length} SUBJEK TERSISA, URUTAN BICARA DIACAK).`,
+          timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+        });
+      }, 3500);
+    },
+    [appendMessage, applyEndingReveal, applyTurnState, broadcastEvent, getNicknameForSubject]
+  );
+
+  const applyReturnToRoomLobby = useCallback(() => {
+    clearSoloTimers();
+    if (killAnnouncementTimeoutRef.current) {
+      window.clearTimeout(killAnnouncementTimeoutRef.current);
+    }
+    if (cinematicTimeoutRef.current) {
+      window.clearTimeout(cinematicTimeoutRef.current);
+    }
+    if (revealDelayTimeoutRef.current) {
+      window.clearTimeout(revealDelayTimeoutRef.current);
+    }
+    if (autoResolveTimeoutRef.current) {
+      window.clearTimeout(autoResolveTimeoutRef.current);
+      autoResolveTimeoutRef.current = null;
+    }
+    revealPendingRef.current = false;
+    hasResolvedVoteRef.current = false;
+    voteRevealBroadcastedRef.current = false;
+    audioEngine.stopEmergencyLoop();
+    audioEngine.stopMidnightHeartbeat();
+    setEndingOutcome(null);
+    setKillAnnouncement(null);
+    setCinematicEvent(null);
+    setEliminatedSubjectIds([]);
+    setCycle(1);
+    setVotingOpen(false);
+    setVotingCountdown(null);
+    setVotingTimeLeft(30);
+    setResolveCountdown(null);
+    setVotingReady(false);
+    setVotes({});
+    setVotesRevealed(false);
+    setSabotageUsed(false);
+    setSabotageGlitchActive(false);
+    setSkipSkillUsed(false);
+    setSkippedSubjectId(null);
+    setJammedSubjectId(null);
+    jamProcessedForTurnRef.current = null;
+    if (signalJamTimeoutRef.current) {
+      window.clearTimeout(signalJamTimeoutRef.current);
+    }
+    setSceneMode('lobby');
+    setIntroTimeline({
+      elapsed: 0,
+      doorOpenProgress: 0,
+      litCount: 0,
+      subtitleVisible: false,
+      completed: false,
+    });
+    setSubjects(createInitialSubjects(false));
+  }, [clearSoloTimers]);
+
+  // Host resolves voting outcome: Correct -> CREW WINS | Wrong -> <=2 SABOTEUR WINS, >=3 MIDNIGHT_KILL!
+  const resolveAndBroadcastEnding = useCallback(
+    (explicitTarget?: SubjectId, forceImmediateReveal = false) => {
+      const currentVotes = votesRef.current;
+      const alive = activeSeatsRef.current.filter(
+        (id) => !eliminatedRef.current.includes(id)
+      );
+      const counts: Partial<Record<SubjectId, number>> = {};
+      Object.values(currentVotes).forEach((t) => {
+        if (!t || eliminatedRef.current.includes(t)) return;
+        counts[t] = (counts[t] ?? 0) + 1;
+      });
+
+      let mostVoted: SubjectId = explicitTarget ?? alive[0] ?? spotlightTargetRef.current;
+      let topCount = 0;
+
+      if (!explicitTarget) {
+        let maxVotes = 0;
+        for (const id of alive) {
+          const c = counts[id] ?? 0;
+          if (c > maxVotes) maxVotes = c;
+        }
+
+        const topVotedIds =
+          maxVotes > 0 ? alive.filter((id) => (counts[id] ?? 0) === maxVotes) : [];
+
+        // If voting is TIED (2+ subjects share maxVotes) or nobody voted -> no one is eliminated!
+        if (topVotedIds.length !== 1 && !forceImmediateReveal) {
+          applyVoteTiedCutscene();
+          broadcastEvent('cycle:vote_tied', {});
+          return;
+        }
+
+        if (topVotedIds.length === 1) {
+          mostVoted = topVotedIds[0];
+          topCount = maxVotes;
+        }
+      } else {
+        topCount = counts[explicitTarget] ?? 0;
+      }
+
+      const totalVotes = Object.keys(currentVotes).length;
+      const actualSaboteurIds = saboteurSubjectIdsRef.current;
+      const actualJokerId = jokerSubjectIdRef.current;
+      const scenario = activeCaseRef.current;
+      const votedIsSaboteur = actualSaboteurIds.includes(mostVoted);
+
+      // 0) JOKER VOTED OUT -> JOKER WINS IMMEDIATELY!
+      if (actualJokerId && mostVoted === actualJokerId) {
+        const outcome: EndingOutcome = {
+          winner: 'JOKER',
+          accusedSubjectId: mostVoted,
+          actualSaboteurIds,
+          actualJokerId,
+          isCorrect: false,
+          voteSummary:
+            totalVotes > 0 ? `(${topCount}/${totalVotes} suara)` : '(Eksekusi Langsung)',
+          crewWord: scenario.crewWord,
+          saboteurWord: scenario.saboteurWord,
+        };
+        applyEndingReveal(outcome);
+        broadcastEvent('scene:reveal', { outcome });
+        return;
+      }
+
+      // Forced demo reveal bypasses multi-cycle
+      if (forceImmediateReveal) {
+        const outcome: EndingOutcome = {
+          winner: votedIsSaboteur ? 'CREW' : 'SABOTEUR',
+          accusedSubjectId: mostVoted,
+          actualSaboteurIds,
+          actualJokerId,
+          isCorrect: votedIsSaboteur,
+          voteSummary:
+            totalVotes > 0 ? `(${topCount}/${totalVotes} suara)` : '(Eksekusi Langsung)',
+          crewWord: scenario.crewWord,
+          saboteurWord: scenario.saboteurWord,
+        };
+        applyEndingReveal(outcome);
+        broadcastEvent('scene:reveal', { outcome });
+        return;
+      }
+
+      // Eliminate voted-out subject & evaluate Multi-Saboteur win conditions
+      const nextEliminated = eliminatedRef.current.includes(mostVoted)
+        ? eliminatedRef.current
+        : [...eliminatedRef.current, mostVoted];
+      const remainingAlive = activeSeatsRef.current.filter(
+        (id) => !nextEliminated.includes(id)
+      );
+      const aliveSaboteurs = remainingAlive.filter((id) =>
+        actualSaboteurIds.includes(id)
+      );
+      const aliveCrew = remainingAlive.filter(
+        (id) => !actualSaboteurIds.includes(id)
+      );
+
+      // 1) CREW WINS when ALL Saboteurs have been eliminated!
+      if (aliveSaboteurs.length === 0) {
+        const outcome: EndingOutcome = {
+          winner: 'CREW',
+          accusedSubjectId: mostVoted,
+          actualSaboteurIds,
+          actualJokerId,
+          isCorrect: true,
+          voteSummary:
+            totalVotes > 0 ? `(${topCount}/${totalVotes} suara)` : '(Semua Saboteur Tereliminasi)',
+          crewWord: scenario.crewWord,
+          saboteurWord: scenario.saboteurWord,
+        };
+        applyEndingReveal(outcome);
+        broadcastEvent('scene:reveal', { outcome });
+        return;
+      }
+
+      // 2) Play WRONG_VOTE dramatic cutscene (~3.5s) before SABOTEUR WINS or MIDNIGHT_KILL!
+      const leadsToSaboteurWin = aliveSaboteurs.length >= aliveCrew.length;
+      applyWrongVoteCutscene(
+        mostVoted,
+        nextEliminated,
+        votedIsSaboteur,
+        leadsToSaboteurWin
+      );
+      broadcastEvent('cycle:wrong_vote', {
+        votedOutId: mostVoted,
+        nextEliminated,
+        wasSaboteur: votedIsSaboteur,
+        leadsToSaboteurWin,
+      });
+    },
+    [applyEndingReveal, applyVoteTiedCutscene, applyWrongVoteCutscene, broadcastEvent]
+  );
+
+  // Saboteur triggers kill during MIDNIGHT_KILL
+  const executeSaboteurKill = useCallback(
+    (victimId: SubjectId) => {
+      if (sceneModeRef.current !== 'midnight_kill' || killResolvedRef.current) return;
+      applySaboteurKillResult(victimId);
+      broadcastEvent('saboteur:kill', { victimId });
+    },
+    [applySaboteurKillResult, broadcastEvent]
+  );
+
+  // Clean up Realtime channel & leave room
+  const leaveRoom = useCallback(() => {
+    clearSoloTimers();
+    if (killAnnouncementTimeoutRef.current) {
+      window.clearTimeout(killAnnouncementTimeoutRef.current);
+    }
+    if (cinematicTimeoutRef.current) {
+      window.clearTimeout(cinematicTimeoutRef.current);
+    }
+    if (revealDelayTimeoutRef.current) {
+      window.clearTimeout(revealDelayTimeoutRef.current);
+    }
+    if (autoResolveTimeoutRef.current) {
+      window.clearTimeout(autoResolveTimeoutRef.current);
+      autoResolveTimeoutRef.current = null;
+    }
+    revealPendingRef.current = false;
+    hasResolvedVoteRef.current = false;
+    voteRevealBroadcastedRef.current = false;
+    audioEngine.stopEmergencyLoop();
+    audioEngine.stopMidnightHeartbeat();
+    audioEngine.stopAmbience();
+    if (channelRef.current && supabase) {
+      void supabase.removeChannel(channelRef.current);
+      channelRef.current = null;
+    }
+    setRoomCode(null);
+    setLobbyPlayers([]);
+    setNicknamesBySubject({});
+    usedCaseIdsRef.current = [];
+    setLobbyError(null);
+    setEndingOutcome(null);
+    setKillAnnouncement(null);
+    setCinematicEvent(null);
+    setEliminatedSubjectIds([]);
+    setCycle(1);
+    setSceneMode('lobby');
+    setVotingOpen(false);
+    setVotingCountdown(null);
+    setVotingReady(false);
+    setVotes({});
+    setSubjects(createInitialSubjects(false));
+  }, [clearSoloTimers]);
+
+  // Connect to a room (Supabase Realtime Broadcast + Presence, or Offline fallback)
+  const connectToRoom = useCallback(
+    async (code: string, nickname: string, isCreator: boolean) => {
+      const cleanCode = code.replace(/\D/g, '').slice(0, 4);
+      if (cleanCode.length !== 4) {
+        setLobbyError('Masukkan 4 digit Room Code yang valid.');
+        return;
+      }
+
+      setLobbyError(null);
+      setIsJoining(true);
+
+      if (channelRef.current && supabase) {
+        await supabase.removeChannel(channelRef.current);
+        channelRef.current = null;
+      }
+
+      const displayNick = nickname.trim() || (isCreator ? 'OPERATOR-01' : 'GUEST');
+
+      // OFFLINE / LOCAL SIMULATION FALLBACK (4 seats so Multi-Cycle & Midnight Kill can be tested solo!)
+      if (!isSupabaseConfigured || !supabase) {
+        const assignedSeat: SubjectId = isCreator ? 'SUBJECT-A' : 'SUBJECT-B';
+        const simulatedPlayers: LobbyPlayer[] = [
+          {
+            clientId: isCreator ? clientId : 'offline-sim-a',
+            nickname: isCreator ? displayNick : 'SOLO-TEST-A',
+            subjectId: 'SUBJECT-A',
+            isHost: true,
+            joinedAt: Date.now() - 300,
+            isSimulated: !isCreator,
+          },
+          {
+            clientId: !isCreator ? clientId : 'offline-sim-b',
+            nickname: !isCreator ? displayNick : 'SOLO-TEST-B',
+            subjectId: 'SUBJECT-B',
+            isHost: !isCreator,
+            joinedAt: Date.now() - 200,
+            isSimulated: isCreator,
+          },
+          {
+            clientId: 'offline-sim-c',
+            nickname: 'SOLO-TEST-C',
+            subjectId: 'SUBJECT-C',
+            isHost: false,
+            joinedAt: Date.now() - 100,
+            isSimulated: true,
+          },
+          {
+            clientId: 'offline-sim-d',
+            nickname: 'SOLO-TEST-D',
+            subjectId: 'SUBJECT-D',
+            isHost: false,
+            joinedAt: Date.now(),
+            isSimulated: true,
+          },
+        ];
+
+        setRoomCode(cleanCode);
+        setLocalSubjectId(assignedSeat);
+        setIsHost(true);
+        setLobbyPlayers(simulatedPlayers);
+        setIsJoining(false);
+        return;
+      }
+
+      // SUPABASE REALTIME CHANNEL (BROADCAST & PRESENCE)
+      const joinedAt = Date.now();
+      const channel = supabase.channel(`alibi-room-${cleanCode}`, {
+        config: {
+          broadcast: { self: false },
+          presence: { key: clientId },
+        },
+      });
+
+      channel.on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState<PresencePayload>();
+        const flat: PresencePayload[] = [];
+
+        Object.values(state).forEach((entries) => {
+          if (entries && entries.length > 0) {
+            flat.push(entries[0]);
+          }
+        });
+
+        flat.sort((a, b) => {
+          if (a.joinedAt !== b.joinedAt) return a.joinedAt - b.joinedAt;
+          return a.clientId.localeCompare(b.clientId);
+        });
+
+        const limited = flat.slice(0, SUBJECT_IDS.length);
+        const mapped: LobbyPlayer[] = limited.map((p, index) => ({
+          clientId: p.clientId,
+          nickname: p.nickname,
+          subjectId: SUBJECT_IDS[index],
+          isHost: index === 0,
+          joinedAt: p.joinedAt,
+        }));
+
+        setLobbyPlayers(mapped);
+
+        const me = mapped.find((p) => p.clientId === clientId);
+        if (me) {
+          setLocalSubjectId(me.subjectId);
+          setIsHost(me.isHost);
+        }
+      });
+
+      channel.on('broadcast', { event: 'lobby:move' }, ({ payload }) => {
+        const { subjectId, transform } = payload as {
+          subjectId: SubjectId;
+          transform: LobbyTransform;
+        };
+        if (subjectId && transform) {
+          remoteLobbyTransformsRef.current[subjectId] = transform;
+        }
+      });
+
+      channel.on('broadcast', { event: 'game:start' }, ({ payload }) => {
+        const {
+          caseId,
+          seats,
+          shuffledOrder,
+          chosenSaboteurs,
+          chosenJoker,
+          rosterNicknames,
+        } = payload as {
+          caseId: string;
+          seats: SubjectId[];
+          shuffledOrder?: SubjectId[];
+          chosenSaboteurs: SubjectId[];
+          chosenJoker?: SubjectId | null;
+          rosterNicknames?: Partial<Record<SubjectId, string>>;
+        };
+        applyStartMatch(
+          getWordPairById(caseId),
+          seats,
+          shuffledOrder && shuffledOrder.length > 0 ? shuffledOrder : seats,
+          chosenSaboteurs,
+          chosenJoker ?? null,
+          rosterNicknames,
+          false
+        );
+      });
+
+      channel.on('broadcast', { event: 'game:next_round' }, ({ payload }) => {
+        const {
+          caseId,
+          seats,
+          shuffledOrder,
+          chosenSaboteurs,
+          chosenJoker,
+          rosterNicknames,
+        } = payload as {
+          caseId: string;
+          seats: SubjectId[];
+          shuffledOrder?: SubjectId[];
+          chosenSaboteurs: SubjectId[];
+          chosenJoker?: SubjectId | null;
+          rosterNicknames?: Partial<Record<SubjectId, string>>;
+        };
+        applyStartMatch(
+          getWordPairById(caseId),
+          seats,
+          shuffledOrder && shuffledOrder.length > 0 ? shuffledOrder : seats,
+          chosenSaboteurs,
+          chosenJoker ?? null,
+          rosterNicknames,
+          true
+        );
+      });
+
+      channel.on('broadcast', { event: 'game:return_lobby' }, () => {
+        applyReturnToRoomLobby();
+      });
+
+      channel.on('broadcast', { event: 'turn:change' }, ({ payload }) => {
+        const turnPayload = payload as TurnChangePayload;
+        applyTurnState(turnPayload, turnPayload.votingReady);
+      });
+
+      channel.on('broadcast', { event: 'saboteur:sabotage' }, ({ payload }) => {
+        const { fakeLogText } = payload as { fakeLogText: string };
+        applySabotageGlitch(fakeLogText);
+      });
+
+      channel.on('broadcast', { event: 'saboteur:skip' }, ({ payload }) => {
+        const { targetId } = payload as { targetId: SubjectId };
+        setSkipSkillUsed(true);
+        setSkippedSubjectId(targetId);
+      });
+
+      channel.on('broadcast', { event: 'cycle:vote_tied' }, () => {
+        applyVoteTiedCutscene();
+      });
+
+      channel.on('broadcast', { event: 'cycle:wrong_vote' }, ({ payload }) => {
+        const { votedOutId, nextEliminated, wasSaboteur, leadsToSaboteurWin } = payload as {
+          votedOutId: SubjectId;
+          nextEliminated: SubjectId[];
+          wasSaboteur?: boolean;
+          leadsToSaboteurWin?: boolean;
+        };
+        applyWrongVoteCutscene(
+          votedOutId,
+          nextEliminated,
+          Boolean(wasSaboteur),
+          Boolean(leadsToSaboteurWin)
+        );
+      });
+
+      channel.on('broadcast', { event: 'cycle:midnight_kill' }, ({ payload }) => {
+        const { votedOutId, nextEliminated, wasSaboteur } = payload as {
+          votedOutId: SubjectId;
+          nextEliminated: SubjectId[];
+          wasSaboteur?: boolean;
+        };
+        applyEnterMidnightKill(votedOutId, nextEliminated, Boolean(wasSaboteur));
+      });
+
+      channel.on('broadcast', { event: 'saboteur:kill' }, ({ payload }) => {
+        const { victimId } = payload as { victimId: SubjectId };
+        applySaboteurKillResult(victimId);
+      });
+
+      channel.on('broadcast', { event: 'scene:main' }, () => {
+        applyMainView();
+      });
+
+      channel.on('broadcast', { event: 'scene:flag' }, ({ payload }) => {
+        const { targetSubjectId, flaggedBy } = payload as {
+          targetSubjectId: SubjectId;
+          flaggedBy?: SubjectId;
+        };
+        applyEmergencySpotlight(targetSubjectId, flaggedBy);
+      });
+
+      channel.on('broadcast', { event: 'scene:reveal' }, ({ payload }) => {
+        const { outcome } = payload as { outcome: EndingOutcome };
+        applyEndingReveal(outcome);
+      });
+
+      channel.on('broadcast', { event: 'vote:request_reveal' }, ({ payload }) => {
+        if (!isHostRef.current) return;
+        const { targetOverride, forceImmediate } = (payload ?? {}) as {
+          targetOverride?: SubjectId;
+          forceImmediate?: boolean;
+        };
+        resolveAndBroadcastEnding(targetOverride, Boolean(forceImmediate));
+      });
+
+      channel.on('broadcast', { event: 'subject:typing' }, ({ payload }) => {
+        const { subjectId, isTyping } = payload as {
+          subjectId: SubjectId;
+          isTyping: boolean;
+        };
+        setSubjects((prev) => ({
+          ...prev,
+          [subjectId]: {
+            ...prev[subjectId],
+            isTyping,
+            status: isTyping ? 'TRANSMITTING' : 'ONLINE',
+          },
+        }));
+      });
+
+      channel.on('broadcast', { event: 'chat:message' }, ({ payload }) => {
+        const msg = payload as ChatMessage;
+        appendMessage(msg);
+      });
+
+      channel.on('broadcast', { event: 'vote:open' }, ({ payload }) => {
+        const { open, votingTimeLeft: syncedTime } = payload as {
+          open: boolean;
+          votingTimeLeft?: number;
+        };
+        setVotingOpen(open);
+        if (open) {
+          setVotingCountdown(null);
+          setVotingTimeLeft(syncedTime ?? 30);
+          setResolveCountdown(null);
+          hasResolvedVoteRef.current = false;
+          voteRevealBroadcastedRef.current = false;
+        }
+      });
+
+      channel.on('broadcast', { event: 'vote:cast' }, ({ payload }) => {
+        const { voterId, targetId } = payload as {
+          voterId: SubjectId;
+          targetId: SubjectId;
+        };
+        setVotes((prev) => ({ ...prev, [voterId]: targetId }));
+      });
+
+      channel.on('broadcast', { event: 'vote:reveal_tally' }, () => {
+        setVotesRevealed(true);
+      });
+
+      channel.subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.track({
+            clientId,
+            nickname: displayNick,
+            joinedAt,
+          } satisfies PresencePayload);
+          channelRef.current = channel;
+          setRoomCode(cleanCode);
+          setIsJoining(false);
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setLobbyError(
+            'Gagal terhubung ke Supabase Realtime. Periksa konfigurasi .env Anda.'
+          );
+          setIsJoining(false);
+        }
+      });
+    },
+    [
+      appendMessage,
+      applyEmergencySpotlight,
+      applyEndingReveal,
+      applyEnterMidnightKill,
+      applyMainView,
+      applyReturnToRoomLobby,
+      applySabotageGlitch,
+      applySaboteurKillResult,
+      applyStartMatch,
+      applyTurnState,
+      applyVoteTiedCutscene,
+      applyWrongVoteCutscene,
+      clientId,
+      resolveAndBroadcastEnding,
+    ]
+  );
+
+  const createRoom = useCallback(
+    async (nickname: string) => {
+      audioEngine.unlock();
+      const code = generateRoomCode();
+      await connectToRoom(code, nickname, true);
+    },
+    [connectToRoom]
+  );
+
+  const joinRoom = useCallback(
+    async (code: string, nickname: string) => {
+      audioEngine.unlock();
+      await connectToRoom(code, nickname, false);
+    },
+    [connectToRoom]
+  );
+
+  useEffect(() => {
+    return () => {
+      clearSoloTimers();
+      if (killAnnouncementTimeoutRef.current) {
+        window.clearTimeout(killAnnouncementTimeoutRef.current);
+      }
+      if (cinematicTimeoutRef.current) {
+        window.clearTimeout(cinematicTimeoutRef.current);
+      }
+      if (revealDelayTimeoutRef.current) {
+        window.clearTimeout(revealDelayTimeoutRef.current);
+      }
+      audioEngine.stopEmergencyLoop();
+      audioEngine.stopMidnightHeartbeat();
+      audioEngine.stopAmbience();
+      if (channelRef.current && supabase) {
+        void supabase.removeChannel(channelRef.current);
+      }
+    };
+  }, [clearSoloTimers]);
+
+  const startProtocol = useCallback(() => {
+    if (!isHost) return;
+    audioEngine.unlock();
+
+    const currentPlayers = lobbyPlayersRef.current;
+    const seats: SubjectId[] =
+      currentPlayers.length > 0
+        ? currentPlayers.map((p) => p.subjectId)
+        : ['SUBJECT-A', 'SUBJECT-B', 'SUBJECT-C', 'SUBJECT-D'];
+
+    const rosterNicknames: Partial<Record<SubjectId, string>> = {};
+    for (const p of currentPlayers) {
+      const clean = p.nickname.trim();
+      if (clean) rosterNicknames[p.subjectId] = clean;
+    }
+
+    const shuffledOrder = shuffleSubjects(seats);
+    const chosenCase = pickRandomWordPair(selectedCategory, usedCaseIdsRef.current);
+    const saboteurCount = getSaboteurCount(seats.length);
+    const chosenSaboteurs = shuffleSubjects(seats).slice(0, saboteurCount);
+
+    let chosenJoker: SubjectId | null = null;
+    if (enableJokerRole && seats.length >= 4) {
+      const nonSaboteur = seats.filter((id) => !chosenSaboteurs.includes(id));
+      chosenJoker = nonSaboteur[Math.floor(Math.random() * nonSaboteur.length)] ?? null;
+    }
+
+    applyStartMatch(
+      chosenCase,
+      seats,
+      shuffledOrder,
+      chosenSaboteurs,
+      chosenJoker,
+      rosterNicknames,
+      false
+    );
+    broadcastEvent('game:start', {
+      caseId: chosenCase.id,
+      seats,
+      shuffledOrder,
+      chosenSaboteurs,
+      chosenJoker,
+      rosterNicknames,
+    });
+  }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory]);
+
+  // Host starts a brand-new round directly from Ending Reveal without returning to Lobby
+  const startNextRound = useCallback(() => {
+    if (!isHost) return;
+    audioEngine.unlock();
+    audioEngine.playUiConfirm();
+
+    const currentPlayers = lobbyPlayersRef.current;
+    const seats: SubjectId[] =
+      currentPlayers.length > 0
+        ? currentPlayers.map((p) => p.subjectId)
+        : activeSeatsRef.current.length > 0
+          ? activeSeatsRef.current
+          : ['SUBJECT-A', 'SUBJECT-B', 'SUBJECT-C', 'SUBJECT-D'];
+
+    const rosterNicknames: Partial<Record<SubjectId, string>> = {
+      ...nicknamesBySubjectRef.current,
+    };
+    for (const p of currentPlayers) {
+      const clean = p.nickname.trim();
+      if (clean) rosterNicknames[p.subjectId] = clean;
+    }
+
+    const excludeIds = usedCaseIdsRef.current.includes(activeCaseRef.current.id)
+      ? usedCaseIdsRef.current
+      : [...usedCaseIdsRef.current, activeCaseRef.current.id];
+    const chosenCase = pickRandomWordPair(selectedCategory, excludeIds);
+
+    const shuffledOrder = shuffleSubjects(seats);
+    const saboteurCount = getSaboteurCount(seats.length);
+    const chosenSaboteurs = shuffleSubjects(seats).slice(0, saboteurCount);
+
+    let chosenJoker: SubjectId | null = null;
+    if (enableJokerRole && seats.length >= 4) {
+      const nonSaboteur = seats.filter((id) => !chosenSaboteurs.includes(id));
+      chosenJoker = nonSaboteur[Math.floor(Math.random() * nonSaboteur.length)] ?? null;
+    }
+
+    applyStartMatch(
+      chosenCase,
+      seats,
+      shuffledOrder,
+      chosenSaboteurs,
+      chosenJoker,
+      rosterNicknames,
+      true
+    );
+    broadcastEvent('game:next_round', {
+      caseId: chosenCase.id,
+      seats,
+      shuffledOrder,
+      chosenSaboteurs,
+      chosenJoker,
+      rosterNicknames,
+    });
+  }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory]);
+
+  const triggerReplayIntro = useCallback(() => {
+    audioEngine.unlock();
+    if (isHost) {
+      startProtocol();
+    }
+  }, [isHost, startProtocol]);
+
+  const triggerMainView = useCallback(() => {
+    applyMainView();
+    broadcastEvent('scene:main', { triggeredBy: localSubjectId });
+  }, [applyMainView, broadcastEvent, localSubjectId]);
+
+  const triggerEmergencySpotlight = useCallback(
+    (target: SubjectId = 'SUBJECT-C') => {
+      audioEngine.unlock();
+      applyEmergencySpotlight(target, localSubjectId);
+      broadcastEvent('scene:flag', {
+        targetSubjectId: target,
+        flaggedBy: localSubjectId,
+      });
+
+      // In offline solo demo mode, let a simulated subject react naturally to being FLAGGED
+      if (connectionMode === 'offline') {
+        const flaggedPlayer = lobbyPlayersRef.current.find((p) => p.subjectId === target);
+        const responder =
+          flaggedPlayer?.isSimulated && !eliminatedRef.current.includes(target)
+            ? target
+            : lobbyPlayersRef.current.find(
+                (p) =>
+                  p.isSimulated &&
+                  !eliminatedRef.current.includes(p.subjectId) &&
+                  p.subjectId !== localSubjectId
+              )?.subjectId;
+
+        if (responder) {
+          const timer = window.setTimeout(async () => {
+            if (sceneModeRef.current !== 'emergency') return;
+            const pair = activeCaseRef.current;
+            const assignedWord =
+              saboteurSubjectIdsRef.current.includes(responder)
+                ? pair.saboteurWord
+                : pair.crewWord;
+            const promptText =
+              pair.prompts[(cycleRef.current - 1) % pair.prompts.length] ?? pair.prompts[0];
+
+            const reply = await generateParasiteReply({
+              botSubjectId: responder,
+              assignedWord,
+              wordPair: pair,
+              currentPrompt: promptText,
+              cycle: cycleRef.current,
+              recentMessages: messagesRef.current,
+              context:
+                responder === target
+                  ? { type: 'flagged-self', flaggedBy: localSubjectId }
+                  : { type: 'flagged-other', targetId: target, flaggedBy: localSubjectId },
+            });
+
+            if (sceneModeRef.current !== 'emergency') return;
+            appendMessage({
+              id: `solo-flag-reply-${responder}-${Date.now()}`,
+              sender: responder,
+              text: reply,
+              timestamp: formatElapsedTime(
+                (performance.now() - sessionStartRef.current) / 1000
+              ),
+            });
+          }, 1500);
+          soloSimTimerRef.current.push(timer);
+        }
+      }
+    },
+    [appendMessage, applyEmergencySpotlight, broadcastEvent, connectionMode, localSubjectId]
+  );
+
+  const triggerRevealGlitch = useCallback(
+    (target?: SubjectId) => {
+      audioEngine.unlock();
+      if (isHostRef.current) {
+        resolveAndBroadcastEnding(target, true);
+      } else {
+        broadcastEvent('vote:request_reveal', {
+          targetOverride: target,
+          forceImmediate: true,
+        });
+      }
+    },
+    [broadcastEvent, resolveAndBroadcastEnding]
+  );
+
+  const triggerSabotageLog = useCallback(() => {
+    if (sabotageUsed || isSpectator) return;
+    audioEngine.unlock();
+    setSabotageUsed(true);
+    const fakeLogText =
+      '[SYSTEM GLITCH] Interferensi sinyal terdeteksi di ruang lounge — layar terdistorsi sesaat.';
+    applySabotageGlitch(fakeLogText);
+    broadcastEvent('saboteur:sabotage', { fakeLogText });
+  }, [applySabotageGlitch, broadcastEvent, isSpectator, sabotageUsed]);
+
+  // Round-2 Saboteur-only 1x SIGNAL JAM (SKIP TURN) — supports SELF-SKIP!
+  const triggerSignalJam = useCallback(
+    (targetId: SubjectId) => {
+      if (
+        localRole !== 'SABOTEUR' ||
+        isSpectator ||
+        skipSkillUsed ||
+        turnRound !== 2 ||
+        votingReady
+      ) {
+        return;
+      }
+      audioEngine.unlock();
+      setSkipSkillUsed(true);
+      setSkippedSubjectId(targetId);
+      broadcastEvent('saboteur:skip', { targetId });
+    },
+    [broadcastEvent, isSpectator, localRole, skipSkillUsed, turnRound, votingReady]
+  );
+
+  // Eligible living targets whose Round-2 turn hasn't finished yet (including SELF-SKIP)
+  const eligibleSkipTargets = useMemo<SubjectId[]>(() => {
+    if (turnRound !== 2 || votingReady || sceneMode !== 'main') return [];
+    const aliveOrdered = turnOrder.filter((id) => !eliminatedSubjectIds.includes(id));
+    const currentIndexInRound2 = Math.max(0, totalTurnsCompleted - aliveOrdered.length);
+    return aliveOrdered.slice(currentIndexInRound2);
+  }, [eliminatedSubjectIds, sceneMode, totalTurnsCompleted, turnOrder, turnRound, votingReady]);
+
+  const sendPlayerMessage = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      if (
+        isSpectator ||
+        activeTurnRef.current !== localSubjectId ||
+        jammedSubjectId === localSubjectId
+      ) {
+        return;
+      }
+
+      const msg: ChatMessage = {
+        id: `${localSubjectId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: localSubjectId,
+        text: trimmed,
+        timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+      };
+
+      appendMessage(msg);
+      broadcastEvent('chat:message', msg as unknown as Record<string, unknown>);
+
+      setSubjects((prev) => ({
+        ...prev,
+        [localSubjectId]: { ...prev[localSubjectId], isTyping: false, status: 'ONLINE' },
+      }));
+      broadcastEvent('subject:typing', { subjectId: localSubjectId, isTyping: false });
+      advanceTurnAndBroadcast();
+    },
+    [advanceTurnAndBroadcast, appendMessage, broadcastEvent, isSpectator, localSubjectId]
+  );
+
+  const setPlayerTyping = useCallback(
+    (isTyping: boolean) => {
+      if ((isSpectator || activeTurnRef.current !== localSubjectId) && isTyping) return;
+      setSubjects((prev) => {
+        if (prev[localSubjectId].isTyping === isTyping) return prev;
+        return {
+          ...prev,
+          [localSubjectId]: {
+            ...prev[localSubjectId],
+            isTyping,
+            status: isTyping ? 'TRANSMITTING' : 'ONLINE',
+          },
+        };
+      });
+
+      if (typingBroadcastTimeoutRef.current) {
+        window.clearTimeout(typingBroadcastTimeoutRef.current);
+      }
+      broadcastEvent('subject:typing', { subjectId: localSubjectId, isTyping });
+
+      if (isTyping) {
+        typingBroadcastTimeoutRef.current = window.setTimeout(() => {
+          broadcastEvent('subject:typing', {
+            subjectId: localSubjectId,
+            isTyping: false,
+          });
+        }, 4000);
+      }
+    },
+    [broadcastEvent, isSpectator, localSubjectId]
+  );
+
+  const toggleVotingPanel = useCallback(
+    (open: boolean) => {
+      setVotingOpen(open);
+      if (open) {
+        setVotingCountdown(null);
+        setVotingTimeLeft(30);
+        setResolveCountdown(null);
+        hasResolvedVoteRef.current = false;
+        voteRevealBroadcastedRef.current = false;
+      }
+      broadcastEvent('vote:open', {
+        open,
+        triggeredBy: localSubjectId,
+        votingTimeLeft: 30,
+      });
+    },
+    [broadcastEvent, localSubjectId]
+  );
+
+  const castVote = useCallback(
+    (targetId: SubjectId) => {
+      if (isSpectator || eliminatedRef.current.includes(targetId) || effectiveVotesRevealed) return;
+      setVotes((prev) => ({ ...prev, [localSubjectId]: targetId }));
+      broadcastEvent('vote:cast', { voterId: localSubjectId, targetId });
+
+      // In offline solo mode, let simulated living seats lock their votes too so Hidden Vote reveal works!
+      if (connectionMode === 'offline') {
+        const simVoters = lobbyPlayersRef.current.filter(
+          (p) =>
+            p.isSimulated &&
+            !eliminatedRef.current.includes(p.subjectId) &&
+            !votesRef.current[p.subjectId]
+        );
+        const livingPool = activeSeatsRef.current.filter(
+          (id) => !eliminatedRef.current.includes(id)
+        );
+        simVoters.forEach((sim, idx) => {
+          const timer = window.setTimeout(() => {
+            const candidates = livingPool.filter((id) => id !== sim.subjectId);
+            const pick =
+              candidates[Math.floor(Math.random() * candidates.length)] ?? targetId;
+            setVotes((prev) => (prev[sim.subjectId] ? prev : { ...prev, [sim.subjectId]: pick }));
+          }, 600 + idx * 450);
+          soloSimTimerRef.current.push(timer);
+        });
+      }
+    },
+    [broadcastEvent, connectionMode, effectiveVotesRevealed, isSpectator, localSubjectId]
+  );
+
+  const finalizeVotingAndReveal = useCallback(() => {
+    if (revealPendingRef.current) return;
+    audioEngine.unlock();
+
+    const triggerResolution = () => {
+      if (isHostRef.current) {
+        resolveAndBroadcastEnding(undefined, false);
+      } else {
+        broadcastEvent('vote:request_reveal', { forceImmediate: false });
+      }
+    };
+
+    if (!votesRevealed && !allAliveVoted) {
+      setVotesRevealed(true);
+      broadcastEvent('vote:reveal_tally', {});
+      revealPendingRef.current = true;
+      revealDelayTimeoutRef.current = window.setTimeout(() => {
+        revealPendingRef.current = false;
+        triggerResolution();
+      }, 1300);
+      return;
+    }
+
+    triggerResolution();
+  }, [allAliveVoted, broadcastEvent, resolveAndBroadcastEnding, votesRevealed]);
+
+  const newProtocolPlayAgain = useCallback(() => {
+    applyReturnToRoomLobby();
+    broadcastEvent('game:return_lobby', { triggeredBy: localSubjectId });
+  }, [applyReturnToRoomLobby, broadcastEvent, localSubjectId]);
+
+  // Scene 1: 10.5s Opening Cutscene Timeline
+  useEffect(() => {
+    if (sceneMode !== 'intro') return;
+
+    introStartRef.current = performance.now();
+    let rafId = 0;
+    let doorSfxPlayed = false;
+    let lastLitSoundCount = 0;
+
+    const tick = (now: number) => {
+      const elapsed = (now - introStartRef.current) / 1000;
+      const doorOpenProgress = Math.min(1, Math.max(0, (elapsed - 1.0) / 2.2));
+
+      if (!doorSfxPlayed && elapsed >= 1.0) {
+        doorSfxPlayed = true;
+        audioEngine.playBlastDoorHydraulics('open');
+      }
+
+      const totalSeatsToLight = Math.max(5, activeSeatsRef.current.length);
+      const stepSec = 3.4 / totalSeatsToLight;
+
+      let litCount = 0;
+      if (elapsed >= 4.0) {
+        litCount = Math.min(totalSeatsToLight, Math.floor((elapsed - 4.0) / stepSec) + 1);
+      }
+
+      if (litCount > lastLitSoundCount) {
+        audioEngine.playChairPowerUp(Math.min(litCount - 1, 7));
+        lastLitSoundCount = litCount;
+      }
+
+      const subtitleVisible = elapsed >= 4.5 && elapsed <= 10.1;
+      const completed = elapsed >= INTRO_DURATION_SECONDS;
+
+      setIntroTimeline({
+        elapsed,
+        doorOpenProgress,
+        litCount,
+        subtitleVisible,
+        completed,
+      });
+
+      setSubjects((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const cfg of SUBJECT_CONFIGS) {
+          const shouldBeLit = cfg.seatIndex < litCount;
+          if (next[cfg.id].isLit !== shouldBeLit) {
+            changed = true;
+            next[cfg.id] = {
+              ...next[cfg.id],
+              isLit: shouldBeLit,
+              status: shouldBeLit ? 'ONLINE' : 'STANDBY',
+            };
+          }
+        }
+        return changed ? next : prev;
+      });
+
+      if (completed) {
+        setSceneMode('main');
+        return;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [sceneMode, introRunId]);
+
+  // Turn countdown timer (25s per turn, paused briefly while a Signal Jam skip executes)
+  useEffect(() => {
+    if (sceneMode !== 'main' || votingReady || !activeTurnSubjectId || jammedSubjectId) return;
+
+    const intervalId = window.setInterval(() => {
+      setTurnTimer((prev) => {
+        if (prev <= 1) {
+          if (isHostRef.current && activeTurnRef.current) {
+            advanceTurnAndBroadcast(activeTurnRef.current);
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [activeTurnSubjectId, advanceTurnAndBroadcast, jammedSubjectId, sceneMode, votingReady]);
+
+  // Execute SIGNAL JAM automatically when turnOrder reaches skippedSubjectId in Round 2
+  useEffect(() => {
+    if (
+      sceneMode !== 'main' ||
+      turnRound !== 2 ||
+      votingReady ||
+      !skippedSubjectId ||
+      activeTurnSubjectId !== skippedSubjectId
+    ) {
+      return;
+    }
+
+    const turnKey = `${cycle}-${totalTurnsCompleted}-${skippedSubjectId}`;
+    if (jamProcessedForTurnRef.current === turnKey) return;
+    jamProcessedForTurnRef.current = turnKey;
+
+    const jammedId = skippedSubjectId;
+    setJammedSubjectId(jammedId);
+    audioEngine.playSignalJamError();
+
+    // Brief glitch pulse across viewport
+    setSabotageGlitchActive(true);
+    if (sabotageGlitchTimeoutRef.current) {
+      window.clearTimeout(sabotageGlitchTimeoutRef.current);
+    }
+    sabotageGlitchTimeoutRef.current = window.setTimeout(() => {
+      setSabotageGlitchActive(false);
+    }, 1300);
+
+    appendMessage({
+      id: `signal-jam-${jammedId}-${Date.now()}`,
+      sender: 'SYSTEM',
+      text: `[SIGNAL JAMMED] Koneksi ${getNicknameForSubject(jammedId)} terputus — giliran dilewati.`,
+      timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+      isAlert: true,
+    });
+
+    // Hold ~2.5s so 3D camera pans to their chair & red LED flashes, then advance turn
+    signalJamTimeoutRef.current = window.setTimeout(() => {
+      setJammedSubjectId(null);
+      setSkippedSubjectId(null);
+      if (isHostRef.current && sceneModeRef.current === 'main') {
+        advanceTurnAndBroadcast();
+      }
+    }, 2500);
+
+    return () => {
+      if (signalJamTimeoutRef.current) {
+        window.clearTimeout(signalJamTimeoutRef.current);
+      }
+    };
+  }, [
+    activeTurnSubjectId,
+    advanceTurnAndBroadcast,
+    appendMessage,
+    cycle,
+    sceneMode,
+    skippedSubjectId,
+    totalTurnsCompleted,
+    turnRound,
+    votingReady,
+  ]);
+
+  // Auto-open VotingPanel after 4s countdown when Round 2 finishes (Host broadcasts vote:open)
+  useEffect(() => {
+    if (
+      sceneMode !== 'main' ||
+      !votingReady ||
+      votingOpen ||
+      votingCountdown === null
+    ) {
+      return;
+    }
+
+    if (votingCountdown <= 0) {
+      setVotingCountdown(null);
+      if (isHostRef.current) {
+        audioEngine.playUiConfirm();
+        setVotingOpen(true);
+        setVotingTimeLeft(30);
+        setResolveCountdown(null);
+        hasResolvedVoteRef.current = false;
+        voteRevealBroadcastedRef.current = false;
+        broadcastEvent('vote:open', {
+          open: true,
+          triggeredBy: localSubjectId,
+          votingTimeLeft: 30,
+        });
+      }
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setVotingCountdown((prev) => (prev !== null ? prev - 1 : null));
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [broadcastEvent, localSubjectId, sceneMode, votingCountdown, votingOpen, votingReady]);
+
+  // 30-second automatic voting countdown timer
+  useEffect(() => {
+    if (
+      !votingOpen ||
+      effectiveVotesRevealed ||
+      (sceneMode !== 'main' && sceneMode !== 'emergency')
+    ) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      setVotingTimeLeft((prev) => {
+        if (prev <= 1) {
+          if (isHostRef.current && !voteRevealBroadcastedRef.current) {
+            voteRevealBroadcastedRef.current = true;
+            setVotesRevealed(true);
+            broadcastEvent('vote:reveal_tally', {});
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [broadcastEvent, effectiveVotesRevealed, sceneMode, votingOpen]);
+
+  // Auto-Reveal broadcast & Auto-Resolve 3.5s after REVEALED (guarded by hasResolvedVoteRef)
+  useEffect(() => {
+    if (
+      !votingOpen ||
+      !effectiveVotesRevealed ||
+      (sceneMode !== 'main' && sceneMode !== 'emergency')
+    ) {
+      return;
+    }
+
+    if (isHostRef.current && !voteRevealBroadcastedRef.current) {
+      voteRevealBroadcastedRef.current = true;
+      setVotesRevealed(true);
+      broadcastEvent('vote:reveal_tally', {});
+    }
+
+    // Visual 3 -> 2 -> 1 countdown for all clients while tallies are displayed
+    setResolveCountdown(3);
+    const countdownInterval = window.setInterval(() => {
+      setResolveCountdown((prev) => (prev !== null && prev > 1 ? prev - 1 : prev));
+    }, 1000);
+
+    // Host automatically resolves & broadcasts outcome after 3.5s (strictly once per Cycle)
+    if (isHostRef.current && !hasResolvedVoteRef.current) {
+      if (autoResolveTimeoutRef.current) {
+        window.clearTimeout(autoResolveTimeoutRef.current);
+      }
+      autoResolveTimeoutRef.current = window.setTimeout(() => {
+        autoResolveTimeoutRef.current = null;
+        if (hasResolvedVoteRef.current) return;
+        hasResolvedVoteRef.current = true;
+        resolveAndBroadcastEnding(undefined, false);
+      }, 3500);
+    }
+
+    return () => {
+      window.clearInterval(countdownInterval);
+      if (autoResolveTimeoutRef.current) {
+        window.clearTimeout(autoResolveTimeoutRef.current);
+        autoResolveTimeoutRef.current = null;
+      }
+    };
+  }, [broadcastEvent, effectiveVotesRevealed, resolveAndBroadcastEnding, sceneMode, votingOpen]);
+
+  // MIDNIGHT_KILL 15s countdown timer (auto-picks random living Crew if Saboteur times out)
+  useEffect(() => {
+    if (sceneMode !== 'midnight_kill' || killAnnouncement) return;
+
+    const intervalId = window.setInterval(() => {
+      setKillTimer((prev) => {
+        if (prev <= 1) {
+          if (isHostRef.current && !killResolvedRef.current) {
+            const livingCrew = activeSeatsRef.current.filter(
+              (id) =>
+                !eliminatedRef.current.includes(id) &&
+                !saboteurSubjectIdsRef.current.includes(id)
+            );
+            const fallbackVictim =
+              livingCrew[Math.floor(Math.random() * livingCrew.length)];
+            if (fallbackVictim) {
+              executeSaboteurKill(fallbackVictim);
+            }
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [executeSaboteurKill, killAnnouncement, sceneMode]);
+
+  // Offline Solo Test: if all living Saboteurs are simulated in MIDNIGHT_KILL, auto-pick a Crew target after 3.5s
+  useEffect(() => {
+    if (sceneMode !== 'midnight_kill' || connectionMode === 'realtime' || killAnnouncement) {
+      return;
+    }
+    const livingSaboteurs = saboteurSubjectIds.filter(
+      (id) => !eliminatedSubjectIds.includes(id)
+    );
+    const allSimulated =
+      livingSaboteurs.length > 0 &&
+      livingSaboteurs.every(
+        (id) => lobbyPlayers.find((p) => p.subjectId === id)?.isSimulated
+      );
+    if (!allSimulated) return;
+
+    const timer = window.setTimeout(() => {
+      if (sceneModeRef.current !== 'midnight_kill' || killResolvedRef.current) return;
+      const livingCrew = activeSeatsRef.current.filter(
+        (id) =>
+          !eliminatedRef.current.includes(id) &&
+          !saboteurSubjectIdsRef.current.includes(id)
+      );
+      const victim = livingCrew[Math.floor(Math.random() * livingCrew.length)];
+      if (victim) {
+        executeSaboteurKill(victim);
+      }
+    }, 3500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    connectionMode,
+    eliminatedSubjectIds,
+    executeSaboteurKill,
+    killAnnouncement,
+    lobbyPlayers,
+    saboteurSubjectIds,
+    sceneMode,
+  ]);
+
+  // Optional Solo-Offline fallback for simulated seats during discussion turns
+  useEffect(() => {
+    if (
+      sceneMode !== 'main' ||
+      votingReady ||
+      !activeTurnSubjectId ||
+      jammedSubjectId === activeTurnSubjectId ||
+      skippedSubjectId === activeTurnSubjectId
+    ) {
+      return;
+    }
+    if (connectionMode === 'realtime') return;
+
+    const turnOccupant = lobbyPlayers.find((p) => p.subjectId === activeTurnSubjectId);
+    if (!turnOccupant?.isSimulated) return;
+
+    const thinkTimer = window.setTimeout(async () => {
+      if (sceneModeRef.current !== 'main' || activeTurnRef.current !== activeTurnSubjectId) return;
+      const pair = activeCaseRef.current;
+      const assignedWord =
+        saboteurSubjectIdsRef.current.includes(activeTurnSubjectId)
+          ? pair.saboteurWord
+          : pair.crewWord;
+      const promptText =
+        pair.prompts[(cycleRef.current - 1) % pair.prompts.length] ?? pair.prompts[0];
+
+      const reply = await generateParasiteReply({
+        botSubjectId: activeTurnSubjectId,
+        assignedWord,
+        wordPair: pair,
+        currentPrompt: promptText,
+        cycle: cycleRef.current,
+        recentMessages: messagesRef.current,
+        context: { type: 'chat' },
+      });
+      if (sceneModeRef.current !== 'main' || activeTurnRef.current !== activeTurnSubjectId) return;
+
+      setSubjects((prev) => ({
+        ...prev,
+        [activeTurnSubjectId]: {
+          ...prev[activeTurnSubjectId],
+          isTyping: true,
+          status: 'TRANSMITTING',
+        },
+      }));
+
+      const typeTimer = window.setTimeout(() => {
+        if (sceneModeRef.current !== 'main' || activeTurnRef.current !== activeTurnSubjectId) return;
+        setSubjects((prev) => ({
+          ...prev,
+          [activeTurnSubjectId]: {
+            ...prev[activeTurnSubjectId],
+            isTyping: false,
+            status: 'ONLINE',
+          },
+        }));
+        appendMessage({
+          id: `solo-sim-${activeTurnSubjectId}-${Date.now()}`,
+          sender: activeTurnSubjectId,
+          text: reply,
+          timestamp: formatElapsedTime(
+            (performance.now() - sessionStartRef.current) / 1000
+          ),
+        });
+        advanceTurnAndBroadcast();
+      }, Math.min(2000, computeHumanTypingDurationMs(reply)));
+
+      soloSimTimerRef.current.push(typeTimer);
+    }, 1200);
+
+    soloSimTimerRef.current.push(thinkTimer);
+    return () => clearSoloTimers();
+  }, [
+    activeTurnSubjectId,
+    advanceTurnAndBroadcast,
+    appendMessage,
+    clearSoloTimers,
+    connectionMode,
+    lobbyPlayers,
+    sceneMode,
+    votingReady,
+  ]);
+
+  const typingSubjects = useMemo(
+    () =>
+      SUBJECT_IDS.filter(
+        (id) => id !== localSubjectId && subjects[id]?.isTyping
+      ),
+    [localSubjectId, subjects]
+  );
+
+  // Audio Ambience loop
+  useEffect(() => {
+    if (sceneMode !== 'lobby') {
+      audioEngine.startAmbience();
+    } else {
+      audioEngine.stopAmbience();
+    }
+  }, [sceneMode]);
+
+  // Emergency Spotlight Alarm + Accelerating Heartbeat
+  useEffect(() => {
+    if (sceneMode === 'emergency') {
+      audioEngine.startEmergencyLoop();
+      return () => audioEngine.stopEmergencyLoop();
+    }
+    audioEngine.stopEmergencyLoop();
+  }, [sceneMode]);
+
+  // Midnight Kill Blackout Slow Heartbeat
+  useEffect(() => {
+    if (sceneMode === 'midnight_kill' && !killAnnouncement) {
+      audioEngine.startMidnightHeartbeat();
+      return () => audioEngine.stopMidnightHeartbeat();
+    }
+    audioEngine.stopMidnightHeartbeat();
+  }, [killAnnouncement, sceneMode]);
+
+  // Occasional mechanical typing tick
+  useEffect(() => {
+    if (sceneMode !== 'main' || typingSubjects.length === 0) return;
+
+    let timerId = 0;
+    const scheduleTick = () => {
+      audioEngine.playTypingTick();
+      const nextDelay = 280 + Math.floor(Math.random() * 340);
+      timerId = window.setTimeout(scheduleTick, nextDelay);
+    };
+
+    timerId = window.setTimeout(scheduleTick, 180);
+    return () => window.clearTimeout(timerId);
+  }, [sceneMode, typingSubjects.length]);
+
+  return {
+    // Audio
+    isAudioMuted,
+    toggleAudioMute,
+
+    // Connection & Lobby
+    connectionMode,
+    roomCode,
+    isJoining,
+    lobbyError,
+    lobbyPlayers,
+    localSubjectId,
+    getDisplayName,
+    isHost,
+    selectedCategory,
+    setSelectedCategory,
+    enableJokerRole,
+    setEnableJokerRole,
+    createRoom,
+    joinRoom,
+    leaveRoom,
+    startProtocol,
+    startNextRound,
+    newProtocolPlayAgain,
+
+    // Interactive 3D Lobby Free-Roam Transforms
+    isInLobbyFreeRoam: sceneMode === 'lobby' && roomCode !== null,
+    localLobbyTransformRef,
+    remoteLobbyTransformsRef,
+    updateLocalLobbyTransform,
+
+    // Secret Word Pair, Multi-Cycle & Elimination
+    activeCase,
+    localRole,
+    saboteurSubjectIds,
+    fellowSaboteurs,
+    localSecretWord,
+    currentPrompt,
+    activeSeats,
+    aliveSeats,
+    eliminatedSubjectIds,
+    isSpectator,
+    cycle,
+    killTimer,
+    killAnnouncement,
+    cinematicEvent,
+    executeSaboteurKill,
+    sabotageUsed,
+    sabotageGlitchActive,
+    triggerSabotageLog,
+    skipSkillUsed,
+    skippedSubjectId,
+    jammedSubjectId,
+    eligibleSkipTargets,
+    triggerSignalJam,
+
+    // Turn-Based Interrogation
+    turnOrder,
+    activeTurnSubjectId,
+    turnTimer,
+    turnRound,
+    votingReady,
+
+    // Scene & Simulation
+    sceneMode,
+    spotlightTarget,
+    endingOutcome,
+    introTimeline,
+    subjects,
+    messages,
+    typingSubjects,
+    triggerReplayIntro,
+    triggerMainView,
+    triggerEmergencySpotlight,
+    triggerRevealGlitch,
+    sendPlayerMessage,
+    setPlayerTyping,
+
+    // Voting
+    votingOpen,
+    votingCountdown,
+    votingTimeLeft,
+    resolveCountdown,
+    votes,
+    votesRevealed: effectiveVotesRevealed,
+    toggleVotingPanel,
+    castVote,
+    finalizeVotingAndReveal,
+  };
+}

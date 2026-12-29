@@ -1,0 +1,606 @@
+import {
+  Component,
+  ErrorInfo,
+  ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import * as THREE from 'three';
+
+export interface OperativeCharacterProps {
+  accentColor: string;
+  pose: 'standing' | 'seated';
+  isMoving?: boolean;
+  isJumping?: boolean;
+  isActiveSpeaker?: boolean;
+  isTyping?: boolean;
+  isEliminated?: boolean;
+  isGlitching?: boolean;
+  seedOffset?: number;
+}
+
+const OPTIONAL_GLB_URL = '/models/agent.glb';
+
+// Cached one-time check so we only mount useGLTF when a real binary .glb exists in public/models/
+let glbProbePromise: Promise<boolean> | null = null;
+let glbAvailableCache: boolean | null = null;
+
+function probeOptionalGlb(): Promise<boolean> {
+  if (glbAvailableCache !== null) return Promise.resolve(glbAvailableCache);
+  if (glbProbePromise) return glbProbePromise;
+
+  glbProbePromise = fetch(OPTIONAL_GLB_URL, { method: 'HEAD' })
+    .then((res) => {
+      const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+      // Vite SPA fallback serves text/html for missing files; real .glb is binary/octet-stream or model/gltf-binary
+      const ok = res.ok && !ct.includes('text/html');
+      glbAvailableCache = ok;
+      return ok;
+    })
+    .catch(() => {
+      glbAvailableCache = false;
+      return false;
+    });
+
+  return glbProbePromise;
+}
+
+interface GlbErrorBoundaryProps {
+  fallback: ReactNode;
+  children: ReactNode;
+}
+
+interface GlbErrorBoundaryState {
+  hasError: boolean;
+}
+
+class GlbErrorBoundary extends Component<GlbErrorBoundaryProps, GlbErrorBoundaryState> {
+  state: GlbErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): GlbErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    // Gracefully fall back to procedural Tailored Noir Agent
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
+}
+
+/**
+ * Optional external GLB Agent renderer (auto-activates if public/models/agent.glb is present).
+ */
+function GlbAgentModel({
+  pose,
+  isMoving,
+  isJumping,
+  isGlitching,
+  seedOffset = 0,
+}: OperativeCharacterProps) {
+  const { scene } = useGLTF(OPTIONAL_GLB_URL);
+  const clonedScene = useMemo(() => scene.clone(true), [scene]);
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }, delta) => {
+    if (!groupRef.current) return;
+    const dt = Math.min(delta, 0.1);
+    const t = clock.getElapsedTime();
+    const damp = 1 - Math.exp(-dt * 12);
+
+    if (isGlitching) {
+      groupRef.current.position.x = (Math.random() - 0.5) * 0.025;
+    } else {
+      groupRef.current.position.x = THREE.MathUtils.lerp(groupRef.current.position.x, 0, damp);
+    }
+
+    if (pose === 'seated') {
+      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, -0.25, damp);
+    } else {
+      const bob = isMoving && !isJumping ? Math.abs(Math.sin(t * 10 + seedOffset)) * 0.04 : 0;
+      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, bob, damp);
+    }
+  });
+
+  return (
+    <group ref={groupRef} name="glb-noir-agent">
+      <primitive object={clonedScene} />
+    </group>
+  );
+}
+
+/**
+ * Procedural "Tailored Noir Agent" (Opsi A):
+ * - Smooth human proportions (capsules, tapered cylinders, spheres — zero sharp robot boxes)
+ * - Matte charcoal/obsidian tailored blazer with V-neck lapels, light dress shirt, and accent silk tie + pocket square
+ * - Clean noir silhouette head with sleek glossy dark sunglasses
+ * - Zero Tron/neon LED strips on torso, shoulders, back, or arms
+ */
+function ProceduralNoirAgent({
+  accentColor,
+  pose,
+  isMoving = false,
+  isJumping = false,
+  isActiveSpeaker = false,
+  isTyping = false,
+  isEliminated = false,
+  isGlitching = false,
+  seedOffset = 0,
+}: OperativeCharacterProps) {
+  const rootRef = useRef<THREE.Group>(null);
+  const upperBodyRef = useRef<THREE.Group>(null);
+  const headRef = useRef<THREE.Group>(null);
+  const leftArmRef = useRef<THREE.Group>(null);
+  const rightArmRef = useRef<THREE.Group>(null);
+  const leftLegRef = useRef<THREE.Group>(null);
+  const rightLegRef = useRef<THREE.Group>(null);
+
+  // Matte dark tailored suit fabric (#18181b)
+  const suitMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#18181b',
+        roughness: 0.72,
+        metalness: 0.12,
+      }),
+    []
+  );
+
+  // Slightly deeper satin-finished lapel & trim
+  const lapelMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#111318',
+        roughness: 0.56,
+        metalness: 0.14,
+      }),
+    []
+  );
+
+  // Crisp dark-silver/off-white dress shirt peeking inside V-neck
+  const shirtMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#bfc5d0',
+        roughness: 0.65,
+        metalness: 0.04,
+      }),
+    []
+  );
+
+  // Sculptural matte noir silhouette for head, neck, hands
+  const silhouetteMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#252933',
+        roughness: 0.66,
+        metalness: 0.08,
+      }),
+    []
+  );
+
+  // Swept-back dark hair silhouette
+  const hairMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#0e1015',
+        roughness: 0.62,
+        metalness: 0.12,
+      }),
+    []
+  );
+
+  // Glossy tinted noir sunglasses with very subtle player-accent sheen
+  const shadesMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#07090f',
+        emissive: accentColor,
+        emissiveIntensity: 0.22,
+        roughness: 0.08,
+        metalness: 0.88,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  // Polished dark leather dress shoes
+  const shoeMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#0d0f13',
+        roughness: 0.28,
+        metalness: 0.22,
+      }),
+    []
+  );
+
+  // Rich silk tie & pocket square in player's accent color (subtle visibility, no neon glare)
+  const tieMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: accentColor,
+        emissive: accentColor,
+        emissiveIntensity: 0.28,
+        roughness: 0.42,
+        metalness: 0.15,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const targetColorObj = useMemo(() => new THREE.Color(), []);
+
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.1);
+    const t = clock.getElapsedTime();
+    const damp = 1 - Math.exp(-dt * 12);
+
+    const resolvedAccent = isEliminated ? '#3a1a1f' : accentColor;
+    targetColorObj.set(resolvedAccent);
+    tieMat.color.lerp(targetColorObj, damp);
+    tieMat.emissive.lerp(targetColorObj, damp);
+    shadesMat.emissive.lerp(targetColorObj, damp);
+    tieMat.emissiveIntensity = THREE.MathUtils.lerp(
+      tieMat.emissiveIntensity,
+      isEliminated ? 0.05 : isGlitching ? 0.85 : isActiveSpeaker || isTyping ? 0.45 : 0.24,
+      damp
+    );
+    shadesMat.emissiveIntensity = THREE.MathUtils.lerp(
+      shadesMat.emissiveIntensity,
+      isEliminated ? 0.04 : isGlitching ? 0.9 : isActiveSpeaker ? 0.35 : 0.2,
+      damp
+    );
+
+    if (rootRef.current) {
+      if (isGlitching) {
+        rootRef.current.position.x = (Math.random() - 0.5) * 0.025;
+      } else {
+        rootRef.current.position.x = THREE.MathUtils.lerp(rootRef.current.position.x, 0, damp);
+      }
+    }
+
+    if (pose === 'seated') {
+      // ================= SEATED POSE (Penthouse Round Table) =================
+      if (rootRef.current) {
+        rootRef.current.position.y = THREE.MathUtils.lerp(
+          rootRef.current.position.y,
+          -0.27,
+          damp
+        );
+      }
+
+      if (upperBodyRef.current) {
+        const breathe = Math.sin(t * 1.85 + seedOffset) * 0.007;
+        upperBodyRef.current.position.y = 0.78 + breathe;
+        upperBodyRef.current.rotation.x = THREE.MathUtils.lerp(
+          upperBodyRef.current.rotation.x,
+          isEliminated ? 0.18 : isActiveSpeaker ? 0.055 : 0.02,
+          damp
+        );
+      }
+
+      if (headRef.current) {
+        const headNod = isEliminated
+          ? 0.28
+          : isTyping
+            ? 0.14 + Math.sin(t * 4) * 0.025
+            : Math.sin(t * 1.05 + seedOffset) * 0.025;
+        const headTurn = isEliminated
+          ? 0
+          : Math.sin(t * 0.6 + seedOffset * 1.7) * 0.065;
+        headRef.current.rotation.x = THREE.MathUtils.lerp(headRef.current.rotation.x, headNod, damp);
+        headRef.current.rotation.y = THREE.MathUtils.lerp(headRef.current.rotation.y, headTurn, damp);
+      }
+
+      if (leftLegRef.current && rightLegRef.current) {
+        leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, -1.32, damp);
+        rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, -1.32, damp);
+        leftLegRef.current.rotation.z = THREE.MathUtils.lerp(leftLegRef.current.rotation.z, 0.03, damp);
+        rightLegRef.current.rotation.z = THREE.MathUtils.lerp(rightLegRef.current.rotation.z, -0.03, damp);
+      }
+
+      if (leftArmRef.current && rightArmRef.current) {
+        const typingMotion = isTyping ? Math.sin(t * 14) * 0.045 : 0;
+        leftArmRef.current.rotation.x = THREE.MathUtils.lerp(
+          leftArmRef.current.rotation.x,
+          -0.78 + typingMotion,
+          damp
+        );
+        rightArmRef.current.rotation.x = THREE.MathUtils.lerp(
+          rightArmRef.current.rotation.x,
+          -0.78 - typingMotion,
+          damp
+        );
+        leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, -0.08, damp);
+        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, 0.08, damp);
+      }
+      return;
+    }
+
+    // ================= STANDING / WALK / JUMP POSE (Lobby Free-Roam) =================
+    const walkPhase = t * 10.2 + seedOffset;
+
+    if (rootRef.current) {
+      const strideBob = isMoving && !isJumping ? Math.abs(Math.sin(walkPhase)) * 0.038 : 0;
+      rootRef.current.position.y = THREE.MathUtils.lerp(
+        rootRef.current.position.y,
+        strideBob,
+        damp
+      );
+    }
+
+    if (upperBodyRef.current) {
+      const breathe = !isMoving && !isJumping ? Math.sin(t * 2.1 + seedOffset) * 0.008 : 0;
+      upperBodyRef.current.position.y = 0.78 + breathe;
+      const targetLean = isJumping ? 0.1 : isMoving ? 0.075 : 0;
+      upperBodyRef.current.rotation.x = THREE.MathUtils.lerp(
+        upperBodyRef.current.rotation.x,
+        targetLean,
+        damp
+      );
+      upperBodyRef.current.rotation.z = THREE.MathUtils.lerp(
+        upperBodyRef.current.rotation.z,
+        isMoving && !isJumping ? Math.sin(walkPhase) * 0.028 : 0,
+        damp
+      );
+    }
+
+    if (headRef.current) {
+      headRef.current.rotation.x = THREE.MathUtils.lerp(
+        headRef.current.rotation.x,
+        isJumping ? -0.06 : 0,
+        damp
+      );
+      headRef.current.rotation.y = THREE.MathUtils.lerp(
+        headRef.current.rotation.y,
+        !isMoving ? Math.sin(t * 0.75 + seedOffset) * 0.075 : 0,
+        damp
+      );
+    }
+
+    if (leftLegRef.current && rightLegRef.current && leftArmRef.current && rightArmRef.current) {
+      if (isJumping) {
+        leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, -0.38, damp);
+        rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, 0.25, damp);
+        leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, -0.45, damp);
+        rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, -0.32, damp);
+        leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, 0.2, damp);
+        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.2, damp);
+      } else if (isMoving) {
+        const swing = Math.sin(walkPhase) * 0.52;
+        leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, swing, damp);
+        rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, -swing, damp);
+        leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, -swing * 0.78, damp);
+        rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, swing * 0.78, damp);
+        leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, 0.06, damp);
+        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.06, damp);
+      } else {
+        leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, 0, damp);
+        rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, 0, damp);
+        leftArmRef.current.rotation.x = THREE.MathUtils.lerp(leftArmRef.current.rotation.x, 0.03, damp);
+        rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, 0.03, damp);
+        leftArmRef.current.rotation.z = THREE.MathUtils.lerp(leftArmRef.current.rotation.z, 0.07, damp);
+        rightArmRef.current.rotation.z = THREE.MathUtils.lerp(rightArmRef.current.rotation.z, -0.07, damp);
+      }
+    }
+  });
+
+  return (
+    <group ref={rootRef} name="tailored-noir-agent">
+      {/* ================= UPPER BODY (TAILORED SUIT, SHIRT, TIE, ARMS, HEAD) ================= */}
+      <group ref={upperBodyRef} position={[0, 0.78, 0]}>
+        {/* Tailored Blazer Lower Hem / Waist */}
+        <mesh
+          position={[0, 0.03, 0]}
+          scale={[1.08, 1, 0.72]}
+          castShadow
+          material={suitMat}
+        >
+          <cylinderGeometry args={[0.148, 0.172, 0.22, 24]} />
+        </mesh>
+
+        {/* Smooth Tapered Blazer Torso */}
+        <mesh
+          position={[0, 0.33, 0]}
+          scale={[1.12, 1, 0.7]}
+          castShadow
+          material={suitMat}
+        >
+          <cylinderGeometry args={[0.19, 0.145, 0.44, 24]} />
+        </mesh>
+
+        {/* Smooth Rounded Tailored Shoulders (blending seamlessly into sleeves) */}
+        <mesh position={[-0.195, 0.5, 0]} scale={[1.05, 0.78, 0.92]} castShadow material={suitMat}>
+          <sphereGeometry args={[0.088, 18, 14]} />
+        </mesh>
+        <mesh position={[0.195, 0.5, 0]} scale={[1.05, 0.78, 0.92]} castShadow material={suitMat}>
+          <sphereGeometry args={[0.088, 18, 14]} />
+        </mesh>
+
+        {/* Dress Shirt V-Neck Insert */}
+        <mesh position={[0, 0.43, 0.118]} scale={[0.92, 1, 0.45]} material={shirtMat}>
+          <cylinderGeometry args={[0.082, 0.012, 0.26, 16]} />
+        </mesh>
+
+        {/* Crisp Blazer Collar with subtle accent collar trim */}
+        <mesh position={[0, 0.555, -0.015]} material={lapelMat}>
+          <cylinderGeometry args={[0.105, 0.125, 0.065, 20, 1, true, Math.PI * 0.25, Math.PI * 1.5]} />
+        </mesh>
+        <mesh position={[0, 0.588, -0.015]} rotation={[Math.PI / 2, 0, 0]} material={tieMat}>
+          <torusGeometry args={[0.105, 0.005, 8, 24, Math.PI * 1.3]} />
+        </mesh>
+        <mesh
+          position={[-0.062, 0.425, 0.124]}
+          rotation={[0.06, 0.12, -0.25]}
+          material={lapelMat}
+        >
+          <capsuleGeometry args={[0.022, 0.22, 6, 12]} />
+        </mesh>
+        <mesh
+          position={[0.062, 0.425, 0.124]}
+          rotation={[0.06, -0.12, 0.25]}
+          material={lapelMat}
+        >
+          <capsuleGeometry args={[0.022, 0.22, 6, 12]} />
+        </mesh>
+
+        {/* Slim Silk Tie (Player Accent Color — sole refined chest color marker) */}
+        <mesh position={[0, 0.515, 0.145]} material={tieMat}>
+          <sphereGeometry args={[0.022, 12, 10]} />
+        </mesh>
+        <mesh position={[0, 0.41, 0.142]} scale={[1, 1, 0.35]} material={tieMat}>
+          <cylinderGeometry args={[0.014, 0.024, 0.2, 12]} />
+        </mesh>
+
+        {/* Subtle Pocket Square Accent on Left Chest */}
+        <mesh position={[0.105, 0.41, 0.128]} rotation={[0, 0.18, -0.08]} material={tieMat}>
+          <boxGeometry args={[0.042, 0.014, 0.008]} />
+        </mesh>
+
+        {/* Neck */}
+        <mesh position={[0, 0.585, 0]} material={silhouetteMat}>
+          <cylinderGeometry args={[0.052, 0.062, 0.1, 16]} />
+        </mesh>
+
+        {/* ================= HEAD, SLEEK HAIR & GLOSSY NOIR SHADES ================= */}
+        <group ref={headRef} position={[0, 0.735, 0]}>
+          {/* Smooth realistic oval head silhouette */}
+          <mesh scale={[0.85, 1.07, 0.93]} castShadow material={silhouetteMat}>
+            <sphereGeometry args={[0.128, 24, 20]} />
+          </mesh>
+
+          {/* Clean swept-back dark hair silhouette */}
+          <mesh position={[0, 0.032, -0.015]} scale={[0.89, 0.94, 0.96]} material={hairMat}>
+            <sphereGeometry args={[0.128, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+          </mesh>
+
+          {/* Sleek thin glossy dark sunglasses wrapping across eyes */}
+          <mesh position={[0, 0.018, 0.012]} material={shadesMat}>
+            <cylinderGeometry
+              args={[0.118, 0.118, 0.034, 24, 1, true, -Math.PI * 0.32, Math.PI * 0.64]}
+            />
+          </mesh>
+        </group>
+
+        {/* ================= ARTICULATED LEFT ARM (TAILORED SLEEVE) ================= */}
+        <group ref={leftArmRef} position={[-0.235, 0.48, 0]}>
+          <mesh position={[0, -0.145, 0]} castShadow material={suitMat}>
+            <capsuleGeometry args={[0.048, 0.21, 8, 14]} />
+          </mesh>
+          <mesh position={[0, -0.375, 0.018]} rotation={[-0.1, 0, 0]} castShadow material={suitMat}>
+            <capsuleGeometry args={[0.041, 0.2, 8, 14]} />
+          </mesh>
+          {/* Subtle dress shirt cuff peeking out */}
+          <mesh position={[0, -0.495, 0.03]} material={shirtMat}>
+            <cylinderGeometry args={[0.038, 0.036, 0.022, 14]} />
+          </mesh>
+          {/* Smooth hand */}
+          <mesh position={[0, -0.545, 0.036]} scale={[0.85, 1.15, 0.75]} material={silhouetteMat}>
+            <sphereGeometry args={[0.04, 14, 12]} />
+          </mesh>
+        </group>
+
+        {/* ================= ARTICULATED RIGHT ARM (TAILORED SLEEVE) ================= */}
+        <group ref={rightArmRef} position={[0.235, 0.48, 0]}>
+          <mesh position={[0, -0.145, 0]} castShadow material={suitMat}>
+            <capsuleGeometry args={[0.048, 0.21, 8, 14]} />
+          </mesh>
+          <mesh position={[0, -0.375, 0.018]} rotation={[-0.1, 0, 0]} castShadow material={suitMat}>
+            <capsuleGeometry args={[0.041, 0.2, 8, 14]} />
+          </mesh>
+          <mesh position={[0, -0.495, 0.03]} material={shirtMat}>
+            <cylinderGeometry args={[0.038, 0.036, 0.022, 14]} />
+          </mesh>
+          <mesh position={[0, -0.545, 0.036]} scale={[0.85, 1.15, 0.75]} material={silhouetteMat}>
+            <sphereGeometry args={[0.04, 14, 12]} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* ================= ARTICULATED LEFT LEG (SLIM TROUSERS & DRESS SHOE) ================= */}
+      <group ref={leftLegRef} position={[-0.095, 0.76, 0]}>
+        <mesh position={[0, -0.19, 0]} castShadow material={suitMat}>
+          <capsuleGeometry args={[0.062, 0.27, 8, 14]} />
+        </mesh>
+        <mesh position={[0, -0.51, 0]} castShadow material={suitMat}>
+          <capsuleGeometry args={[0.049, 0.27, 8, 14]} />
+        </mesh>
+        {/* Polished Leather Dress Shoe */}
+        <mesh
+          position={[0, -0.715, 0.045]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[0.92, 1.0, 0.78]}
+          castShadow
+          material={shoeMat}
+        >
+          <capsuleGeometry args={[0.046, 0.115, 8, 14]} />
+        </mesh>
+      </group>
+
+      {/* ================= ARTICULATED RIGHT LEG (SLIM TROUSERS & DRESS SHOE) ================= */}
+      <group ref={rightLegRef} position={[0.095, 0.76, 0]}>
+        <mesh position={[0, -0.19, 0]} castShadow material={suitMat}>
+          <capsuleGeometry args={[0.062, 0.27, 8, 14]} />
+        </mesh>
+        <mesh position={[0, -0.51, 0]} castShadow material={suitMat}>
+          <capsuleGeometry args={[0.049, 0.27, 8, 14]} />
+        </mesh>
+        <mesh
+          position={[0, -0.715, 0.045]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[0.92, 1.0, 0.78]}
+          castShadow
+          material={shoeMat}
+        >
+          <capsuleGeometry args={[0.046, 0.115, 8, 14]} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/**
+ * Smart OperativeCharacter Wrapper:
+ * Automatically loads `/models/agent.glb` via `useGLTF` if present in `public/models/`.
+ * Otherwise falls back seamlessly with zero errors to the procedural Tailored Noir Agent.
+ */
+export function OperativeCharacter(props: OperativeCharacterProps) {
+  const [hasExternalGlb, setHasExternalGlb] = useState<boolean>(glbAvailableCache === true);
+
+  useEffect(() => {
+    let mounted = true;
+    void probeOptionalGlb().then((available) => {
+      if (mounted && available) {
+        setHasExternalGlb(true);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const proceduralFallback = <ProceduralNoirAgent {...props} />;
+
+  if (!hasExternalGlb) {
+    return proceduralFallback;
+  }
+
+  return (
+    <GlbErrorBoundary fallback={proceduralFallback}>
+      <Suspense fallback={proceduralFallback}>
+        <GlbAgentModel {...props} />
+      </Suspense>
+    </GlbErrorBoundary>
+  );
+}

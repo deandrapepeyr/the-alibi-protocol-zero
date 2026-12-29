@@ -1,0 +1,247 @@
+import { MutableRefObject, useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { getSubjectConfig, INTRO_DURATION_SECONDS } from '../config/subjects';
+import {
+  IntroTimelineState,
+  LobbyTransform,
+  SceneMode,
+  SubjectConfig,
+  SubjectId,
+} from '../types/game';
+
+interface CameraRigProps {
+  subjectConfigs: SubjectConfig[];
+  eyeRadius: number;
+  sceneMode: SceneMode;
+  isInLobbyFreeRoam: boolean;
+  localLobbyTransformRef: MutableRefObject<LobbyTransform>;
+  introTimeline: IntroTimelineState;
+  localSubjectId: SubjectId;
+  spotlightTarget: SubjectId;
+  activeTurnSubjectId: SubjectId | null;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+export function CameraRig({
+  subjectConfigs,
+  eyeRadius,
+  sceneMode,
+  isInLobbyFreeRoam,
+  localLobbyTransformRef,
+  introTimeline,
+  localSubjectId,
+  spotlightTarget,
+  activeTurnSubjectId,
+}: CameraRigProps) {
+  const { camera } = useThree();
+
+  const desiredPos = useRef(new THREE.Vector3(0, 1.62, 11.4));
+  const desiredLookAt = useRef(new THREE.Vector3(0, 1.4, 0));
+  const currentLookAt = useRef(new THREE.Vector3(0, 1.4, 0));
+  const pointerRef = useRef({ x: 0, y: 0 });
+  const prevModeRef = useRef<SceneMode>('lobby');
+
+  // Compute local player's seat camera position, forward look-at, and right vector
+  const localSeatCamera = useMemo(() => {
+    const cfg = getSubjectConfig(localSubjectId, subjectConfigs);
+    const sin = Math.sin(cfg.angleRad);
+    const cos = Math.cos(cfg.angleRad);
+
+    const seatPos = new THREE.Vector3(sin * eyeRadius, 1.44, cos * eyeRadius);
+    const baseLook = new THREE.Vector3(-sin * 0.55, 1.18, -cos * 0.55);
+    const rightVec = new THREE.Vector3(cos, 0, -sin);
+
+    return { seatPos, baseLook, rightVec };
+  }, [eyeRadius, localSubjectId, subjectConfigs]);
+
+  const targetPos = useMemo(() => {
+    const cfg = getSubjectConfig(spotlightTarget, subjectConfigs);
+    return new THREE.Vector3(cfg.seatPosition[0], 1.25, cfg.seatPosition[2]);
+  }, [spotlightTarget, subjectConfigs]);
+
+  const activeSpeakerPos = useMemo(() => {
+    if (!activeTurnSubjectId || activeTurnSubjectId === localSubjectId) return null;
+    const cfg = getSubjectConfig(activeTurnSubjectId, subjectConfigs);
+    return new THREE.Vector3(cfg.seatPosition[0], 1.32, cfg.seatPosition[2]);
+  }, [activeTurnSubjectId, localSubjectId, subjectConfigs]);
+
+  // Subtle mouse-look parallax in Main View
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      pointerRef.current.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerRef.current.y = (e.clientY / window.innerHeight) * 2 - 1;
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.1);
+    const t = clock.getElapsedTime();
+
+    // Snap camera to corridor start when entering intro from non-lobby or replaying
+    if (
+      sceneMode === 'intro' &&
+      ((prevModeRef.current !== 'intro' && prevModeRef.current !== 'lobby') ||
+        introTimeline.elapsed < 0.12)
+    ) {
+      camera.position.set(0, 1.62, 11.4);
+      currentLookAt.current.set(0, 1.45, 0);
+    }
+    prevModeRef.current = sceneMode;
+
+    if (sceneMode === 'lobby' && isInLobbyFreeRoam) {
+      // Third-person elevated oblique follow camera on the Outdoor Rooftop Terrace!
+      const p = localLobbyTransformRef.current;
+      desiredPos.current.set(
+        THREE.MathUtils.clamp(p.x + 0.85, -5.6, 5.6),
+        2.65 + p.y * 0.35,
+        THREE.MathUtils.clamp(p.z + 3.6, 9.4, 15.4)
+      );
+      desiredLookAt.current.set(p.x, p.y + 1.15, p.z - 0.6);
+    } else if (sceneMode === 'lobby') {
+      // Scenic Outdoor Rooftop Terrace preview facing the glowing VIP glass doors
+      desiredPos.current.set(
+        2.4 + Math.sin(t * 0.25) * 0.35,
+        2.35 + Math.cos(t * 0.35) * 0.06,
+        13.8
+      );
+      desiredLookAt.current.set(0, 1.5, 6.2);
+    } else if (sceneMode === 'intro') {
+      const e = introTimeline.elapsed;
+
+      // Phase A (0 -> 2.0s): Hold in dark corridor facing closed steel blast door
+      // Phase B (1.8s -> 6.6s): Slow cinematic dolly in through doorway into round table room
+      const dollyP = smoothstep(1.8, 6.6, e);
+      // Phase C (7.4s -> 10.5s): Smooth glide into the player's own assigned seat (SUBJECT-A..E)
+      const seatP = smoothstep(7.4, INTRO_DURATION_SECONDS, e);
+
+      const corridorPos = new THREE.Vector3(0, 1.62, 11.4);
+      const roomOverviewPos = new THREE.Vector3(0, 1.82, 4.35);
+
+      const pos = corridorPos.clone().lerp(roomOverviewPos, dollyP);
+      pos.lerp(localSeatCamera.seatPos, seatP);
+
+      // Very subtle handheld cinema drift
+      pos.x += Math.sin(t * 0.7) * 0.03 * (1 - seatP);
+      pos.y += Math.cos(t * 0.9) * 0.015;
+
+      const lookCorridor = new THREE.Vector3(0, 1.45, 0);
+      const lookTable = new THREE.Vector3(0, 1.08, -0.2);
+
+      const look = lookCorridor
+        .clone()
+        .lerp(lookTable, dollyP)
+        .lerp(localSeatCamera.baseLook, seatP);
+
+      desiredPos.current.copy(pos);
+      desiredLookAt.current.copy(look);
+    } else if (sceneMode === 'main') {
+      // Scene 2: First-person seated at localSubjectId's chair.
+      // Smoothly turn head toward activeTurnSubjectId when another subject has the floor!
+      const swayX = Math.sin(t * 0.6) * 0.012;
+      const swayY = Math.sin(t * 1.1) * 0.01;
+      desiredPos.current
+        .copy(localSeatCamera.seatPos)
+        .addScaledVector(localSeatCamera.rightVec, swayX);
+      desiredPos.current.y += swayY;
+
+      if (activeSpeakerPos) {
+        desiredLookAt.current
+          .copy(activeSpeakerPos)
+          .addScaledVector(localSeatCamera.rightVec, pointerRef.current.x * 0.25);
+        desiredLookAt.current.y -= pointerRef.current.y * 0.1;
+      } else {
+        desiredLookAt.current
+          .copy(localSeatCamera.baseLook)
+          .addScaledVector(localSeatCamera.rightVec, pointerRef.current.x * 0.65);
+        desiredLookAt.current.y -= pointerRef.current.y * 0.16;
+      }
+    } else if (sceneMode === 'midnight_kill') {
+      // Blackout tense first-person seat sway looking toward the shadowed lounge center
+      const dreadX = Math.sin(t * 0.9) * 0.04;
+      const dreadY = Math.cos(t * 1.4) * 0.02;
+      desiredPos.current
+        .copy(localSeatCamera.seatPos)
+        .addScaledVector(localSeatCamera.rightVec, dreadX);
+      desiredPos.current.y += dreadY;
+      desiredLookAt.current.copy(localSeatCamera.baseLook);
+    } else if (sceneMode === 'emergency') {
+      // Emergency Spotlight: Smooth orbital camera circling and highlighting spotlightTarget
+      const orbitAngle = t * 0.48 + 0.65;
+      const radius = 2.15;
+      const camX = targetPos.x + Math.sin(orbitAngle) * radius;
+      const camZ = targetPos.z + Math.cos(orbitAngle) * radius;
+
+      desiredPos.current.set(
+        THREE.MathUtils.clamp(camX, -4.6, 4.6),
+        1.56 + Math.sin(t * 1.3) * 0.08,
+        THREE.MathUtils.clamp(camZ, -4.6, 4.6)
+      );
+      desiredLookAt.current.set(targetPos.x, 1.26, targetPos.z);
+    } else if (sceneMode === 'wrong_vote') {
+      // Scene A: Dramatic slow zoom-in toward the wrongly voted-out subject's chair
+      const dirToCenter = new THREE.Vector3(0, 0, 0)
+        .sub(new THREE.Vector3(targetPos.x, 0, targetPos.z))
+        .normalize();
+
+      desiredPos.current.set(
+        targetPos.x + dirToCenter.x * 1.52,
+        1.36 + Math.sin(t * 0.9) * 0.015,
+        targetPos.z + dirToCenter.z * 1.52
+      );
+      desiredLookAt.current.set(targetPos.x, 1.32, targetPos.z);
+    } else if (sceneMode === 'kill_reveal') {
+      // Scene B: Rapid snap pan toward the victim's chair with crisp impact micro-shake
+      const dirToCenter = new THREE.Vector3(0, 0, 0)
+        .sub(new THREE.Vector3(targetPos.x, 0, targetPos.z))
+        .normalize();
+
+      const shakeX = (Math.random() - 0.5) * 0.025;
+      const shakeY = (Math.random() - 0.5) * 0.025;
+
+      desiredPos.current.set(
+        targetPos.x + dirToCenter.x * 1.68 + shakeX,
+        1.34 + shakeY,
+        targetPos.z + dirToCenter.z * 1.68
+      );
+      desiredLookAt.current.set(targetPos.x, 1.3, targetPos.z);
+    } else if (sceneMode === 'reveal') {
+      // Reveal Glitch: Tight tense push-in on spotlightTarget with micro glitch shake
+      const dirToCenter = new THREE.Vector3(0, 0, 0)
+        .sub(new THREE.Vector3(targetPos.x, 0, targetPos.z))
+        .normalize();
+
+      const shakeX = (Math.random() - 0.5) * 0.032;
+      const shakeY = (Math.random() - 0.5) * 0.025;
+
+      desiredPos.current.set(
+        targetPos.x + dirToCenter.x * 1.55 + shakeX,
+        1.36 + shakeY,
+        targetPos.z + dirToCenter.z * 1.55
+      );
+      desiredLookAt.current.set(targetPos.x, 1.32, targetPos.z);
+    }
+
+    const lerpSpeed =
+      sceneMode === 'kill_reveal'
+        ? 7.8
+        : sceneMode === 'wrong_vote'
+          ? 2.6
+          : sceneMode === 'reveal'
+            ? 5.5
+            : 3.2;
+    const alpha = 1 - Math.exp(-dt * lerpSpeed);
+
+    camera.position.lerp(desiredPos.current, alpha);
+    currentLookAt.current.lerp(desiredLookAt.current, alpha);
+    camera.lookAt(currentLookAt.current);
+  });
+
+  return null;
+}
