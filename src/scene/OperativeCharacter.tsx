@@ -111,9 +111,6 @@ function GlbAgentModel({
       lElbow: RigBoneEntry | null;
       rElbow: RigBoneEntry | null;
       spine: RigBoneEntry | null;
-      mCape: RigBoneEntry | null;
-      lCape: RigBoneEntry | null;
-      rCape: RigBoneEntry | null;
     } = {
       cog: null,
       lThigh: null,
@@ -127,9 +124,6 @@ function GlbAgentModel({
       lElbow: null,
       rElbow: null,
       spine: null,
-      mCape: null,
-      lCape: null,
-      rCape: null,
     };
 
     // Preserve all original textures/materials; enable shadows & locate main rig bones + save rest quaternions
@@ -167,12 +161,6 @@ function GlbAgentModel({
         foundBones.rElbow = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'spine1_JNT_015' || /^spine1/i.test(n)) {
         foundBones.spine = { bone: child, restQuat: child.quaternion.clone() };
-      } else if (n === 'M_cape1_JNT_0101') {
-        foundBones.mCape = { bone: child, restQuat: child.quaternion.clone() };
-      } else if (n === 'L_cape1_JNT_089') {
-        foundBones.lCape = { bone: child, restQuat: child.quaternion.clone() };
-      } else if (n === 'R_cape1_JNT_0106') {
-        foundBones.rCape = { bone: child, restQuat: child.quaternion.clone() };
       }
     });
 
@@ -360,9 +348,6 @@ function GlbAgentModel({
       const rElbowPitch = -(0.45 + Math.max(0, stride) * 0.65) * wb - 0.65 * jb;
       const spinePitch = 0.08 * wb - 0.06 * jb;
 
-      // Dynamic cape billow & flutter while running or jumping
-      const capeLift = (0.38 + Math.sin(walkPhase * 2) * 0.1) * wb + 0.55 * jb;
-
       applyPitchFromRest(rigBones.spine, spinePitch, false);
       applyPitchFromRest(rigBones.lThigh, lThighPitch, false);
       applyPitchFromRest(rigBones.rThigh, rThighPitch, false);
@@ -374,9 +359,6 @@ function GlbAgentModel({
       applyPitchFromRest(rigBones.rShoulder, rArmPitch, false);
       applyPitchFromRest(rigBones.lElbow, lElbowPitch, false);
       applyPitchFromRest(rigBones.rElbow, rElbowPitch, false);
-      applyPitchFromRest(rigBones.mCape, capeLift, false);
-      applyPitchFromRest(rigBones.lCape, capeLift * 0.85 + stride * 0.08 * wb, false);
-      applyPitchFromRest(rigBones.rCape, capeLift * 0.85 - stride * 0.08 * wb, false);
     }
 
     // Detect jump landing for responsive brief squash
