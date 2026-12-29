@@ -6,10 +6,9 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useAnimations, useGLTF } from '@react-three/drei';
+import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { SkeletonUtils } from 'three-stdlib';
 
@@ -29,30 +28,6 @@ const OPTIONAL_GLB_URL = '/models/agent.glb';
 
 // Start preloading the 3D character model immediately
 useGLTF.preload(OPTIONAL_GLB_URL);
-
-// Cached one-time check so we only mount useGLTF when a real binary .glb exists in public/models/
-let glbProbePromise: Promise<boolean> | null = null;
-let glbAvailableCache: boolean | null = null;
-
-function probeOptionalGlb(): Promise<boolean> {
-  if (glbAvailableCache !== null) return Promise.resolve(glbAvailableCache);
-  if (glbProbePromise) return glbProbePromise;
-
-  glbProbePromise = fetch(OPTIONAL_GLB_URL, { method: 'HEAD' })
-    .then((res) => {
-      const ct = (res.headers.get('content-type') ?? '').toLowerCase();
-      // Vite SPA fallback serves text/html for missing files; real .glb is binary/octet-stream or model/gltf-binary
-      const ok = res.ok && !ct.includes('text/html');
-      glbAvailableCache = ok;
-      return ok;
-    })
-    .catch(() => {
-      glbAvailableCache = false;
-      return false;
-    });
-
-  return glbProbePromise;
-}
 
 interface GlbErrorBoundaryProps {
   fallback: ReactNode;
@@ -99,7 +74,7 @@ function GlbAgentModel({
 }: OperativeCharacterProps) {
   const { scene, animations } = useGLTF(OPTIONAL_GLB_URL);
   const groupRef = useRef<THREE.Group>(null);
-  const clonedRef = useRef<THREE.Group>(null);
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const seedOffsetRef = useRef(seedOffset);
   const wasJumpingRef = useRef(false);
   const landingSquashTimerRef = useRef(0);
@@ -142,44 +117,38 @@ function GlbAgentModel({
     };
   }, [pose, scene]);
 
-  const { actions, names } = useAnimations(animations, clonedRef);
-
-  // Start the first embedded animation clip (e.g. 'Take 001') ONCE with LoopRepeat — never reset on re-render!
+  // Direct THREE.AnimationMixer bound directly to clonedScene (zero ref-timing bugs!)
   useEffect(() => {
-    if (!names || names.length === 0) return;
-    const action = actions[names[0]];
-    if (!action) return;
-
+    if (!animations || animations.length === 0) return;
+    const mixer = new THREE.AnimationMixer(clonedScene);
+    const clip = animations[0];
+    const action = mixer.clipAction(clip);
     action.reset().setLoop(THREE.LoopRepeat, Infinity).play();
-    const duration = action.getClip()?.duration ?? 0;
-    if (duration > 0 && seedOffsetRef.current > 0) {
-      action.time = (seedOffsetRef.current * 0.37) % duration;
+
+    if (clip.duration > 0 && seedOffsetRef.current > 0) {
+      mixer.setTime((seedOffsetRef.current * 0.37) % clip.duration);
     }
 
+    mixerRef.current = mixer;
     return () => {
       action.stop();
+      mixer.uncacheRoot(clonedScene);
+      mixerRef.current = null;
     };
-  }, [actions, names]);
-
-  // Dynamically scale GLB animation playback speed (~1.0 idle, 1.8 walking, 0 eliminated)
-  useEffect(() => {
-    if (!names || names.length === 0) return;
-    const action = actions[names[0]];
-    if (!action) return;
-    action.timeScale = isEliminated
-      ? 0
-      : isMoving && !isJumping
-        ? 1.8
-        : isJumping
-          ? 1.25
-          : 1.0;
-  }, [actions, isEliminated, isJumping, isMoving, names]);
+  }, [animations, clonedScene]);
 
   useFrame(({ clock }, delta) => {
-    if (!groupRef.current) return;
     const dt = Math.min(delta, 0.1);
     const t = clock.getElapsedTime();
     const damp = 1 - Math.exp(-dt * 12);
+
+    // Advance embedded GLB skeletal animation every frame (~1.0 idle, 1.8 walking, 0 eliminated)
+    if (mixerRef.current && !isEliminated) {
+      const speed = isMoving && !isJumping ? 1.8 : isJumping ? 1.25 : 1.0;
+      mixerRef.current.update(dt * speed);
+    }
+
+    if (!groupRef.current) return;
 
     // Detect jump landing for responsive brief squash
     if (wasJumpingRef.current && !isJumping) {
@@ -264,7 +233,6 @@ function GlbAgentModel({
   return (
     <group ref={groupRef} name="glb-noir-agent">
       <group
-        ref={clonedRef}
         position={centerOffset}
         scale={[normScale, normScale, normScale]}
       >
@@ -727,29 +695,11 @@ function ProceduralNoirAgent({
 
 /**
  * Smart OperativeCharacter Wrapper:
- * Automatically loads `/models/agent.glb` via `useGLTF` if present in `public/models/`.
- * Otherwise falls back seamlessly with zero errors to the procedural Tailored Noir Agent.
+ * Loads `/models/agent.glb` directly via `useGLTF` inside Suspense + ErrorBoundary,
+ * seamlessly falling back to the procedural Tailored Noir Agent while streaming or on error.
  */
 export function OperativeCharacter(props: OperativeCharacterProps) {
-  const [hasExternalGlb, setHasExternalGlb] = useState<boolean>(glbAvailableCache === true);
-
-  useEffect(() => {
-    let mounted = true;
-    void probeOptionalGlb().then((available) => {
-      if (mounted && available) {
-        setHasExternalGlb(true);
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
   const proceduralFallback = <ProceduralNoirAgent {...props} />;
-
-  if (!hasExternalGlb) {
-    return proceduralFallback;
-  }
 
   return (
     <GlbErrorBoundary fallback={proceduralFallback}>
