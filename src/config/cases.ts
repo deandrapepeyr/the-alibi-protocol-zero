@@ -40,6 +40,288 @@ const DEFAULT_INTRO_TEXT =
 const SCENE_INTRO_TEXT =
   'Satu scene rahasia telah dibagikan ke tiap kursi. Salah satu di antara kalian berada di situasi berbeda. Uji alibi mereka sebelum malam berakhir.';
 
+/* ============================================================================
+ * PROCEDURAL SCENE GENERATOR (10 Locations × 8 Event Pairs × 6 Times = 480 Scenes)
+ * Easy to expand anytime by simply appending items to the arrays below!
+ * ============================================================================ */
+
+export const LOCATIONS: string[] = [
+  'Lift Gedung Tua',
+  'Warkop Pinggir Jalan',
+  'Parkiran Basement',
+  'Rooftop Apartemen',
+  'Kafe 24 Jam',
+  'Bioskop',
+  'Stasiun Terakhir',
+  'Kamar Mandi Umum',
+  'Restoran All-You-Can-Eat',
+  'Minimarket',
+];
+
+export interface ProceduralEventPair {
+  crewEvent: string;
+  saboteurEvent: string;
+  crewClues: string[];
+  saboteurClues: string[];
+}
+
+export const EVENT_PAIRS: ProceduralEventPair[] = [
+  {
+    crewEvent: 'Lampu tiba-tiba mati total',
+    saboteurEvent: 'Alarm kebakaran tiba-tiba bunyi',
+    crewClues: [
+      'langsung gelap gulita ga keliatan apa2 di depan muka',
+      'refleks raba kantong cari senter hp biar bisa liat sekitar',
+      'suasana langsung hening bikin merinding bgt',
+    ],
+    saboteurClues: [
+      'suaranya nyaring bgt bikin kuping sakit sama semua orang panik',
+      'langsung liat sekeliling nyari pintu keluar terdekat',
+      'orang2 langsung buru2 berdiri ninggalin barangnya',
+    ],
+  },
+  {
+    crewEvent: 'Pintunya macet nggak bisa dibuka',
+    saboteurEvent: 'AC-nya bocor parah sampai banjir',
+    crewClues: [
+      'udah ditarik sama didorong kuat2 tetep nyangkut ga gerak',
+      'mulai keringet dingin takut kejebak lama di dalem',
+      'langsung gedor2 atau panggil petugas biar dibukain dr luar',
+    ],
+    saboteurClues: [
+      'airnya netes deres bgt dr atas sampe bikin lantai becek parah',
+      'langsung geser tas sama sepatu biar ga kena basah',
+      'dingin2 basah bikin risih bgt harus jinjit2 jalannya',
+    ],
+  },
+  {
+    crewEvent: 'Ada barang misterius ketinggalan',
+    saboteurEvent: 'Ada orang asing salah duduk',
+    crewClues: [
+      'bengong liatin benda asing itu bingung mau dipegang atau lapor petugas',
+      'keliatannya udah lama di situ ga ada yg ngaku punya siapa',
+      'agak curiga tp penasaran juga isinya apa',
+    ],
+    saboteurClues: [
+      'canggung bgt mau negur tp tempat kita udah diambil santai aja',
+      'dia malah keliatan ga sadar salah tempat sambil main hp',
+      'akhirnya bilang permisi pelan2 biar ga bikin drama',
+    ],
+  },
+  {
+    crewEvent: 'Sinyal HP mendadak hilang semua',
+    saboteurEvent: 'Uang cash / HP ketinggalan',
+    crewClues: [
+      'langsung nyalain airplane mode trs matiin lagi berharap bar muncul',
+      'ga bisa chat siapa2 atau buka maps padahal lagi butuh bgt',
+      'angkat hp tinggi2 cari sudut yg ada koneksinya',
+    ],
+    saboteurClues: [
+      'panik ngecek semua saku tas bolak balik tp beneran kosong',
+      'keringet dingin mikir gimana caranya pulang atau bayar nanti',
+      'langsung inget terakhir kali ditaruh di mana sebelum berangkat',
+    ],
+  },
+  {
+    crewEvent: 'Tiba-tiba ada orang teriak minta tolong',
+    saboteurEvent: 'Tiba-tiba ada barang besar jatuh keras',
+    crewClues: [
+      'jantung langsung deg2an bingung mau nyamperin atau panggil sekuriti',
+      'suaranya bikin semua orang langsung nengok ke satu arah',
+      'suasana langsung tegang bgt ga ada yg berani bercanda',
+    ],
+    saboteurClues: [
+      'suara brak nya kenceng bgt bikin semua orang langsung loncat kaget',
+      'langsung mundur selangkah takut ada yg nimpa lagi dr atas',
+      'abis kaget malah pada bengong liatin barangnya berantakan di lantai',
+    ],
+  },
+  {
+    crewEvent: 'Pembayaran QRIS error nggak bisa scan',
+    saboteurEvent: 'Antrean diserobot orang tanpa rasa bersalah',
+    crewClues: [
+      'udah scan berkali2 muter terus sementara belakang udah nungguin',
+      'senyum kikuk ke kasir sambil cari aplikasi bayar cadangan',
+      'malu bgt dikira saldo kurang padahal sistemnya lagi gangguan',
+    ],
+    saboteurClues: [
+      'langsung lirik sinis kesel bgt padahal kita udah nunggu lama',
+      'mikir mau tegur halus atau langsung ngomong agak keras',
+      'bikin mood langsung turun drastis di tempat',
+    ],
+  },
+  {
+    crewEvent: 'Ketemu kenalan lama tapi lupa namanya',
+    saboteurEvent: 'Salah nyapa orang asing dikira teman',
+    crewClues: [
+      'sok akrab senyum lebar sambil manggil bro/kak biar aman',
+      'muter otak keras bgt ini dulu ketemu di mana ya',
+      'nunggu dia nyebut clue biar inget tanpa bikin tersinggung',
+    ],
+    saboteurClues: [
+      'langsung belokin tangan pura2 benerin rambut biar ga keliatan malu',
+      'muka langsung panas pengen cepet2 jalan ngejauh dr situ',
+      'orangnya cuma bengong ngeliatin balik bikin tambah canggung',
+    ],
+  },
+  {
+    crewEvent: 'Bau asap aneh tiba-tiba tercium kuat',
+    saboteurEvent: 'Lantai mendadak licin banget hampir terpeleset',
+    crewClues: [
+      'langsung tutup hidung sambil celingak celinguk nyari sumbernya',
+      'khawatir ada korsleting atau sesuatu yg kebakar di deket situ',
+      'langsung siap2 ngejauh ke arah udara terbuka',
+    ],
+    saboteurClues: [
+      'tangan refleks ngepak cari pegangan biar ga jatuh tengkurap',
+      'jantung mau copot hampir aja bikin malu dilihat banyak orang',
+      'jalannya langsung pelan2 bgt kayak penguin biar aman',
+    ],
+  },
+];
+
+export const TIMES: string[] = [
+  'jam 2 pagi',
+  'pas hujan deras',
+  'pas lagi rame banget',
+  '5 menit sebelum tutup',
+  'saat sendirian',
+  'bareng teman lama',
+];
+
+export const QUESTIONS: string[] = [
+  'Hal pertama yang kamu lakuin di detik pertama kejadian?',
+  'Siapa atau apa yang paling bikin panik saat itu?',
+  'Benda apa yang langsung kamu pegang atau cari?',
+  'Ekspresi atau reaksi spontan kamu gimana?',
+  'Hal pertama yang kamu ucapin atau pikirin waktu itu?',
+  'Menurutmu, situasi ini bakal kelar dalam berapa menit?',
+  'Orang di sekitar kamu reaksinya kayak gimana?',
+  'Setelah kejadian beres, hal pertama yang langsung kamu lakukan?',
+];
+
+export const PROCEDURAL_SCENE_TOTAL =
+  LOCATIONS.length * EVENT_PAIRS.length * TIMES.length;
+
+function clampIndex(n: number, max: number): number {
+  if (!Number.isFinite(n) || max <= 0) return 0;
+  return ((Math.floor(n) % max) + max) % max;
+}
+
+export function buildProceduralSceneCase(
+  locIdx: number,
+  eventIdx: number,
+  timeIdx: number,
+  q1Idx: number,
+  q2Idx: number
+): WordPairCase {
+  const l = clampIndex(locIdx, LOCATIONS.length);
+  const e = clampIndex(eventIdx, EVENT_PAIRS.length);
+  const t = clampIndex(timeIdx, TIMES.length);
+  const q1 = clampIndex(q1Idx, QUESTIONS.length);
+  let q2 = clampIndex(q2Idx, QUESTIONS.length);
+  if (q2 === q1) {
+    q2 = (q1 + 1) % QUESTIONS.length;
+  }
+
+  const location = LOCATIONS[l];
+  const eventPair = EVENT_PAIRS[e];
+  const time = TIMES[t];
+
+  return {
+    id: `proc-${l}-${e}-${t}-${q1}-${q2}`,
+    code: `SC-${l + 1}${e + 1}${t + 1}`,
+    category: 'scenario',
+    crewWord: `${location} — ${eventPair.crewEvent} (${time})`,
+    saboteurWord: `${location} — ${eventPair.saboteurEvent} (${time})`,
+    prompts: [QUESTIONS[q1], QUESTIONS[q2]],
+    crewClues: eventPair.crewClues,
+    saboteurClues: eventPair.saboteurClues,
+    introText: SCENE_INTRO_TEXT,
+  };
+}
+
+function parseProceduralCaseId(id: string): WordPairCase | null {
+  const match = /^proc-(\d+)-(\d+)-(\d+)-(\d+)-(\d+)$/.exec(id);
+  if (!match) return null;
+  return buildProceduralSceneCase(
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5])
+  );
+}
+
+function getProceduralComboKey(id: string): string | null {
+  const match = /^proc-(\d+)-(\d+)-(\d+)-/.exec(id);
+  return match ? `proc-${match[1]}-${match[2]}-${match[3]}` : null;
+}
+
+function pickRandomProceduralScene(excludeIds: string[] = []): WordPairCase {
+  const persisted = loadPersistedUsedCaseIds();
+  const excludedCombos = new Set<string>();
+  for (const id of [...persisted, ...excludeIds]) {
+    const comboKey = getProceduralComboKey(id);
+    if (comboKey) excludedCombos.add(comboKey);
+  }
+
+  let chosenL = Math.floor(Math.random() * LOCATIONS.length);
+  let chosenE = Math.floor(Math.random() * EVENT_PAIRS.length);
+  let chosenT = Math.floor(Math.random() * TIMES.length);
+
+  // Try fast random sampling first to avoid repeating any Location+Event+Time combo
+  let foundUnused = false;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const l = Math.floor(Math.random() * LOCATIONS.length);
+    const e = Math.floor(Math.random() * EVENT_PAIRS.length);
+    const t = Math.floor(Math.random() * TIMES.length);
+    if (!excludedCombos.has(`proc-${l}-${e}-${t}`)) {
+      chosenL = l;
+      chosenE = e;
+      chosenT = t;
+      foundUnused = true;
+      break;
+    }
+  }
+
+  // Fallback exhaustive scan if almost all 480 combos have been played
+  if (!foundUnused) {
+    const unusedCombos: Array<[number, number, number]> = [];
+    for (let l = 0; l < LOCATIONS.length; l++) {
+      for (let e = 0; e < EVENT_PAIRS.length; e++) {
+        for (let t = 0; t < TIMES.length; t++) {
+          if (!excludedCombos.has(`proc-${l}-${e}-${t}`)) {
+            unusedCombos.push([l, e, t]);
+          }
+        }
+      }
+    }
+
+    if (unusedCombos.length > 0) {
+      [chosenL, chosenE, chosenT] =
+        unusedCombos[Math.floor(Math.random() * unusedCombos.length)];
+    } else {
+      // All 480 combos exhausted! Reset procedural history cleanly.
+      try {
+        const kept = persisted.filter((id) => !id.startsWith('proc-'));
+        localStorage.setItem(USED_CASES_STORAGE_KEY, JSON.stringify(kept));
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  // Pick 2 distinct random questions from QUESTIONS
+  const q1 = Math.floor(Math.random() * QUESTIONS.length);
+  const q2Offset = 1 + Math.floor(Math.random() * (QUESTIONS.length - 1));
+  const q2 = (q1 + q2Offset) % QUESTIONS.length;
+
+  const generated = buildProceduralSceneCase(chosenL, chosenE, chosenT, q1, q2);
+  persistUsedCaseId(generated.id, 500);
+  return generated;
+}
+
 export const WORD_PAIR_CASES: WordPairCase[] = [
   // ================= LOKASI & SUASANA (20 Scene Pairs) =================
   {
@@ -1882,6 +2164,8 @@ export function getCasesForCategory(category: WordCategory): WordPairCase[] {
 }
 
 export function getWordPairById(id: string): WordPairCase {
+  const procedural = parseProceduralCaseId(id);
+  if (procedural) return procedural;
   return WORD_PAIR_CASES.find((c) => c.id === id) ?? WORD_PAIR_CASES[0];
 }
 
@@ -1889,6 +2173,11 @@ export function pickRandomWordPair(
   category: WordCategory = 'scene',
   excludeIds: string[] = []
 ): WordPairCase {
+  // Primary mode: Procedural Scene Generator (480 unique Location × Event × Time combinations)
+  if (category === 'scene') {
+    return pickRandomProceduralScene(excludeIds);
+  }
+
   const pool = getCasesForCategory(category);
   const base = pool.length > 0 ? pool : WORD_PAIR_CASES;
 
@@ -1900,7 +2189,7 @@ export function pickRandomWordPair(
   const unused = base.filter((c) => !combinedExcluded.has(c.id));
   if (unused.length > 0) {
     const picked = unused[Math.floor(Math.random() * unused.length)];
-    persistUsedCaseId(picked.id);
+    persistUsedCaseId(picked.id, 500);
     return picked;
   }
 
@@ -1918,7 +2207,7 @@ export function pickRandomWordPair(
   const withoutLast = lastId ? base.filter((c) => c.id !== lastId) : base;
   const source = withoutLast.length > 0 ? withoutLast : base;
   const picked = source[Math.floor(Math.random() * source.length)];
-  persistUsedCaseId(picked.id);
+  persistUsedCaseId(picked.id, 500);
   return picked;
 }
 

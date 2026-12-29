@@ -433,7 +433,7 @@ export function LobbyOverlay({
                             }`}
                           >
                             {CATEGORY_LABELS[cat]}
-                            {isMainScene ? ' (40+ LOKASI & SKENARIO)' : ''}
+                            {isMainScene ? ' (480 KOMBINASI)' : ''}
                           </button>
                         );
                       })}
