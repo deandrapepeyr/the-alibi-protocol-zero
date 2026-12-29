@@ -68,6 +68,8 @@ function GlbAgentModel({
   pose,
   isMoving = false,
   isJumping = false,
+  isActiveSpeaker = false,
+  isTyping = false,
   isEliminated = false,
   isGlitching = false,
   seedOffset = 0,
@@ -98,6 +100,8 @@ function GlbAgentModel({
       rKnee: THREE.Object3D | null;
       lShoulder: THREE.Object3D | null;
       rShoulder: THREE.Object3D | null;
+      lElbow: THREE.Object3D | null;
+      rElbow: THREE.Object3D | null;
       spine: THREE.Object3D | null;
     } = {
       lThigh: null,
@@ -106,6 +110,8 @@ function GlbAgentModel({
       rKnee: null,
       lShoulder: null,
       rShoulder: null,
+      lElbow: null,
+      rElbow: null,
       spine: null,
     };
 
@@ -132,6 +138,10 @@ function GlbAgentModel({
         foundBones.lShoulder = child;
       } else if (n === 'R_shoulder_JNT_048' || /r_?shoulder|right_?arm$/i.test(n)) {
         foundBones.rShoulder = child;
+      } else if (n === 'L_elbow_JNT_022' || (/l_?elbow|left_?forearm$/i.test(n) && !/_0$/.test(n))) {
+        foundBones.lElbow = child;
+      } else if (n === 'R_elbow_JNT_049' || (/r_?elbow|right_?forearm$/i.test(n) && !/_0$/.test(n))) {
+        foundBones.rElbow = child;
       } else if (n === 'spine1_JNT_015' || /^spine1/i.test(n)) {
         foundBones.spine = child;
       }
@@ -206,6 +216,7 @@ function GlbAgentModel({
     );
 
     // Coordinate-system-independent pitch rotation around character's horizontal Right axis (+X)
+    // Updates the bone's world matrix immediately so child joints (knees/elbows) inherit the exact new parent pose!
     const applyCharacterPitch = (bone: THREE.Object3D | null, angleRad: number) => {
       if (!bone || !bone.parent || Math.abs(angleRad) < 0.001) return;
       groupRef.current!.getWorldQuaternion(scratchRootQuat);
@@ -217,17 +228,27 @@ function GlbAgentModel({
         .normalize();
       scratchDeltaQuat.setFromAxisAngle(scratchAxis, angleRad);
       bone.quaternion.premultiply(scratchDeltaQuat);
+      bone.updateMatrixWorld(true);
     };
 
     // Ensure world matrices are fresh after mixer.update before additive bone rotations
     groupRef.current.updateMatrixWorld(true);
 
     if (pose === 'seated') {
-      // Natural seated bend on thighs & knees for Penthouse chairs
-      applyCharacterPitch(rigBones.lThigh, -1.22);
-      applyCharacterPitch(rigBones.rThigh, -1.22);
-      applyCharacterPitch(rigBones.lKnee, 1.22);
-      applyCharacterPitch(rigBones.rKnee, 1.22);
+      // Natural seated pose on Penthouse lounge chair:
+      // 1. Thighs horizontal forward on seat cushion (-1.48 rad)
+      // 2. Knees bent 90° downward toward floor (+1.48 rad, inheriting updated thigh matrix)
+      // 3. Arms resting forward over armrests / table (+ subtle typing motion)
+      const typingBob = isTyping ? Math.sin(t * 14) * 0.06 : 0;
+      applyCharacterPitch(rigBones.spine, isEliminated ? 0.22 : isActiveSpeaker ? 0.07 : 0.03);
+      applyCharacterPitch(rigBones.lThigh, -1.48);
+      applyCharacterPitch(rigBones.rThigh, -1.48);
+      applyCharacterPitch(rigBones.lKnee, 1.48);
+      applyCharacterPitch(rigBones.rKnee, 1.48);
+      applyCharacterPitch(rigBones.lShoulder, -0.62 + typingBob);
+      applyCharacterPitch(rigBones.rShoulder, -0.62 - typingBob);
+      applyCharacterPitch(rigBones.lElbow, -0.58 - typingBob * 0.8);
+      applyCharacterPitch(rigBones.rElbow, -0.58 + typingBob * 0.8);
     } else {
       const wb = walkBlendRef.current;
       const jb = jumpBlendRef.current;
@@ -242,13 +263,13 @@ function GlbAgentModel({
       const rArmPitch = Math.sin(walkPhase) * 0.42 * wb - 0.45 * jb;
       const spinePitch = 0.08 * wb - 0.06 * jb;
 
+      applyCharacterPitch(rigBones.spine, spinePitch);
       applyCharacterPitch(rigBones.lThigh, lThighPitch);
       applyCharacterPitch(rigBones.rThigh, rThighPitch);
       applyCharacterPitch(rigBones.lKnee, lKneePitch);
       applyCharacterPitch(rigBones.rKnee, rKneePitch);
       applyCharacterPitch(rigBones.lShoulder, lArmPitch);
       applyCharacterPitch(rigBones.rShoulder, rArmPitch);
-      applyCharacterPitch(rigBones.spine, spinePitch);
     }
 
     // 3. Detect jump landing for responsive brief squash
@@ -267,11 +288,13 @@ function GlbAgentModel({
     }
 
     if (pose === 'seated') {
-      const seatedY = isEliminated ? -0.34 : -0.26;
+      // Align hips directly onto the 0.495m chair seat cushion & slightly forward of the -0.24 backrest
+      const seatedY = isEliminated ? -0.28 : -0.21;
       groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, seatedY, damp);
+      groupRef.current.position.z = THREE.MathUtils.lerp(groupRef.current.position.z, 0.08, damp);
       groupRef.current.rotation.x = THREE.MathUtils.lerp(
         groupRef.current.rotation.x,
-        isEliminated ? 0.18 : 0,
+        isEliminated ? 0.12 : 0,
         damp
       );
       groupRef.current.rotation.z = THREE.MathUtils.lerp(groupRef.current.rotation.z, 0, damp);
@@ -317,6 +340,7 @@ function GlbAgentModel({
     }
 
     groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, targetY, damp);
+    groupRef.current.position.z = THREE.MathUtils.lerp(groupRef.current.position.z, 0, damp);
     groupRef.current.rotation.x = THREE.MathUtils.lerp(groupRef.current.rotation.x, targetRotX, damp);
     groupRef.current.rotation.z = THREE.MathUtils.lerp(groupRef.current.rotation.z, targetRotZ, damp);
     groupRef.current.scale.set(
