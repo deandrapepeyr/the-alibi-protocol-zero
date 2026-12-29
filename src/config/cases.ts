@@ -1,5 +1,12 @@
-export type WordCategory = 'all' | 'food' | 'social' | 'popculture';
-export type ConcreteWordCategory = Exclude<WordCategory, 'all'>;
+export type WordCategory =
+  | 'scene'
+  | 'location'
+  | 'scenario'
+  | 'all'
+  | 'food'
+  | 'social'
+  | 'popculture';
+export type ConcreteWordCategory = Exclude<WordCategory, 'all' | 'scene'>;
 
 export interface WordPairCase {
   id: string;
@@ -14,16 +21,950 @@ export interface WordPairCase {
 }
 
 export const CATEGORY_LABELS: Record<WordCategory, string> = {
-  all: 'ALL (ACAK)',
+  scene: 'SCENE ALIBI',
+  location: 'LOKASI',
+  scenario: 'SKENARIO',
+  all: 'SEMUA (ACAK)',
   food: 'FOOD',
   social: 'SOCIAL',
   popculture: 'POP CULTURE',
 };
 
+export function isSceneCase(wordPair: WordPairCase): boolean {
+  return wordPair.category === 'location' || wordPair.category === 'scenario';
+}
+
 const DEFAULT_INTRO_TEXT =
   'Satu kata rahasia telah dibagikan ke tiap kursi. Salah satu di antara kalian memegang kata berbeda. Uji alibi mereka sebelum malam berakhir.';
 
+const SCENE_INTRO_TEXT =
+  'Satu scene rahasia telah dibagikan ke tiap kursi. Salah satu di antara kalian berada di situasi berbeda. Uji alibi mereka sebelum malam berakhir.';
+
 export const WORD_PAIR_CASES: WordPairCase[] = [
+  // ================= LOKASI & SUASANA (20 Scene Pairs) =================
+  {
+    id: 'scene-konser-pasarmalam',
+    code: 'L-01',
+    category: 'location',
+    crewWord: 'KONSER MUSIK MALAM',
+    saboteurWord: 'PASAR MALAM / FESTIVAL KULINER',
+    prompts: [
+      'Hal paling berisik di tempat ini?',
+      'Outfit apa yg paling nyaman dipakai ke sini?',
+      'Hal paling bikin males kalau lagi ramai-ramainya?',
+    ],
+    crewClues: [
+      'suara bass sama teriakan orang nyanyi bareng kenceng bgt',
+      'kaos adem sama sepatu kets biar kuat berdiri berjam2',
+      'orang depan ngangkat hp tinggi2 nutupin pandangan ke panggung',
+    ],
+    saboteurClues: [
+      'suara abang2 nawarin jajan sama musik wahana kenceng bgt',
+      'pake baju santai aja soalnya pasti bau asap makanan',
+      'antreannya panjang parah trs susah cari tempat duduk buat makan',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-bandara-stasiun',
+    code: 'L-02',
+    category: 'location',
+    crewWord: 'NUNGGU PESAWAT DELAY DI BANDARA',
+    saboteurWord: 'NUNGGU KERETA DI STASIUN',
+    prompts: [
+      'Hal pertama yg kamu lakukan biar gak bosan?',
+      'Suara pengumuman di sini biasanya bikin kamu ngapain?',
+      'Barang wajib yg selalu ada di tanganmu di sini?',
+    ],
+    crewClues: [
+      'cari colokan deket gate sambil beli kopi mahal buat ganjel',
+      'langsung melotot liat layar jadwal takut gate pindah mendadak',
+      'boarding pass sama koper kabin selalu deket badan',
+    ],
+    saboteurClues: [
+      'duduk di bangku besi sambil liatin rel atau beli roti di minimarket',
+      'langsung siap2 berdiri deket peron biar ga ketinggalan gerbong',
+      'tiket barcode di hp sama tas ransel di pangkuan',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-bioskop-kamar',
+    code: 'L-03',
+    category: 'location',
+    crewWord: 'NONTON BIOSKOP TENGAH MALAM',
+    saboteurWord: 'MARATON FILM DI KAMAR GELAP',
+    prompts: [
+      'Cemilan atau minuman yg paling pas di suasana ini?',
+      'Hal paling ganggu pas adegan lagi tegang?',
+      'Posisi duduk/santai favorit kamu gimana?',
+    ],
+    crewClues: [
+      'popcorn caramel gede sama cola dingin biar ga ngantuk',
+      'orang belakang nendang kursi atau ada yg buka hp terang bgt',
+      'duduk di baris tengah atas biar layar pas di depan mata',
+    ],
+    saboteurClues: [
+      'apa aja yg ada di kulkas atau keripik seplastik gede',
+      'wifi tiba2 muter buffering atau baterai laptop sekarat',
+      'rebahan di balik selimut sambil ganjel bantal tinggi2',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-doktergigi-interview',
+    code: 'L-04',
+    category: 'location',
+    crewWord: 'RUANG TUNGGU DOKTER GIGI',
+    saboteurWord: 'RUANG TUNGGU INTERVIEW KERJA',
+    prompts: [
+      'Perasaan kamu pas nama kamu dipanggil masuk?',
+      'Hal yg paling sering kamu lihat di ruangan ini?',
+      'Kegiatan yg kamu lakuin buat nenangin diri?',
+    ],
+    crewClues: [
+      'langsung deg2an ngebayangin suara alat bor yg ngilu',
+      'poster anatomi mulut sama bau obat antiseptik yg khas',
+      'scroll hp sambil komat kamit berdoa biar ga dicabut',
+    ],
+    saboteurClues: [
+      'langsung tarik napas dalem sambil ngerapiin baju biar keliatan pede',
+      'kandidat lain yg bajunya rapi semua sama kaca lobi kantor',
+      'baca ulang catatan CV di hp sambil latihan perkenalan di kepala',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-warkop-coffeeshop',
+    code: 'L-05',
+    category: 'location',
+    crewWord: 'NONGKRONG DI WARKOP JAM 2 PAGI',
+    saboteurWord: 'NONGKRONG DI COFFEESHOP ESTETIK',
+    prompts: [
+      'Menu paling aman yg biasa kamu pesan?',
+      'Tipe orang yg paling sering kamu temui di sini?',
+      'Hal yg bikin betah berlama-lama di sini?',
+    ],
+    crewClues: [
+      'indomie telor kornet sama es teh manis atau kopi item sachet',
+      'anak motor, ojol istirahat, sama sirkel begadang ketawa kenceng',
+      'harganya murah meriah sama bisa duduk santai ga usah jaim',
+    ],
+    saboteurClues: [
+      'es kopi susu gula aren atau matcha latte plus croissant',
+      'orang kerja buka laptop serius sama yg foto2 buat story',
+      'AC dingin, wifi kenceng, sama lagunya chill bgt buat fokus',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-lift-terjebak',
+    code: 'L-06',
+    category: 'location',
+    crewWord: 'DI DALAM LIFT PENUH ORANG ASING',
+    saboteurWord: 'DI DALAM KRL / BUSWAY JAM PULANG KERJA',
+    prompts: [
+      'Posisi pandangan mata kamu biasanya ke arah mana?',
+      'Hal paling bikin canggung di situasi ini?',
+      'Hal pertama yg kamu rasakan pas akhirnya keluar?',
+    ],
+    crewClues: [
+      'pura2 fokus liatin angka lantai di atas pintu atau layar hp',
+      'ada yg bau parfum nyengat atau perut bunyi pas suasana hening bgt',
+      'langsung lega bisa napas lega tanpa dempetan sama cermin',
+    ],
+    saboteurClues: [
+      'pegangan tiang erat2 sambil liat rute stasiun biar ga kelewatan',
+      'kaki keinjek atau tiba2 ngerem mendadak trs badan oleng ke orang lain',
+      'akhirnya bisa jalan normal ga usah desek2an lagi di pintu',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-gym-kolamrenang',
+    code: 'L-07',
+    category: 'location',
+    crewWord: 'GYM JAM PULANG KANTOR',
+    saboteurWord: 'KOLAM RENANG UMUM WEEKEND',
+    prompts: [
+      'Hal paling ngeselin yg sering kejadian di sini?',
+      'Barang wajib yg ada di tas kamu?',
+      'Aroma atau suara khas yg langsung kerasa?',
+    ],
+    crewClues: [
+      'alat yg mau dipake direbut orang yg cuma duduk main hp doang',
+      'handuk kecil, botol minum, sama earphone biar fokus',
+      'suara besi dumbbell kebanting sama musik jedag jedug kenceng',
+    ],
+    saboteurClues: [
+      'jalur penuh anak kecil nyipratin air kemana mana',
+      'baju ganti, kacamata air, sama sabun buat bilas abis itu',
+      'bau kaporit yg nyengat bgt sama suara cipratan air rame',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-pantai-villa',
+    code: 'L-08',
+    category: 'location',
+    crewWord: 'MALAM BARBEQUE DI PINGGIR PANTAI',
+    saboteurWord: 'MALAM BARBEQUE DI VILLA PUNCAK',
+    prompts: [
+      'Baju yg paling pas dipakai di suasana ini?',
+      'Suara alam yg paling kedengeran di belakang?',
+      'Hal paling males pas acara udah selesai?',
+    ],
+    crewClues: [
+      'kaos santai sama celana pendek soalnya anginnya lembap asin',
+      'suara deburan ombak gelap yg konstan di kejauhan',
+      'pasir nempel di kaki sama sendal bikin lengket semua',
+    ],
+    saboteurClues: [
+      'jaket tebel atau hoodie soalnya udara malemnya menusuk bgt',
+      'suara jangkrik, angin pohon pinus, sama kabut tipis turun',
+      'beresin piring berminyak pake air keran yg dinginnya kayak es',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-kondangan-reuni',
+    code: 'L-09',
+    category: 'location',
+    crewWord: 'DATANG KE KONDANGAN MANTAN',
+    saboteurWord: 'DATANG KE REUNI SEKOLAH',
+    prompts: [
+      'Persiapan paling penting sebelum berangkat?',
+      'Pertanyaan paling males yg pasti muncul?',
+      'Strategi kamu biar cepat pulang dengan elegan?',
+    ],
+    crewClues: [
+      'outfit harus paling cakep trs kalo bisa bawa gandengan biar ga kasian',
+      'ditanyain kapan nyusul atau masih inget masa lalu ga',
+      'salaman cepet di pelaminan, ambil zuppa soup, langsung kabur',
+    ],
+    saboteurClues: [
+      'hafalin nama temen lama biar ga awkward kalo lupa muka',
+      'ditanyain sekarang kerja dimana sama gaji udah berapa',
+      'foto bareng satu sesi, ngobrol bentar, trs izin ada urusan keluarga',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-supermarket-ikea',
+    code: 'L-10',
+    category: 'location',
+    crewWord: 'BELANJA BULANAN DI SUPERMARKET',
+    saboteurWord: 'JALAN-JALAN DI IKEA WEEKEND',
+    prompts: [
+      'Niat awal datang vs kenyataan pas pulang?',
+      'Bagian mana yg paling lama kamu habiskan waktunya?',
+      'Hal yg paling bikin capek di sini?',
+    ],
+    crewClues: [
+      'niat beli sabun sama beras eh malah penuh cemilan di keranjang',
+      'lorong jajanan sama minuman dingin sambil bandingin promo',
+      'antre kasir panjang bgt pas tanggal gajian weekend',
+    ],
+    saboteurClues: [
+      'niat cuma liat2 inspirasi kamar eh pulangnya cuma beli es krim sama bakso',
+      'showroom kamar estetik sambil nyobain duduk di sofa empuk',
+      'jalurnya muter jauh bgt ga bisa langsung potong jalan keluar',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-barbershop-salon',
+    code: 'L-11',
+    category: 'location',
+    crewWord: 'POTONG RAMBUT DI BARBERSHOP',
+    saboteurWord: 'CREAMBATH / PIJAT DI SALON',
+    prompts: [
+      'Momen paling bikin deg-degan di kursi ini?',
+      'Obrolan yg paling sering terjadi sama pegawainya?',
+      'Perasaan kamu pas lihat hasil akhirnya di cermin?',
+    ],
+    crewClues: [
+      'pas udah bilang rapihin dikit aja tp suaranya udah terlalu pendek',
+      'ditanyain mau model apa trs bahas cuaca atau kerjaan bentar',
+      'pura2 senyum bilang cocok bang padahal dalem hati nyesel',
+    ],
+    saboteurClues: [
+      'pas kepala dipijet kenceng bgt sampe hampir ketiduran beneran',
+      'ditawarin paket perawatan tambahan yg harganya lumayan mahal',
+      'kepala enteng, wangi bgt, trs males gerak lagi',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-perpus-coworking',
+    code: 'L-12',
+    category: 'location',
+    crewWord: 'PERPUSTAKAAN KAMPUS PAS MUSIM UJIAN',
+    saboteurWord: 'COWORKING SPACE DI KANTOR STARTUP',
+    prompts: [
+      'Suasana paling khas di ruangan ini?',
+      'Hal kecil yg langsung bikin orang lain melirik sinis?',
+      'Alasan utama kamu datang ke sini?',
+    ],
+    crewClues: [
+      'hening bgt cuma ada suara halaman dibalik sama ketikan pelan',
+      'hp lupa di-silent atau buka bungkus snack yg kresek2 kenceng',
+      'cari meja tenang ber-AC buat ngebut belajar H-1 ujian',
+    ],
+    saboteurClues: [
+      'banyak orang pake headphone lagi call meeting sambil minum kopi',
+      'ngomong terlalu kenceng pas meeting tanpa masuk phone booth',
+      'butuh internet ngebut sama suasana produktif biar ga rebahan',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-karaoke-club',
+    code: 'L-13',
+    category: 'location',
+    crewWord: 'RUANG KARAOKE BARENG TEMEN',
+    saboteurWord: 'LIVE MUSIC BAR / LOUNGE MALAM',
+    prompts: [
+      'Lagu tipe apa yg pasti bikin suasana pecah?',
+      'Hal paling kocak yg biasanya kejadian di sini?',
+      'Kondisi kamu pas keluar dari tempat ini?',
+    ],
+    crewClues: [
+      'lagu galau tahun 2000an yg semua orang hafal reff nya',
+      'ada satu temen yg monopoli mic ga mau gantian sambil fals',
+      'suara serak abis teriak2 tp hati puas bgt',
+    ],
+    saboteurClues: [
+      'lagu nostalgia yg dibawain band panggung sambil sing along',
+      'request lagu ke vokalisnya trs tiba2 disorot lampu panggung',
+      'telinga agak berdenging tp mood naik parah',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-kemah-glamping',
+    code: 'L-14',
+    category: 'location',
+    crewWord: 'CAMPING TENDA DI GUNUNG',
+    saboteurWord: 'GLAMPING MEWAH DI PINGGIR DANAU',
+    prompts: [
+      'Hal paling menantang pas malam hari?',
+      'Menu sarapan paling nikmat pas pagi?',
+      'Hal yg paling kamu kangenin dari rumah?',
+    ],
+    crewClues: [
+      'dingin nusuk tulang sama harus tahan kalo mau ke toilet gelap',
+      'mie rebus panas sama kopi sachet dimasak pake kompor portable',
+      'kasur empuk sama kamar mandi bersih berair hangat',
+    ],
+    saboteurClues: [
+      'sinyal agak lemot sama banyak serangga deket lampu teras',
+      'roti bakar, telor, sama kopi hangat sambil liat kabut air',
+      'sebenarnya nyaman sih cuma pengen jajan ojol ga ada yg nyampe',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-bengkel-cucimobil',
+    code: 'L-15',
+    category: 'location',
+    crewWord: 'NUNGGU SERVIS DI BENGKEL',
+    saboteurWord: 'NUNGGU DI TEMPAT CUCI MOBIL / MOTOR',
+    prompts: [
+      'Biasanya kamu ngapain sambil nunggu selesai?',
+      'Hal yg bikin deg-degan pas pegawainya nyamperin kamu?',
+      'Berapa lama biasanya kamu terjebak di sini?',
+    ],
+    crewClues: [
+      'duduk di ruang tunggu minum kopi gratis sambil liat mekanik kerja',
+      'takut dikasih tau ada sparepart mahal yg harus diganti sekarang',
+      'bisa 2 jam lebih kalo antrean servisnya lagi penuh bgt',
+    ],
+    saboteurClues: [
+      'duduk di bangku pinggir sambil liatin busa salju disemprot kenceng',
+      'takut baret halus keliatan atau tiba2 langit mendung mau ujan',
+      'sekitar 30-45 menitan doang asal bukan hari minggu siang',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-ugd-apotek',
+    code: 'L-16',
+    category: 'location',
+    crewWord: 'RUANG TUNGGU RUMAH SAKIT TENGAH MALAM',
+    saboteurWord: 'LOBI HOTEL TUA TENGAH MALAM',
+    prompts: [
+      'Kesan pertama begitu kamu melangkah masuk?',
+      'Suara yg paling terasa di keheningan tempat ini?',
+      'Hal yg bikin kamu nggak nyaman berlama-lama?',
+    ],
+    crewClues: [
+      'lampu putih terang bgt, dingin, sama bau disinfektan kuat',
+      'suara langkah sepatu cepat, monitor bip pelan, sama tirai ditarik',
+      'suasananya tegang dan bikin kepikiran hal macem2',
+    ],
+    saboteurClues: [
+      'lampu kuning redup, karpet tebal, sama lorong panjang sepi bgt',
+      'suara jam dinding, AC mendengung, sama bunyi lift kebuka sendiri',
+      'kerasa kayak ada yg merhatiin dr ujung koridor yg gelap',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-warnet-rentalps',
+    code: 'L-17',
+    category: 'location',
+    crewWord: 'WARNET BEGADANG PAKET MALAM',
+    saboteurWord: 'RENTAL PS BARENG TONGKRONGAN',
+    prompts: [
+      'Suara paling ikonik yg selalu terdengar di sini?',
+      'Makanan atau minuman sejuta umat di tempat ini?',
+      'Momen paling bikin emosi pas lagi main?',
+    ],
+    crewClues: [
+      'suara klik mouse brutal, keyboard mekanis, sama teriakan open mic',
+      'indomie goreng kuah nyemek sama minuman dingin botol',
+      'billing tinggal 2 menit pas match lagi seru2nya atau DC massal',
+    ],
+    saboteurClues: [
+      'suara tombol stik dipencet kenceng sama sorakan gol menit akhir',
+      'es teh manis plastik sama gorengan anget dr depan',
+      'stik R1 nya macet atau analog lari sendiri pas mau nendang',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-mall-tutup',
+    code: 'L-18',
+    category: 'location',
+    crewWord: 'MALL BESAR 10 MENIT SEBELUM TUTUP',
+    saboteurWord: 'BANDARA TERMINAL SEPI JAM 3 PAGI',
+    prompts: [
+      'Suasana yg langsung berubah di sekitarmu?',
+      'Hal yg bikin kamu jalan lebih cepat?',
+      'Tipe orang yg masih tersisa di sana?',
+    ],
+    crewClues: [
+      'musik mulai diganti lagu pulang sama rolling door toko mulai turun',
+      'takut parkiran kekunci atau eskalator udah dimatiin semua',
+      'cuma pegawai toko beres2, satpam, sama penonton bioskop terakhir',
+    ],
+    saboteurClues: [
+      'sebagian besar toko tutup, lampu agak diredupin, tinggal suara koper',
+      'takut ketiduran di bangku trs kelewatan jadwal subuh',
+      'cuma penumpang transit yg tidur miring sama petugas kebersihan',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-rooftop-balkon',
+    code: 'L-19',
+    category: 'location',
+    crewWord: 'ROOFTOP BAR GEDUNG TINGGI',
+    saboteurWord: 'BALKON APARTEMEN LANTAI 30',
+    prompts: [
+      'Pemandangan terbaik yg kamu lihat dari sini?',
+      'Sensasi udara di sekitar kamu gimana?',
+      'Aktivitas paling enak dilakukan di sini?',
+    ],
+    crewClues: [
+      'lampu kota 360 derajat sama lampu lounge hangat yg mewah',
+      'angin kenceng sejuk sambil denger musik DJ pelan di belakang',
+      'ngobrol santai sambil foto2 view malam pegang gelas minuman',
+    ],
+    saboteurClues: [
+      'lampu jalanan kecil bgt di bawah kayak mainan sama langit gelap',
+      'anginnya kenceng bgt bikin merinding kalo liat langsung ke bawah',
+      'bengong sendirian malem2 sambil dengerin lagu pake earphone',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-dapur-kantin',
+    code: 'L-20',
+    category: 'location',
+    crewWord: 'KANTIN KANTOR JAM 12 SIANG',
+    saboteurWord: 'FOOD COURT MALL HARI MINGGU',
+    prompts: [
+      'Tantangan terbesar begitu kamu datang ke sini?',
+      'Strategi andalan kamu biar nggak kalah cepat?',
+      'Suasana suara di sekitarmu gimana?',
+    ],
+    crewClues: [
+      'rebutan meja sama antrean lauk favorit yg cepet bgt abis',
+      'turun jam 11.45 sebelum jam istirahat resmi dimulai',
+      'rame obrolan kerjaan sama gibah tipis antar divisi',
+    ],
+    saboteurClues: [
+      'cari meja kosong buat rombongan susah bgt penuh semua',
+      'satu orang jagain meja duluan yg lain baru muter pesen makanan',
+      'rame bgt suara keluarga, anak kecil, sama piring sendok',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+
+  // ================= SKENARIO / MOMEN APES (20 Scene Pairs) =================
+  {
+    id: 'scene-ketiduran-meeting-kereta',
+    code: 'C-01',
+    category: 'scenario',
+    crewWord: 'KETIDURAN PAS MEETING / KULIAH ONLINE',
+    saboteurWord: 'KETIDURAN DI KERETA / BUS SAMPAI KELEWATAN',
+    prompts: [
+      'Hal pertama yg langsung kamu cek pas kebangun?',
+      'Reaksi panik spontan kamu gimana?',
+      'Alasan paling klasik yg keluar dari mulutmu?',
+    ],
+    crewClues: [
+      'langsung cek mic sama kamera nyala atau mati trs liat chat grup',
+      'pura2 sinyal jelek atau langsung nanya tadi bahas apa ya',
+      'bilang maaf tadi koneksi sempat putus atau audio bermasalah',
+    ],
+    saboteurClues: [
+      'langsung melotot liat papan nama stasiun di luar jendela',
+      'buruburu sambar tas trs lari ke pintu sebelum nutup lagi',
+      'yaudah turun di pemberhentian berikutnya trs naik arah balik',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-dompet-qris',
+    code: 'C-02',
+    category: 'scenario',
+    crewWord: 'NGE-DATE PERTAMA TAPI DOMPET KETINGGALAN',
+    saboteurWord: 'MAKAN DI RESTO TAPI SALDO QRIS KURANG',
+    prompts: [
+      'Ekspresi wajah kamu pas sadar kejadian ini?',
+      'Langkah darurat paling cepat yg kamu ambil?',
+      'Hal yg paling kamu takutkan saat itu juga?',
+    ],
+    crewClues: [
+      'keringet dingin sambil pura2 ngecek saku celana berkali2',
+      'cek hp apakah bisa bayar digital atau minta tolong transfer temen',
+      'malu parah takut dikira ga niat atau modus ga mau bayar',
+    ],
+    saboteurClues: [
+      'senyum kikuk ke kasir sambil bilang bentar ya kak sinyalnya lemot',
+      'buruburu pindahin saldo dr rekening lain atau chat temen pinjem bentar',
+      'antrean di belakang udah melotot nungguin transaksi gagal mulu',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-salahkirim-keluarga-bos',
+    code: 'C-03',
+    category: 'scenario',
+    crewWord: 'SALAH KIRIM CHAT KE GRUP KELUARGA',
+    saboteurWord: 'SALAH KIRIM CHAT KE ATASAN / DOSEN',
+    prompts: [
+      'Kecepatan jari kamu dalam 3 detik pertama?',
+      'Hal paling ngeri yg mungkin terjadi kalau telat hapus?',
+      'Pesan klarifikasi apa yg akhirnya kamu kirim?',
+    ],
+    crewClues: [
+      'panik cari tombol hapus untuk semua orang sblm dibaca tante',
+      'langsung di-screenshot trs jadi bahan interogasi pas kumpul lebaran',
+      'bilang maaf kepencet salah kirim ke grup sebelah hehe',
+    ],
+    saboteurClues: [
+      'jantung langsung berhenti trs ngebut klik unsend sebelum centang biru',
+      'takut langsung dipanggil evaluasi atau nilai jadi taruhannya',
+      'mohon maaf pak/bu, pesan sebelumnya salah kirim, harap diabaikan',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-mandi-wifi',
+    code: 'C-04',
+    category: 'scenario',
+    crewWord: 'LAGI MANDI SABUNAN TIBA-TIBA AIR MATI',
+    saboteurWord: 'LAGI PUSH RANK TIBA-TIBA WIFI MATI',
+    prompts: [
+      'Kata pertama yg langsung keluar dari mulutmu?',
+      'Berapa detik kamu bengong sebelum bertindak?',
+      'Solusi darurat paling nekat yg pernah kamu lakuin?',
+    ],
+    crewClues: [
+      'teriak nanya orang rumah kenapa kerannya mati pas mata masih perih',
+      'bengong 5 detik sambil megang gayung kosong badan penuh busa',
+      'terpaksa bilas pake air galon minum atau sisa air di ember',
+    ],
+    saboteurClues: [
+      'langsung misuh2 liat ping merah 999ms pas lagi war penentuan',
+      'langsung lompat nyalain tethering data HP secepat kilat',
+      'pas berhasil reconnect eh tau2 udah kalah sama kena report AFK',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-lupanama-salahsapa',
+    code: 'C-05',
+    category: 'scenario',
+    crewWord: 'KETEMU KENALAN LAMA TAPI LUPA NAMANYA',
+    saboteurWord: 'DADAH-DADAH KE ORANG TAPI TERNYATA SALAH ORANG',
+    prompts: [
+      'Trik penyelamat muka andalan kamu?',
+      'Seberapa lama rasa malunya masih keinget?',
+      'Bahasa tubuh kamu pas sadar situasi ini?',
+    ],
+    crewClues: [
+      'panggil pake bro, kak, atau eh kamu apa kabar tanpa sebut nama',
+      'masih mikir keras sampe rumah ini tadi siapa ya asli lupa bgt',
+      'senyum lebar sok akrab sambil nunggu dia nyebut clue nama sendiri',
+    ],
+    saboteurClues: [
+      'langsung belokin tangan pura2 benerin rambut atau manggil orang belakangnya',
+      'tiap mau tidur malem masih suka keinget terus bikin cringe sendiri',
+      'langsung jalan cepet menunduk pura2 ga terjadi apa2',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-hplobat-nyasar',
+    code: 'C-06',
+    category: 'scenario',
+    crewWord: 'HP LOWBAT 2% PAS LAGI BUTUH MAPS DI JALAN',
+    saboteurWord: 'KUNCI MOTOR / RUMAH KETINGGALAN DI DALAM',
+    prompts: [
+      'Hal pertama yg langsung kamu cari di sekitarmu?',
+      'Level kepanikan kamu dari 1 sampai 10?',
+      'Cara kamu akhirnya keluar dari masalah ini?',
+    ],
+    crewClues: [
+      'langsung turunin brightness mentok sama matiin semua aplikasi lain',
+      'panik bgt apalagi malem2 di daerah yg ga hafal jalan pulang',
+      'hafalin belokan 3 langkah ke depan atau nanya orang pinggir jalan',
+    ],
+    saboteurClues: [
+      'langsung intip jendela atau cek semua kantong siapa tau ada serep',
+      'kesel bgt sama diri sendiri padahal baru aja dipegang semenit lalu',
+      'terpaksa panggil tukang kunci atau nunggu orang rumah pulang',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-telat-alarm',
+    code: 'C-07',
+    category: 'scenario',
+    crewWord: 'BANGUN KESIANGAN PADAHAL ADA JADWAL PENTING',
+    saboteurWord: 'SALAH LIAT JADWAL DATANG KECEPETAN 2 JAM',
+    prompts: [
+      'Reaksi pertama kamu pas lihat jam di HP?',
+      'Berapa menit waktu yg kamu butuhkan buat siap-siap?',
+      'Perasaan kamu pas akhirnya sampai di lokasi?',
+    ],
+    crewClues: [
+      'langsung lompat dr kasur jantung mau copot liat jam udah lewat',
+      'rekor mandi bebek 5 menit langsung sambar baju tanpa sarapan',
+      'ngos2an masuk ruangan sambil nunduk takut diliatin semua orang',
+    ],
+    saboteurClues: [
+      'bengong liat ruangan masih kosong melompong ga ada satu orang pun',
+      'padahal udah buru2 bangun pagi eh ternyata salah baca jam',
+      'akhirnya nongkrong dulu di minimarket deket situ sambil nunggu',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-hujan-jemuran',
+    code: 'C-08',
+    category: 'scenario',
+    crewWord: 'TERJEBAK HUJAN DERAS TANPA PAYUNG DI LUAR',
+    saboteurWord: 'HUJAN DERAS TAPI JEMURAN DI RUMAH BELUM DIANGKAT',
+    prompts: [
+      'Pikiran pertama yg langsung melintas di kepala?',
+      'Keputusan paling realistis yg kamu ambil?',
+      'Kondisi akhirnya gimana?',
+    ],
+    crewClues: [
+      'cari teras minimarket buat neduh sambil liat harga ojol langsung naik 3x',
+      'nunggu reda setengah jam atau nekat terobos pake tas nutupin kepala',
+      'sepatu basah kuyup sama kedinginan nyampe rumah',
+    ],
+    saboteurClues: [
+      'langsung inget baju favorit yg baru dicuci masih gantung di luar',
+      'chat orang rumah cepet2 atau pasrah aja nunggu nyampe rumah',
+      'pas pulang udah basah semua terpaksa ulang jemur dr awal',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-ketawa-serius',
+    code: 'C-09',
+    category: 'scenario',
+    crewWord: 'PENGEN KETAWA PAS SUASANA LAGI SERIUS BANGET',
+    saboteurWord: 'NAHAN BERSIN / BATUK DI RUANGAN HENING',
+    prompts: [
+      'Cara kamu nahan biar nggak ketahuan orang lain?',
+      'Apa yg terjadi kalau tatapan matamu ketemu teman sebelah?',
+      'Ekspresi muka kamu pas lagi nahan banget?',
+    ],
+    crewClues: [
+      'gigit bibir dalem kuat2 sambil pura2 fokus baca kertas di meja',
+      'langsung pecah ambyar ga bisa ditahan lagi makanya ga boleh lirik',
+      'muka merah nahan senyum bahu geter2 sendiri',
+    ],
+    saboteurClues: [
+      'tutup hidung/mulut rapet2 sambil minum air biar reda',
+      'malah tambah gatel tenggorokan makin diliatin orang makin gugup',
+      'mata langsung berair muka tegang takut suaranya meledak kenceng',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-paket-cod',
+    code: 'C-10',
+    category: 'scenario',
+    crewWord: 'BELANJA ONLINE TAPI BARANG DATANG JAUH DARI FOTO',
+    saboteurWord: 'PESAN MAKANAN ONLINE TAPI MENU SALAH KIRIM',
+    prompts: [
+      'Reaksi pertama pas buka bungkusannya?',
+      'Langkah selanjutnya yg kamu lakuin di aplikasi?',
+      'Hal yg bikin kamu masih agak kesel?',
+    ],
+    crewClues: [
+      'ketawa miris liat ukurannya mini bgt beda jauh dr gambar katalog',
+      'foto bukti unboxing trs klik komplain atau kasih bintang kecil',
+      'udah nungguin seminggu pengirimannya eh hasilnya zonk',
+    ],
+    saboteurClues: [
+      'bengong liat isi kotaknya padahal udah laper parah ngebayangin menu tadi',
+      'lapor pusat bantuan buat refund sambil mikir ini tetep dimakan aja ga ya',
+      'perut udah keroncongan males nunggu pesen ulang lagi',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-stalking-kelike',
+    code: 'C-11',
+    category: 'scenario',
+    crewWord: 'STALKING AKUN ORANG EH KEPENCET LIKE FOTO 3 TAHUN LALU',
+    saboteurWord: 'SCREENSHOT CHAT ORANG EH MALAH KE-KIRIM KE ORANGNYA',
+    prompts: [
+      'Detik pertama pas sadar jari kamu kepencet?',
+      'Tindakan darurat paling cepat yg kamu ambil?',
+      'Seberapa besar keinginanmu buat hapus akun?',
+    ],
+    crewClues: [
+      'langsung lempar hp ke kasur trs buru2 unlike padahal notif udah masuk',
+      'sempet kepikiran mau block atau deactivate akun sementara biar aman',
+      'malunya ga ketulungan soalnya ketahuan scroll sampe bawah bgt',
+    ],
+    saboteurClues: [
+      'darah langsung naik ke kepala panik klik hapus pesan secepat cahaya',
+      'mikir keras mau bikin alesan apa biar ga ketahuan lagi nge-gibah',
+      'rasanya pengen pindah planet aja pas liat statusnya udah read',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-baterai-presentasi',
+    code: 'C-12',
+    category: 'scenario',
+    crewWord: 'LAPTOP RESTART UPDATE SENDIRI PAS MAU PRESENTASI',
+    saboteurWord: 'MIC LUPA DI-MUTE PAS LAGI NGOMEL DI MEETING ONLINE',
+    prompts: [
+      'Suasana ruangan dalam 5 detik setelah kejadian?',
+      'Cara kamu menyelamatkan situasi biar tetap profesional?',
+      'Pelajaran paling mahal dari kejadian ini?',
+    ],
+    crewClues: [
+      'semua orang di ruangan langsung diem liatin layar biru muter2',
+      'langsung pinjem laptop temen atau buka slide lewat hp sambil improvisasi',
+      'lain kali selalu backup file di drive sama matiin auto update',
+    ],
+    saboteurClues: [
+      'hening mencekam satu call tiba2 berhenti ngomong semua',
+      'langsung klik mute panik trs pura2 ga terjadi apa2 atau minta maaf',
+      'selalu cek ikon mic merah dua kali sebelum buka mulut',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-parkir-lupa',
+    code: 'C-13',
+    category: 'scenario',
+    crewWord: 'LUPA LOKASI PARKIR KENDARAAN DI MALL BESAR',
+    saboteurWord: 'KARTU PARKIR / E-TOLL HILANG PAS DI DEPAN PALANG',
+    prompts: [
+      'Hal pertama yg kamu lakukan buat ngatasin ini?',
+      'Hal paling bikin stres di momen ini?',
+      'Berapa lama biasanya masalah ini kelar?',
+    ],
+    crewClues: [
+      'jalan mondar mandir tiap lantai sambil pencet remote alarm biar bunyi',
+      'kaki udah pegel bawa belanjaan tp mobilnya ga ketemu2',
+      'bisa 20 menitan muter basement gara2 lupa foto tiang hurufnya',
+    ],
+    saboteurClues: [
+      'bongkar semua tas sama dashboard mobil sambil keringet dingin',
+      'antrean kendaraan di belakang udah mulai klakson ga sabar',
+      'akhirnya pencet tombol bantuan petugas buat bayar denda atau tap cadangan',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-kecoa-mati-lampu',
+    code: 'C-14',
+    category: 'scenario',
+    crewWord: 'KECOA TIBA-TIBA TERBANG DI DALAM KAMAR',
+    saboteurWord: 'MATI LAMPU TOTAL MALAM-MALAM SAAT SENDIRIAN',
+    prompts: [
+      'Reaksi spontan pertama kamu?',
+      'Benda pertama yg langsung kamu raih?',
+      'Berapa lama sampai kamu bisa tenang lagi?',
+    ],
+    crewClues: [
+      'langsung lompat ke atas kasur atau lari keluar kamar sambil teriak',
+      'cari sendal, sapu, atau semprotan serangga buat senjata darurat',
+      'selama belum ketemu jasadnya ga bakal berani tidur tenang',
+    ],
+    saboteurClues: [
+      'langsung diem membeku dengerin suara sekitar yg jadi sepi bgt',
+      'raba2 cari hp buat nyalain senter trs cek grup komplek',
+      'baru tenang kalo lampu udah nyala lagi atau liat tetangga jg mati',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-makanpedas-tumpah',
+    code: 'C-15',
+    category: 'scenario',
+    crewWord: 'BAJU PUTIH KETUMPAHAN SAUS / KOPI PAS ACARA',
+    saboteurWord: 'SEPATU / SENDAL PUTUS DI TENGAH JALAN',
+    prompts: [
+      'Reaksi pertama kamu pas baru nyadar?',
+      'Trik darurat paling kreatif buat nutupin/ngatasin?',
+      'Mood kamu sisa hari itu jadi gimana?',
+    ],
+    crewClues: [
+      'langsung panik lari ke toilet cuci pake air sama tisu tp malah melebar',
+      'tutupin pake jaket, tas selempang, atau lipet posisi biar ga keliatan',
+      'jadi kurang pede tiap kali difoto atau ketemu orang baru',
+    ],
+    saboteurClues: [
+      'langsung berhenti jalan pincang sebelah sambil liat sekeliling',
+      'cari minimarket terdekat buat beli lem atau beli sendal jepit darurat',
+      'jalan pelan2 bgt sambil berharap ga ketemu orang yg dikenal',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-kado-ulangtahun',
+    code: 'C-16',
+    category: 'scenario',
+    crewWord: 'LUPA ULANG TAHUN ORANG TERDEKAT',
+    saboteurWord: 'LUPA BALAS CHAT PENTING SELAMA 3 HARI',
+    prompts: [
+      'Momen pas kamu akhirnya baru sadar?',
+      'Jurusan minta maaf andalan kamu gimana?',
+      'Cara kamu menebus kesalahan biar dia nggak ngambek?',
+    ],
+    crewClues: [
+      'pas liat story temen lain ngucapin atau notif kalender telat muncul',
+      'langsung telepon sambil bilang sengaja ngucapin terakhir biar berkesan',
+      'langsung beliin makanan favorit atau ajak traktir dadakan',
+    ],
+    saboteurClues: [
+      'pas buka aplikasi eh chatnya udah tenggelem jauh di bawah padahal udah kebaca',
+      'bilang maaf bgt baru sempet bales kemarin lagi hectic parah',
+      'langsung bales panjang lebar sama respons super cepet abis itu',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-kamar-berantakan',
+    code: 'C-17',
+    category: 'scenario',
+    crewWord: 'TAMU DATANG MENDADAK PADAHAL RUMAH BERANTAKAN',
+    saboteurWord: 'VIDEO CALL MENDADAK PAS BARU BANGUN TIDUR',
+    prompts: [
+      'Waktu 30 detik sebelum dibuka, kamu ngapain aja?',
+      'Bagian mana yg paling buru-buru kamu sembunyikan?',
+      'Ekspresi kamu pas akhirnya tampil di depan mereka?',
+    ],
+    crewClues: [
+      'lempar semua baju sama barang ke dalem satu kamar trs tutup pintunya',
+      'tumpukan cucian, piring kotor, sama kabel berantakan di sofa',
+      'senyum ramah bilang masuk2 maaf agak berantakan dikit ya',
+    ],
+    saboteurClues: [
+      'buru2 sisir rambut pake tangan, cari posisi cahaya bagus, trs pake kacamata',
+      'bantal berantakan di belakang sama muka bantal masih belekan',
+      'angkat sambil miringin kamera dikit biar cuma keliatan setengah muka',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-potong-antrean',
+    code: 'C-18',
+    category: 'scenario',
+    crewWord: 'ANTRIAN KAMU DISEROBOT ORANG TANPA RASA BERSALAH',
+    saboteurWord: 'TEMEN PINJEM DUIT BILANG BESOK TAPI NGILANG SEBULAN',
+    prompts: [
+      'Reaksi awal kamu: langsung tegur atau dipendem dulu?',
+      'Kalimat sindiran halus atau langsung yg kepikiran?',
+      'Seberapa cepat emosi kamu naik di situasi ini?',
+    ],
+    crewClues: [
+      'biasanya lirik sinis dulu baru negur permisi pak/bu antreannya di belakang',
+      'maaf ya saya udah berdiri di sini dari tadi loh',
+      'langsung kesel bgt apalagi kalo antreannya udah panjang sama panas',
+    ],
+    saboteurClues: [
+      'awalnya sungkan nagih tp lama2 kesel liat dia update story jalan2 terus',
+      'eh btw yg kemarin aman kan bro, aku lagi butuh juga nih',
+      'anehnya malah kita yg lebih ga enak pas mau nagih hak sendiri',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-file-belumdisave',
+    code: 'C-19',
+    category: 'scenario',
+    crewWord: 'KERJAAN 3 JAM HILANG KARENA LUPA DI-SAVE',
+    saboteurWord: 'HP JATUH LAYAR RETAK PAS BARU BELI',
+    prompts: [
+      'Ekspresi kamu selama 10 detik pertama?',
+      'Tahap penolakan (denial) yg kamu rasakan?',
+      'Apa yg akhirnya kamu lakukan setelah sadar kenyataan?',
+    ],
+    crewClues: [
+      'diem melongo natap layar kosong sambil berharap ada auto-recovery',
+      'klik undo berkali2 sama cek folder temp berharap masih nyangkut',
+      'tarik napas panjang, istirahat 10 menit, trs terpaksa ketik ulang dr nol',
+    ],
+    saboteurClues: [
+      'lama bgt ga berani ngebalik hpnya dr lantai takut liat layarnya',
+      'berharap yg retak cuma tempered glass nya doang bukan LCD nya',
+      'cek harga servis sambil nyesel kenapa tadi ga pake casing tebel',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+  {
+    id: 'scene-liburan-batal',
+    code: 'C-20',
+    category: 'scenario',
+    crewWord: 'RENCANA LIBURAN GRUP BATAL H-1',
+    saboteurWord: 'ACARA NONGKRONG TAPI YANG DATANG CUMA BERDUA',
+    prompts: [
+      'Alasan klasik yg paling sering dipakai teman yg batal?',
+      'Perasaan kamu yg sudah siap dari jauh-jauh hari?',
+      'Akhirnya hari itu kamu pakai buat apa?',
+    ],
+    crewClues: [
+      'tiba2 ada acara keluarga mendadak atau ga dapet izin di menit terakhir',
+      'udah packing sama beli outfit eh malah wacana abadi lagi',
+      'yaudah rebahan di rumah atau tetep berangkat sendiri buat healing',
+    ],
+    saboteurClues: [
+      'bilang otw trs tiba2 ngabarin lagi ujan atau kecapekan habis kerja',
+      'padahal di grup kemaren pada semangat bgt bilang pasti dateng semua',
+      'malah jadi deep talk berdua lebih asik drpd rame2',
+    ],
+    introText: SCENE_INTRO_TEXT,
+  },
+
   // ================= FOOD (12 pairs) =================
   {
     id: 'kopi-teh',
@@ -907,31 +1848,78 @@ export const WORD_PAIR_CASES: WordPairCase[] = [
   },
 ];
 
+const USED_CASES_STORAGE_KEY = 'alibi_used_case_ids_v1';
+
+export function loadPersistedUsedCaseIds(): string[] {
+  try {
+    const raw = localStorage.getItem(USED_CASES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function persistUsedCaseId(caseId: string, maxKeep = 200): void {
+  try {
+    const current = loadPersistedUsedCaseIds().filter((id) => id !== caseId);
+    const next = [...current, caseId].slice(-maxKeep);
+    localStorage.setItem(USED_CASES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getCasesForCategory(category: WordCategory): WordPairCase[] {
+  if (category === 'all') return WORD_PAIR_CASES;
+  if (category === 'scene') {
+    return WORD_PAIR_CASES.filter(
+      (c) => c.category === 'location' || c.category === 'scenario'
+    );
+  }
+  return WORD_PAIR_CASES.filter((c) => c.category === category);
+}
+
 export function getWordPairById(id: string): WordPairCase {
   return WORD_PAIR_CASES.find((c) => c.id === id) ?? WORD_PAIR_CASES[0];
 }
 
 export function pickRandomWordPair(
-  category: WordCategory = 'all',
+  category: WordCategory = 'scene',
   excludeIds: string[] = []
 ): WordPairCase {
-  const pool =
-    category === 'all'
-      ? WORD_PAIR_CASES
-      : WORD_PAIR_CASES.filter((c) => c.category === category);
+  const pool = getCasesForCategory(category);
   const base = pool.length > 0 ? pool : WORD_PAIR_CASES;
 
-  const unused =
-    excludeIds.length > 0 ? base.filter((c) => !excludeIds.includes(c.id)) : base;
+  // Combine in-memory excludeIds with persisted localStorage history so scenes/words
+  // NEVER repeat across rounds, cycles, or browser refreshes until the full pool is exhausted!
+  const persisted = loadPersistedUsedCaseIds();
+  const combinedExcluded = new Set<string>([...persisted, ...excludeIds]);
+
+  const unused = base.filter((c) => !combinedExcluded.has(c.id));
   if (unused.length > 0) {
-    return unused[Math.floor(Math.random() * unused.length)];
+    const picked = unused[Math.floor(Math.random() * unused.length)];
+    persistUsedCaseId(picked.id);
+    return picked;
   }
 
-  // If all words in this category have been played, avoid at least the immediately previous one
-  const lastId = excludeIds[excludeIds.length - 1];
+  // Entire pool has been played! Reset this category's persisted history while still avoiding
+  // the immediately previous case so we never get a back-to-back repeat.
+  const lastId = excludeIds[excludeIds.length - 1] ?? persisted[persisted.length - 1];
+  try {
+    const poolIds = new Set(base.map((c) => c.id));
+    const kept = persisted.filter((id) => !poolIds.has(id) || id === lastId);
+    localStorage.setItem(USED_CASES_STORAGE_KEY, JSON.stringify(kept));
+  } catch {
+    // ignore storage errors
+  }
+
   const withoutLast = lastId ? base.filter((c) => c.id !== lastId) : base;
   const source = withoutLast.length > 0 ? withoutLast : base;
-  return source[Math.floor(Math.random() * source.length)];
+  const picked = source[Math.floor(Math.random() * source.length)];
+  persistUsedCaseId(picked.id);
+  return picked;
 }
 
 export function getCluesForWord(wordPair: WordPairCase, assignedWord: string): string[] {

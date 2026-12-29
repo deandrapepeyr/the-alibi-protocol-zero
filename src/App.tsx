@@ -15,6 +15,7 @@ import { RoleRevealOverlay } from './components/ui/RoleRevealOverlay';
 import { SkillDock } from './components/ui/SkillDock';
 import { TerminalChat } from './components/ui/TerminalChat';
 import { VotingPanel } from './components/ui/VotingPanel';
+import { isSceneCase } from './config/cases';
 import { useGlobalPresence } from './hooks/useGlobalPresence';
 import { useMultiplayerGame } from './hooks/useMultiplayerGame';
 import { BunkerScene } from './scene/BunkerScene';
@@ -96,6 +97,8 @@ export function App() {
     isHost,
     selectedCategory,
     setSelectedCategory,
+    turnTimerPreset,
+    setTurnTimerPreset,
     enableJokerRole,
     setEnableJokerRole,
     createRoom,
@@ -215,7 +218,7 @@ export function App() {
         onNewProtocol={isHost ? newProtocolPlayAgain : leaveRoom}
       />
 
-      {/* Clean Single Frosted-Glass Secret Word & Role Card (Hold-to-Peek) */}
+      {/* Clean Single Frosted-Glass Secret Scene/Word & Role Card (Hold-to-Peek) */}
       <DossierPanel
         sceneMode={sceneMode}
         localRole={localRole}
@@ -225,6 +228,7 @@ export function App() {
         secretWord={localSecretWord}
         currentPrompt={currentPrompt}
         isJoker={localRole === 'JOKER'}
+        isSceneMode={isSceneCase(activeCase)}
         getDisplayName={getDisplayName}
       />
 
@@ -255,6 +259,8 @@ export function App() {
           isHost={isHost}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
+          turnTimerPreset={turnTimerPreset}
+          onSelectTurnTimerPreset={setTurnTimerPreset}
           enableJokerRole={enableJokerRole}
           onToggleJokerRole={setEnableJokerRole}
           onCreateRoom={createRoom}
@@ -356,6 +362,7 @@ export function App() {
         visible={roleRevealVisible && sceneMode === 'main'}
         localRole={localRole}
         secretWord={localSecretWord}
+        isSceneMode={isSceneCase(activeCase)}
         fellowSaboteurs={fellowSaboteurs}
         getDisplayName={getDisplayName}
         onDismiss={dismissRoleReveal}

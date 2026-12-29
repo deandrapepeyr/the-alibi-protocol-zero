@@ -5,6 +5,7 @@ import {
   WordCategory,
   WordPairCase,
   getWordPairById,
+  isSceneCase,
   pickRandomWordPair,
 } from '../config/cases';
 import {
@@ -12,6 +13,7 @@ import {
   MIN_PLAYERS,
   SUBJECT_CONFIGS,
   SUBJECT_IDS,
+  TurnTimerPreset,
   getSaboteurCount,
   getTurnDurationSeconds,
 } from '../config/subjects';
@@ -97,18 +99,19 @@ function createInitialSubjects(allLit: boolean): Record<SubjectId, SubjectRuntim
 }
 
 function createCaseOpeningMessages(wordPair: WordPairCase, turnSeconds: number): ChatMessage[] {
+  const label = isSceneCase(wordPair) ? 'SCENE RAHASIA' : 'KATA RAHASIA';
   return [
     {
       id: `sys-case-${wordPair.id}`,
       sender: 'SYSTEM',
-      text: `THE ALIBI: PROTOCOL ZERO // CYCLE 1 — KATA RAHASIA DIBAGIKAN (${wordPair.category.toUpperCase()}).`,
+      text: `THE ALIBI: PROTOCOL ZERO // CYCLE 1 — ${label} DIBAGIKAN (${wordPair.category.toUpperCase()}).`,
       timestamp: '00:00:08',
       isAlert: true,
     },
     {
       id: `sys-rules-${wordPair.id}`,
       sender: 'SYSTEM',
-      text: `INTEROGASI BERGILIRAN AKTIF (${turnSeconds} DETIK/GILIRAN). CEK KATA RAHASIA & PERTANYAAN PANCINGAN DI PANEL DOSSIER.`,
+      text: `INTEROGASI BERGILIRAN AKTIF (${turnSeconds} DETIK/GILIRAN). TAHAN KARTU DOSSIER UNTUK CEK ${label} & PERTANYAAN.`,
       timestamp: '00:00:10',
     },
   ];
@@ -130,7 +133,8 @@ export function useMultiplayerGame() {
   >({});
   const [localSubjectId, setLocalSubjectId] = useState<SubjectId>('SUBJECT-A');
   const [isHost, setIsHost] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState<WordCategory>('all');
+  const [selectedCategory, setSelectedCategory] = useState<WordCategory>('scene');
+  const [turnTimerPreset, setTurnTimerPreset] = useState<TurnTimerPreset>(45);
   const [enableJokerRole, setEnableJokerRole] = useState<boolean>(false);
 
   // Secret Word Pair, Multi-Cycle, Multi-Saboteur, Joker & Elimination State
@@ -167,7 +171,7 @@ export function useMultiplayerGame() {
 
   // Turn-Based Interrogation State
   const [activeTurnSubjectId, setActiveTurnSubjectId] = useState<SubjectId | null>('SUBJECT-A');
-  const [turnTimer, setTurnTimer] = useState<number>(25);
+  const [turnTimer, setTurnTimer] = useState<number>(45);
   const [turnRound, setTurnRound] = useState<number>(1);
   const [totalTurnsCompleted, setTotalTurnsCompleted] = useState<number>(0);
   const [votingReady, setVotingReady] = useState<boolean>(false);
@@ -189,7 +193,7 @@ export function useMultiplayerGame() {
     createInitialSubjects(false)
   );
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    createCaseOpeningMessages(WORD_PAIR_CASES[0], 25)
+    createCaseOpeningMessages(WORD_PAIR_CASES[0], 45)
   );
 
   // Final Voting & Audio State
@@ -238,6 +242,7 @@ export function useMultiplayerGame() {
 
   const isHostRef = useRef(isHost);
   const selectedCategoryRef = useRef(selectedCategory);
+  const turnTimerPresetRef = useRef<TurnTimerPreset>(turnTimerPreset);
   const sceneModeRef = useRef(sceneMode);
   const messagesRef = useRef(messages);
   const votesRef = useRef(votes);
@@ -260,6 +265,9 @@ export function useMultiplayerGame() {
   useEffect(() => {
     selectedCategoryRef.current = selectedCategory;
   }, [selectedCategory]);
+  useEffect(() => {
+    turnTimerPresetRef.current = turnTimerPreset;
+  }, [turnTimerPreset]);
   useEffect(() => {
     sceneModeRef.current = sceneMode;
   }, [sceneMode]);
@@ -515,7 +523,10 @@ export function useMultiplayerGame() {
       );
       if (aliveOrdered.length === 0) return;
 
-      const turnSeconds = getTurnDurationSeconds(activeSeatsRef.current.length);
+      const turnSeconds = getTurnDurationSeconds(
+        activeSeatsRef.current.length,
+        turnTimerPresetRef.current
+      );
 
       if (timedOutSubject) {
         const name = getNicknameForSubject(timedOutSubject);
@@ -574,7 +585,8 @@ export function useMultiplayerGame() {
       chosenJoker: SubjectId | null,
       rosterNicknames?: Partial<Record<SubjectId, string>>,
       skipIntro = false,
-      canonicalSeatByClientId?: Record<string, SubjectId>
+      canonicalSeatByClientId?: Record<string, SubjectId>,
+      overrideTimerPreset?: TurnTimerPreset
     ) => {
       clearSoloTimers();
       if (killAnnouncementTimeoutRef.current) {
@@ -603,7 +615,13 @@ export function useMultiplayerGame() {
       introStartRef.current = performance.now();
       sessionStartRef.current = performance.now();
 
-      const turnSeconds = getTurnDurationSeconds(seats.length);
+      const effectivePreset =
+        overrideTimerPreset !== undefined ? overrideTimerPreset : turnTimerPresetRef.current;
+      if (overrideTimerPreset !== undefined) {
+        setTurnTimerPreset(overrideTimerPreset);
+        turnTimerPresetRef.current = overrideTimerPreset;
+      }
+      const turnSeconds = getTurnDurationSeconds(seats.length, effectivePreset);
 
       if (rosterNicknames) {
         setNicknamesBySubject((prev) => ({ ...prev, ...rosterNicknames }));
@@ -962,7 +980,10 @@ export function useMultiplayerGame() {
 
       // Fallback to next Cycle if < 3 alive
       const nextCycle = cycleRef.current + 1;
-      const turnSeconds = getTurnDurationSeconds(activeSeatsRef.current.length);
+      const turnSeconds = getTurnDurationSeconds(
+        activeSeatsRef.current.length,
+        turnTimerPresetRef.current
+      );
       setCycle(nextCycle);
       setSceneMode('main');
       setSkipSkillUsed(false);
@@ -1191,7 +1212,10 @@ export function useMultiplayerGame() {
 
         // Advance to next Cycle with freshly shuffled turnOrder & reset Round-2 Signal Jam skill
         const nextCycle = cycleRef.current + 1;
-        const turnSeconds = getTurnDurationSeconds(activeSeatsRef.current.length);
+        const turnSeconds = getTurnDurationSeconds(
+        activeSeatsRef.current.length,
+        turnTimerPresetRef.current
+      );
         setCycle(nextCycle);
         setVotingOpen(false);
         setVotingReady(false);
@@ -1232,7 +1256,9 @@ export function useMultiplayerGame() {
         appendMessage({
           id: `cycle-start-${nextCycle}-${Date.now()}`,
           sender: 'SYSTEM',
-          text: `CYCLE ${nextCycle} DIMULAI — KATA RAHASIA BARU DIBAGIKAN (${remainingAlive.length} PEMAIN TERSISA, IMPOSTOR TETAP SAMA).`,
+          text: `CYCLE ${nextCycle} DIMULAI — ${
+            isSceneCase(activeCaseRef.current) ? 'SCENE RAHASIA' : 'KATA RAHASIA'
+          } BARU DIBAGIKAN (${remainingAlive.length} PEMAIN TERSISA, IMPOSTOR TETAP SAMA).`,
           timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
         });
       }, 3500);
@@ -1760,7 +1786,10 @@ export function useMultiplayerGame() {
                 disconnectedSeats.includes(activeTurnRef.current)
               ) {
                 const nextSpeaker = nextTurnOrder[0] ?? remainingAlive[0] ?? null;
-                const turnSeconds = getTurnDurationSeconds(nextActiveSeats.length);
+                const turnSeconds = getTurnDurationSeconds(
+                  nextActiveSeats.length,
+                  turnTimerPresetRef.current
+                );
                 const nextTurnPayload: TurnChangePayload = {
                   turnOrder: nextTurnOrder,
                   activeTurnSubjectId: nextSpeaker,
@@ -1814,6 +1843,7 @@ export function useMultiplayerGame() {
           chosenJoker,
           rosterNicknames,
           seatByClientId,
+          turnTimerPreset: syncedTimerPreset,
         } = payload as {
           caseId: string;
           seats: SubjectId[];
@@ -1822,6 +1852,7 @@ export function useMultiplayerGame() {
           chosenJoker?: SubjectId | null;
           rosterNicknames?: Partial<Record<SubjectId, string>>;
           seatByClientId?: Record<string, SubjectId>;
+          turnTimerPreset?: TurnTimerPreset;
         };
         applyStartMatch(
           getWordPairById(caseId),
@@ -1831,7 +1862,8 @@ export function useMultiplayerGame() {
           chosenJoker ?? null,
           rosterNicknames,
           false,
-          seatByClientId
+          seatByClientId,
+          syncedTimerPreset
         );
       });
 
@@ -1844,6 +1876,7 @@ export function useMultiplayerGame() {
           chosenJoker,
           rosterNicknames,
           seatByClientId,
+          turnTimerPreset: syncedTimerPreset,
         } = payload as {
           caseId: string;
           seats: SubjectId[];
@@ -1852,6 +1885,7 @@ export function useMultiplayerGame() {
           chosenJoker?: SubjectId | null;
           rosterNicknames?: Partial<Record<SubjectId, string>>;
           seatByClientId?: Record<string, SubjectId>;
+          turnTimerPreset?: TurnTimerPreset;
         };
         applyStartMatch(
           getWordPairById(caseId),
@@ -1861,7 +1895,8 @@ export function useMultiplayerGame() {
           chosenJoker ?? null,
           rosterNicknames,
           true,
-          seatByClientId
+          seatByClientId,
+          syncedTimerPreset
         );
       });
 
@@ -2117,7 +2152,8 @@ export function useMultiplayerGame() {
       chosenJoker,
       rosterNicknames,
       false,
-      seatByClientId
+      seatByClientId,
+      turnTimerPreset
     );
     broadcastEvent('game:start', {
       caseId: chosenCase.id,
@@ -2127,8 +2163,9 @@ export function useMultiplayerGame() {
       chosenJoker,
       rosterNicknames,
       seatByClientId,
+      turnTimerPreset,
     });
-  }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory]);
+  }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory, turnTimerPreset]);
 
   // Host starts a brand-new round directly from Ending Reveal without returning to Lobby
   const startNextRound = useCallback(() => {
@@ -2178,7 +2215,8 @@ export function useMultiplayerGame() {
       chosenJoker,
       rosterNicknames,
       true,
-      seatByClientId
+      seatByClientId,
+      turnTimerPreset
     );
     broadcastEvent('game:next_round', {
       caseId: chosenCase.id,
@@ -2188,8 +2226,9 @@ export function useMultiplayerGame() {
       chosenJoker,
       rosterNicknames,
       seatByClientId,
+      turnTimerPreset,
     });
-  }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory]);
+  }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory, turnTimerPreset]);
 
   const triggerReplayIntro = useCallback(() => {
     audioEngine.unlock();
@@ -2987,6 +3026,8 @@ export function useMultiplayerGame() {
     isHost,
     selectedCategory,
     setSelectedCategory,
+    turnTimerPreset,
+    setTurnTimerPreset,
     enableJokerRole,
     setEnableJokerRole,
     createRoom,

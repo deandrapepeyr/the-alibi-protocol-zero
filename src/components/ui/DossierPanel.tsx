@@ -13,6 +13,7 @@ interface DossierPanelProps {
   secretWord: string;
   currentPrompt: string;
   isJoker: boolean;
+  isSceneMode?: boolean;
 }
 
 /**
@@ -31,6 +32,7 @@ export function DossierPanel({
   secretWord,
   currentPrompt,
   isJoker,
+  isSceneMode = false,
 }: DossierPanelProps) {
   const [peeking, setPeeking] = useState(false);
   const [autoRevealingNewWord, setAutoRevealingNewWord] = useState(false);
@@ -110,12 +112,16 @@ export function DossierPanel({
               {autoRevealingNewWord ? (
                 <>
                   <Eye className="w-3 h-3 text-amber-300 animate-pulse" />
-                  <span className="text-amber-300">KATA BARU · C{cycle}</span>
+                  <span className="text-amber-300">
+                    {isSceneMode ? 'SCENE BARU' : 'KATA BARU'} · C{cycle}
+                  </span>
                 </>
               ) : peeking ? (
                 <>
                   <Eye className="w-3 h-3 text-amber-300" />
-                  <span className="text-neutral-300">KATA RAHASIA</span>
+                  <span className="text-neutral-300">
+                    {isSceneMode ? 'SCENE RAHASIA' : 'KATA RAHASIA'}
+                  </span>
                 </>
               ) : (
                 <>
@@ -136,7 +142,13 @@ export function DossierPanel({
 
           {isRevealed ? (
             <div className="space-y-0.5">
-              <div className="text-lg sm:text-2xl font-bold tracking-tight text-white leading-tight break-words">
+              <div
+                className={`font-bold tracking-tight text-white break-words ${
+                  isSceneMode || secretWord.length > 18
+                    ? 'text-sm sm:text-base leading-snug'
+                    : 'text-lg sm:text-2xl leading-tight'
+                }`}
+              >
                 {secretWord}
               </div>
               {autoRevealingNewWord && !peeking && (

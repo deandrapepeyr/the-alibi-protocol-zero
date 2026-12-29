@@ -123,14 +123,20 @@ export function getSaboteurCount(playerCount: number): number {
   return 1;
 }
 
-export function getTurnDurationSeconds(playerCount: number): number {
-  if (playerCount >= 10) return 15;
-  if (playerCount >= 7) return 20;
-  return 25;
+export type TurnTimerPreset = 0 | 30 | 45 | 60;
+
+export function getTurnDurationSeconds(
+  playerCount: number,
+  preset: TurnTimerPreset = 45
+): number {
+  if (preset > 0) return preset;
+  if (playerCount >= 10) return 30;
+  if (playerCount >= 7) return 40;
+  return 45;
 }
 
 export const INTRO_SUBTITLE =
-  'Satu di antara kalian memegang kata berbeda. Uji alibi mereka sebelum malam berakhir.';
+  'Satu di antara kalian berada di scene berbeda. Uji alibi mereka sebelum malam berakhir.';
 
 export const INTRO_DURATION_SECONDS = 10.5;
 

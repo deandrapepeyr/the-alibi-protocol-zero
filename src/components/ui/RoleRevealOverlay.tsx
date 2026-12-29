@@ -7,6 +7,7 @@ interface RoleRevealOverlayProps {
   visible: boolean;
   localRole: PlayerRole;
   secretWord: string;
+  isSceneMode?: boolean;
   fellowSaboteurs: SubjectId[];
   getDisplayName: (id: SubjectId) => string;
   onDismiss: () => void;
@@ -65,6 +66,7 @@ export function RoleRevealOverlay({
   visible,
   localRole,
   secretWord,
+  isSceneMode = false,
   fellowSaboteurs,
   getDisplayName,
   onDismiss,
@@ -226,18 +228,28 @@ export function RoleRevealOverlay({
           <div className="space-y-3.5 pt-1 animate-[cinematic-fade-up_0.35s_ease-out]">
             <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
               {isSaboteur
-                ? 'Kata rahasiamu berbeda dari Crew. Menyamarlah dan eliminasi mereka di kegelapan.'
+                ? isSceneMode
+                  ? 'Scene kamu berbeda dari Crew. Menyamarlah lewat alibimu dan eliminasi mereka di kegelapan.'
+                  : 'Kata rahasiamu berbeda dari Crew. Menyamarlah dan eliminasi mereka di kegelapan.'
                 : isJoker
                   ? 'Pancing pemain lain agar mencurigai dan mem-vote kamu keluar untuk menang instan!'
-                  : 'Beri alibi yang pas tanpa membocorkan kata rahasia, lalu temukan semua Impostor.'}
+                  : isSceneMode
+                    ? 'Ceritakan alibi sesuai scene kamu tanpa terlalu terang-terangan, lalu temukan Impostor.'
+                    : 'Beri alibi yang pas tanpa membocorkan kata rahasia, lalu temukan semua Impostor.'}
             </p>
 
-            {/* Secret Word Box */}
+            {/* Secret Scene / Word Box */}
             <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-4 py-3 space-y-0.5">
               <span className="block text-[9px] sm:text-[10px] font-medium tracking-[0.2em] text-neutral-400 uppercase">
-                KATA RAHASIA KAMU
+                {isSceneMode ? 'SCENE RAHASIA KAMU' : 'KATA RAHASIA KAMU'}
               </span>
-              <div className="text-xl sm:text-2xl font-bold tracking-wide text-white">
+              <div
+                className={`font-bold tracking-wide text-white break-words ${
+                  isSceneMode || secretWord.length > 18
+                    ? 'text-base sm:text-lg leading-snug'
+                    : 'text-xl sm:text-2xl'
+                }`}
+              >
                 {secretWord}
               </div>
             </div>

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CATEGORY_LABELS, WordCategory } from '../../config/cases';
 import {
+  TurnTimerPreset,
   getSaboteurCount,
   getTurnDurationSeconds,
 } from '../../config/subjects';
@@ -30,6 +31,8 @@ interface LobbyOverlayProps {
   isHost: boolean;
   selectedCategory: WordCategory;
   onSelectCategory: (cat: WordCategory) => void;
+  turnTimerPreset: TurnTimerPreset;
+  onSelectTurnTimerPreset: (preset: TurnTimerPreset) => void;
   enableJokerRole: boolean;
   onToggleJokerRole: (enabled: boolean) => void;
   onCreateRoom: (nickname: string) => void;
@@ -40,7 +43,22 @@ interface LobbyOverlayProps {
   onSecretAdminTrigger?: () => void;
 }
 
-const CATEGORIES: WordCategory[] = ['all', 'food', 'social', 'popculture'];
+const CATEGORIES: WordCategory[] = [
+  'scene',
+  'location',
+  'scenario',
+  'food',
+  'social',
+  'popculture',
+  'all',
+];
+
+const TIMER_PRESETS: Array<{ value: TurnTimerPreset; label: string }> = [
+  { value: 30, label: '30s' },
+  { value: 45, label: '45s' },
+  { value: 60, label: '60s' },
+  { value: 0, label: 'AUTO' },
+];
 
 const SAVED_NICKNAME_KEY = 'alibi_saved_nickname';
 
@@ -62,6 +80,8 @@ export function LobbyOverlay({
   isHost,
   selectedCategory,
   onSelectCategory,
+  turnTimerPreset,
+  onSelectTurnTimerPreset,
   enableJokerRole,
   onToggleJokerRole,
   onCreateRoom,
@@ -353,8 +373,8 @@ export function LobbyOverlay({
               <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs">
                 <span className="text-neutral-400">Auto-Balance</span>
                 <span className="text-amber-300 font-semibold">
-                  {getSaboteurCount(Math.max(3, lobbyPlayers.length))} Saboteur ·{' '}
-                  {getTurnDurationSeconds(Math.max(3, lobbyPlayers.length))}s
+                  {getSaboteurCount(Math.max(3, lobbyPlayers.length))} Impostor ·{' '}
+                  {getTurnDurationSeconds(Math.max(3, lobbyPlayers.length), turnTimerPreset)}s
                 </span>
               </div>
 
@@ -387,31 +407,66 @@ export function LobbyOverlay({
               </div>
 
               {isHost && (
-                <div className="space-y-2.5 pt-1 border-t border-white/10">
-                  <span className="block text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
-                    Kategori Kata
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {CATEGORIES.map((cat) => {
-                      const active = selectedCategory === cat;
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => {
-                            audioEngine.playUiClick();
-                            onSelectCategory(cat);
-                          }}
-                          className={`px-2.5 py-2 rounded-xl text-[11px] font-semibold tracking-wide uppercase border transition-all cursor-pointer ${
-                            active
-                              ? 'border-amber-400 bg-amber-500/20 text-amber-100'
-                              : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-amber-400/40'
-                          }`}
-                        >
-                          {CATEGORY_LABELS[cat]}
-                        </button>
-                      );
-                    })}
+                <div className="space-y-3 pt-1 border-t border-white/10">
+                  <div className="space-y-1.5">
+                    <span className="block text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
+                      Mode &amp; Kategori Soal
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {CATEGORIES.map((cat) => {
+                        const active = selectedCategory === cat;
+                        const isMainScene = cat === 'scene';
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => {
+                              audioEngine.playUiClick();
+                              onSelectCategory(cat);
+                            }}
+                            className={`px-2.5 py-2 rounded-xl text-[11px] font-semibold tracking-wide uppercase border transition-all cursor-pointer ${
+                              isMainScene ? 'col-span-2' : ''
+                            } ${
+                              active
+                                ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                                : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-amber-400/40'
+                            }`}
+                          >
+                            {CATEGORY_LABELS[cat]}
+                            {isMainScene ? ' (40+ LOKASI & SKENARIO)' : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Turn Timer Selector */}
+                  <div className="space-y-1.5">
+                    <span className="block text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
+                      Durasi Chat per Giliran
+                    </span>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {TIMER_PRESETS.map((opt) => {
+                        const active = turnTimerPreset === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              audioEngine.playUiClick();
+                              onSelectTurnTimerPreset(opt.value);
+                            }}
+                            className={`py-1.5 rounded-xl text-[11px] font-semibold tracking-wide uppercase border transition-all cursor-pointer ${
+                              active
+                                ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                                : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-amber-400/40'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <button
