@@ -5,6 +5,7 @@ import { EndingOutcome, SceneMode, SubjectId } from '../../types/game';
 interface HudOverlayProps {
   sceneMode: SceneMode;
   isHost: boolean;
+  lobbyPlayerCount: number;
   getDisplayName: (id: SubjectId) => string;
   spotlightTarget: SubjectId;
   cycle: number;
@@ -19,6 +20,7 @@ interface HudOverlayProps {
 export function HudOverlay({
   sceneMode,
   isHost,
+  lobbyPlayerCount,
   getDisplayName,
   spotlightTarget,
   cycle,
@@ -205,14 +207,19 @@ export function HudOverlay({
               {isHost ? (
                 <button
                   type="button"
+                  disabled={lobbyPlayerCount < 3}
                   onClick={() => {
                     audioEngine.playUiConfirm();
                     onNextRound();
                   }}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full text-xs font-semibold tracking-wider uppercase bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.4)] transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full text-xs font-semibold tracking-wider uppercase bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.4)] transition-all disabled:opacity-45 disabled:from-neutral-700 disabled:to-neutral-700 disabled:shadow-none disabled:cursor-not-allowed cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>NEXT ROUND</span>
+                  <span>
+                    {lobbyPlayerCount < 3
+                      ? `MIN. 3 PEMAIN (${lobbyPlayerCount}/3)`
+                      : 'NEXT ROUND'}
+                  </span>
                 </button>
               ) : (
                 <span className="text-xs font-medium text-neutral-300 px-3 py-2">

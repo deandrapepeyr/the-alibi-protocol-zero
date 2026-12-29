@@ -1,5 +1,6 @@
 import { ChatMessage, SubjectConfig, SubjectId } from '../types/game';
 
+export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 12;
 export const TABLE_HEIGHT = 0.78;
 export const TABLE_RADIUS = 1.75;
@@ -33,7 +34,7 @@ export interface TableLayoutMetrics {
  * so chairs never overlap and always stay comfortably inside the 12x12 lounge.
  */
 export function getTableMetrics(seatCount: number): TableLayoutMetrics {
-  const clamped = Math.min(MAX_PLAYERS, Math.max(5, seatCount));
+  const clamped = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, seatCount));
   if (clamped <= 5) {
     return {
       tableRadius: 1.75,
@@ -63,7 +64,7 @@ export function getTableMetrics(seatCount: number): TableLayoutMetrics {
  * Seat 0 (SUBJECT-A) is always at +Z facing the panoramic city window (-Z).
  */
 export function buildSubjectConfigs(seatCount: number): SubjectConfig[] {
-  const count = Math.min(MAX_PLAYERS, Math.max(5, seatCount));
+  const count = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, seatCount));
   const { seatRadius, indicatorRadius } = getTableMetrics(count);
 
   return SUBJECT_IDS.slice(0, count).map((id, index) => {

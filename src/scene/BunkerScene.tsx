@@ -65,7 +65,7 @@ export function BunkerScene({
   sabotageGlitchActive,
   endingOutcome,
 }: BunkerSceneProps) {
-  const displaySeatCount = Math.max(5, activeSeats.length);
+  const displaySeatCount = Math.max(3, activeSeats.length);
   const subjectConfigs = useMemo(
     () => buildSubjectConfigs(displaySeatCount),
     [displaySeatCount]
@@ -153,7 +153,9 @@ export function BunkerScene({
             jammedSubjectId={jammedSubjectId}
           />
 
-          {subjectConfigs.map((cfg) => (
+          {subjectConfigs
+            .filter((cfg) => activeSeats.includes(cfg.id))
+            .map((cfg) => (
             <SubjectAvatar
               key={cfg.id}
               config={cfg}

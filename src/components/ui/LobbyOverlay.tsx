@@ -208,19 +208,24 @@ export function LobbyOverlay({
             </div>
           </div>
 
-          {/* Primary Action Row: START PROTOCOL + HOST SETTINGS toggle */}
+          {/* Primary Action Row: START PROTOCOL (requires >= 3 players) + HOST SETTINGS toggle */}
           <div className="flex items-center gap-2 p-2.5">
             {isHost ? (
               <button
                 type="button"
+                disabled={lobbyPlayers.length < 3}
                 onClick={() => {
                   audioEngine.playUiConfirm();
                   onStartProtocol();
                 }}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold tracking-wide uppercase bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_6px_20px_rgba(220,38,38,0.35)] transition-all"
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold tracking-wide uppercase bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_6px_20px_rgba(220,38,38,0.35)] transition-all disabled:opacity-45 disabled:from-neutral-700 disabled:to-neutral-700 disabled:shadow-none disabled:cursor-not-allowed cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>START PROTOCOL</span>
+                <span>
+                  {lobbyPlayers.length < 3
+                    ? `MIN. 3 PEMAIN (${lobbyPlayers.length}/3)`
+                    : 'START PROTOCOL'}
+                </span>
               </button>
             ) : (
               <div className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border border-amber-500/25 bg-black/40 text-amber-300/90">

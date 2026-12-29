@@ -124,6 +124,7 @@ export function App() {
       <HudOverlay
         sceneMode={sceneMode}
         isHost={isHost}
+        lobbyPlayerCount={lobbyPlayers.length}
         spotlightTarget={spotlightTarget}
         cycle={cycle}
         turnRound={turnRound}

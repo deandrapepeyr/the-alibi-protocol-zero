@@ -9,6 +9,7 @@ import {
 } from '../config/cases';
 import {
   INTRO_DURATION_SECONDS,
+  MIN_PLAYERS,
   SUBJECT_CONFIGS,
   SUBJECT_IDS,
   getSaboteurCount,
@@ -591,11 +592,19 @@ export function useMultiplayerGame() {
         setIntroTimeline({
           elapsed: INTRO_DURATION_SECONDS,
           doorOpenProgress: 1,
-          litCount: Math.max(5, seats.length),
+          litCount: seats.length,
           subtitleVisible: false,
           completed: true,
         });
-        setSubjects(createInitialSubjects(true));
+        setSubjects(() => {
+          const next = createInitialSubjects(false);
+          for (const id of seats) {
+            if (next[id]) {
+              next[id] = { ...next[id], isLit: true, status: 'ONLINE' };
+            }
+          }
+          return next;
+        });
       } else {
         setSceneMode('intro');
         setIntroRunId((n) => n + 1);
@@ -618,17 +627,22 @@ export function useMultiplayerGame() {
     setIntroTimeline({
       elapsed: INTRO_DURATION_SECONDS,
       doorOpenProgress: 1,
-      litCount: Math.max(5, activeSeatsRef.current.length),
+      litCount: activeSeatsRef.current.length,
       subtitleVisible: false,
       completed: true,
     });
     setSubjects((prev) => {
       const next = { ...prev };
       for (const cfg of SUBJECT_CONFIGS) {
+        const isActiveSeat = activeSeatsRef.current.includes(cfg.id);
         next[cfg.id] = {
           ...next[cfg.id],
-          isLit: !eliminatedRef.current.includes(cfg.id),
-          status: next[cfg.id].isTyping ? 'TRANSMITTING' : 'ONLINE',
+          isLit: isActiveSeat && !eliminatedRef.current.includes(cfg.id),
+          status: !isActiveSeat
+            ? 'STANDBY'
+            : next[cfg.id].isTyping
+              ? 'TRANSMITTING'
+              : 'ONLINE',
         };
       }
       return next;
@@ -1721,13 +1735,16 @@ export function useMultiplayerGame() {
 
   const startProtocol = useCallback(() => {
     if (!isHost) return;
+    const currentPlayers = lobbyPlayersRef.current;
+    if (currentPlayers.length < MIN_PLAYERS) {
+      setLobbyError(`Minimal ${MIN_PLAYERS} pemain untuk memulai game.`);
+      return;
+    }
+
+    setLobbyError(null);
     audioEngine.unlock();
 
-    const currentPlayers = lobbyPlayersRef.current;
-    const seats: SubjectId[] =
-      currentPlayers.length > 0
-        ? currentPlayers.map((p) => p.subjectId)
-        : ['SUBJECT-A', 'SUBJECT-B', 'SUBJECT-C', 'SUBJECT-D'];
+    const seats: SubjectId[] = currentPlayers.map((p) => p.subjectId);
 
     const rosterNicknames: Partial<Record<SubjectId, string>> = {};
     for (const p of currentPlayers) {
@@ -1768,16 +1785,17 @@ export function useMultiplayerGame() {
   // Host starts a brand-new round directly from Ending Reveal without returning to Lobby
   const startNextRound = useCallback(() => {
     if (!isHost) return;
+    const currentPlayers = lobbyPlayersRef.current;
+    if (currentPlayers.length < MIN_PLAYERS) {
+      setLobbyError(`Minimal ${MIN_PLAYERS} pemain untuk memulai ronde baru.`);
+      return;
+    }
+
+    setLobbyError(null);
     audioEngine.unlock();
     audioEngine.playUiConfirm();
 
-    const currentPlayers = lobbyPlayersRef.current;
-    const seats: SubjectId[] =
-      currentPlayers.length > 0
-        ? currentPlayers.map((p) => p.subjectId)
-        : activeSeatsRef.current.length > 0
-          ? activeSeatsRef.current
-          : ['SUBJECT-A', 'SUBJECT-B', 'SUBJECT-C', 'SUBJECT-D'];
+    const seats: SubjectId[] = currentPlayers.map((p) => p.subjectId);
 
     const rosterNicknames: Partial<Record<SubjectId, string>> = {
       ...nicknamesBySubjectRef.current,
@@ -2112,7 +2130,7 @@ export function useMultiplayerGame() {
         audioEngine.playBlastDoorHydraulics('open');
       }
 
-      const totalSeatsToLight = Math.max(5, activeSeatsRef.current.length);
+      const totalSeatsToLight = Math.max(1, activeSeatsRef.current.length);
       const stepSec = 3.4 / totalSeatsToLight;
 
       let litCount = 0;
@@ -2140,7 +2158,8 @@ export function useMultiplayerGame() {
         let changed = false;
         const next = { ...prev };
         for (const cfg of SUBJECT_CONFIGS) {
-          const shouldBeLit = cfg.seatIndex < litCount;
+          const activeIdx = activeSeatsRef.current.indexOf(cfg.id);
+          const shouldBeLit = activeIdx !== -1 && activeIdx < litCount;
           if (next[cfg.id].isLit !== shouldBeLit) {
             changed = true;
             next[cfg.id] = {
