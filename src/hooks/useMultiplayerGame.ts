@@ -1525,7 +1525,6 @@ export function useMultiplayerGame() {
     voteRevealBroadcastedRef.current = false;
     audioEngine.stopEmergencyLoop();
     audioEngine.stopMidnightHeartbeat();
-    audioEngine.stopAmbience();
     if (channelRef.current && supabase) {
       void supabase.removeChannel(channelRef.current);
       channelRef.current = null;
@@ -3010,14 +3009,7 @@ export function useMultiplayerGame() {
     [localSubjectId, subjects]
   );
 
-  // Audio Ambience loop
-  useEffect(() => {
-    if (sceneMode !== 'lobby') {
-      audioEngine.startAmbience();
-    } else {
-      audioEngine.stopAmbience();
-    }
-  }, [sceneMode]);
+  // Ambient sound mode ('rooftop' vs 'penthouse') is managed smoothly via crossfade in App.tsx
 
   // Emergency Spotlight Alarm + Accelerating Heartbeat
   useEffect(() => {

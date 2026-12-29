@@ -1,22 +1,24 @@
 /**
- * Procedural Web Audio Engine for "AI as the Parasite: 3D Edition"
+ * Procedural Web Audio Engine for "THE ALIBI: PROTOCOL ZERO"
  * 100% synthesized using Web Audio API — zero external audio files required.
  * Safely guards against browser autoplay restrictions before first user interaction.
  */
+
+export type AmbientMode = 'rooftop' | 'penthouse';
 
 class BunkerAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private pinkBrownBuffer: AudioBuffer | null = null;
   private isMuted = false;
 
-  // Looping Bunker Ambience nodes
+  // Dual-bed Procedural Room Ambience (Rooftop vs Penthouse) with smooth 1.5s crossfade
   private ambienceRunning = false;
-  private ambienceGain: GainNode | null = null;
-  private ambienceOscA: OscillatorNode | null = null;
-  private ambienceOscB: OscillatorNode | null = null;
-  private ambienceNoise: AudioBufferSourceNode | null = null;
-  private ambienceLfo: OscillatorNode | null = null;
+  private desiredAmbientMode: AmbientMode | null = null;
+  private rooftopGain: GainNode | null = null;
+  private penthouseGain: GainNode | null = null;
+  private ambientSources: Array<AudioScheduledSourceNode> = [];
 
   // Looping Emergency Alarm & Accelerating Heartbeat
   private emergencyActive = false;
@@ -74,14 +76,48 @@ class BunkerAudioEngine {
     return buffer;
   }
 
+  private getPinkBrownNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.pinkBrownBuffer && this.pinkBrownBuffer.sampleRate === ctx.sampleRate) {
+      return this.pinkBrownBuffer;
+    }
+    const length = ctx.sampleRate * 5;
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    // Warm pink/brown hybrid noise for smooth night wind (no harsh hiss)
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    let lastBrown = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.963 * b1 + white * 0.2965164;
+      b2 = 0.57 * b2 + white * 1.0526913;
+      const pink = (b0 + b1 + b2 + white * 0.1848) * 0.12;
+      lastBrown = (lastBrown + 0.02 * white) / 1.02;
+      data[i] = Math.max(-1, Math.min(1, pink * 0.55 + lastBrown * 1.8));
+    }
+    this.pinkBrownBuffer = buffer;
+    return buffer;
+  }
+
   /** Call on first user gesture (e.g. clicking CREATE ROOM / JOIN ROOM / START PROTOCOL) */
   public unlock(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {
-        // Silently ignore if browser still blocks until next gesture
-      });
+      void ctx
+        .resume()
+        .then(() => {
+          if (this.desiredAmbientMode) {
+            this.applyAmbientCrossfade(this.desiredAmbientMode);
+          }
+        })
+        .catch(() => {
+          // Silently ignore if browser still blocks until next gesture
+        });
+    } else if (this.desiredAmbientMode && !this.ambienceRunning) {
+      this.applyAmbientCrossfade(this.desiredAmbientMode);
     }
   }
 
@@ -116,102 +152,211 @@ class BunkerAudioEngine {
   }
 
   /* =====================================================================
-   * 1. BUNKER AMBIENCE (Low sub-bass drone + thin filtered ventilation noise)
+   * 1. DUAL-BED PROCEDURAL AMBIENCE (Rooftop Night Wind <-> Penthouse Noir Pad)
+   *    Smooth ~1.5s crossfade, unified with global mute/unmute masterGain.
    * ===================================================================== */
-  public startAmbience(): void {
+  private ensureAmbientBeds(): boolean {
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain || this.ambienceRunning) return;
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
-    }
+    if (!ctx || !this.masterGain) return false;
+    if (this.ambienceRunning && this.rooftopGain && this.penthouseGain) return true;
 
     const now = ctx.currentTime;
-    const ambGain = ctx.createGain();
-    ambGain.gain.setValueAtTime(0.0001, now);
-    ambGain.gain.exponentialRampToValueAtTime(0.24, now + 1.8);
-    ambGain.connect(this.masterGain);
+    const sources: AudioScheduledSourceNode[] = [];
 
-    // Sub-bass drone pair (slight detune for ominous beating)
-    const droneFilter = ctx.createBiquadFilter();
-    droneFilter.type = 'lowpass';
-    droneFilter.frequency.value = 135;
-    droneFilter.Q.value = 1.4;
-    droneFilter.connect(ambGain);
+    // --- BED A: ROOFTOP (Soft night wind via filtered pink/brown noise + slow LFO + distant city hum) ---
+    const rooftopGain = ctx.createGain();
+    rooftopGain.gain.setValueAtTime(0.0001, now);
+    rooftopGain.connect(this.masterGain);
 
-    const oscA = ctx.createOscillator();
-    oscA.type = 'sine';
-    oscA.frequency.value = 46;
+    const windNoise = ctx.createBufferSource();
+    windNoise.buffer = this.getPinkBrownNoiseBuffer(ctx);
+    windNoise.loop = true;
 
-    const oscB = ctx.createOscillator();
-    oscB.type = 'triangle';
-    oscB.frequency.value = 46.65;
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.setValueAtTime(310, now);
+    windFilter.Q.value = 0.85;
 
-    const oscBGain = ctx.createGain();
-    oscBGain.gain.value = 0.28;
+    // Very slow LFO modulating wind sweep gently (12.5s cycle)
+    const windLfo = ctx.createOscillator();
+    windLfo.type = 'sine';
+    windLfo.frequency.value = 0.08;
+    const windLfoDepth = ctx.createGain();
+    windLfoDepth.gain.value = 125;
+    windLfo.connect(windLfoDepth);
+    windLfoDepth.connect(windFilter.frequency);
 
-    oscA.connect(droneFilter);
-    oscB.connect(oscBGain);
-    oscBGain.connect(droneFilter);
+    const windVol = ctx.createGain();
+    windVol.gain.value = 0.42;
 
-    // Thin filtered ventilation air noise
-    const noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = this.getNoiseBuffer(ctx);
-    noiseSrc.loop = true;
+    windNoise.connect(windFilter);
+    windFilter.connect(windVol);
+    windVol.connect(rooftopGain);
 
-    const noiseFilter = ctx.createBiquadFilter();
-    noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.value = 260;
-    noiseFilter.Q.value = 1.8;
+    // Distant city hum (subtle low-frequency urban warmth)
+    const cityFilter = ctx.createBiquadFilter();
+    cityFilter.type = 'lowpass';
+    cityFilter.frequency.value = 120;
+    cityFilter.connect(rooftopGain);
 
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.08;
+    const cityHumA = ctx.createOscillator();
+    cityHumA.type = 'sine';
+    cityHumA.frequency.value = 55;
+    const cityHumAGain = ctx.createGain();
+    cityHumAGain.gain.value = 0.14;
+    cityHumA.connect(cityHumAGain);
+    cityHumAGain.connect(cityFilter);
 
-    // Slow LFO modulating noise filter cutoff
-    const lfo = ctx.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.14;
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 75;
-    lfo.connect(lfoGain);
-    lfoGain.connect(noiseFilter.frequency);
+    const cityHumB = ctx.createOscillator();
+    cityHumB.type = 'triangle';
+    cityHumB.frequency.value = 82.4;
+    const cityHumBGain = ctx.createGain();
+    cityHumBGain.gain.value = 0.05;
+    cityHumB.connect(cityHumBGain);
+    cityHumBGain.connect(cityFilter);
 
-    noiseSrc.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseGain.connect(ambGain);
+    // --- BED B: PENTHOUSE (Warm dark noir drone/pad: 2 detuned sine/triangle oscillators + LPF) ---
+    const penthouseGain = ctx.createGain();
+    penthouseGain.gain.setValueAtTime(0.0001, now);
+    penthouseGain.connect(this.masterGain);
 
-    oscA.start(now);
-    oscB.start(now);
-    noiseSrc.start(now);
-    lfo.start(now);
+    const padFilter = ctx.createBiquadFilter();
+    padFilter.type = 'lowpass';
+    padFilter.frequency.setValueAtTime(175, now);
+    padFilter.Q.value = 1.1;
+    padFilter.connect(penthouseGain);
 
-    this.ambienceGain = ambGain;
-    this.ambienceOscA = oscA;
-    this.ambienceOscB = oscB;
-    this.ambienceNoise = noiseSrc;
-    this.ambienceLfo = lfo;
+    // Subtle breathing filter LFO (~16s cycle)
+    const padLfo = ctx.createOscillator();
+    padLfo.type = 'sine';
+    padLfo.frequency.value = 0.06;
+    const padLfoDepth = ctx.createGain();
+    padLfoDepth.gain.value = 32;
+    padLfo.connect(padLfoDepth);
+    padLfoDepth.connect(padFilter.frequency);
+
+    // Detuned sine + triangle warm dark noir chord
+    const padOscA = ctx.createOscillator();
+    padOscA.type = 'sine';
+    padOscA.frequency.value = 65.41; // C2
+    const padOscAGain = ctx.createGain();
+    padOscAGain.gain.value = 0.48;
+    padOscA.connect(padOscAGain);
+    padOscAGain.connect(padFilter);
+
+    const padOscB = ctx.createOscillator();
+    padOscB.type = 'triangle';
+    padOscB.frequency.value = 65.74; // Slight warm detune
+    const padOscBGain = ctx.createGain();
+    padOscBGain.gain.value = 0.24;
+    padOscB.connect(padOscBGain);
+    padOscBGain.connect(padFilter);
+
+    const padOscFifth = ctx.createOscillator();
+    padOscFifth.type = 'sine';
+    padOscFifth.frequency.value = 98.0; // G2 subtle noir tension fifth
+    const padFifthGain = ctx.createGain();
+    padFifthGain.gain.value = 0.14;
+    padOscFifth.connect(padFifthGain);
+    padFifthGain.connect(padFilter);
+
+    sources.push(
+      windNoise,
+      windLfo,
+      cityHumA,
+      cityHumB,
+      padLfo,
+      padOscA,
+      padOscB,
+      padOscFifth
+    );
+
+    for (const src of sources) {
+      src.start(now);
+    }
+
+    this.rooftopGain = rooftopGain;
+    this.penthouseGain = penthouseGain;
+    this.ambientSources = sources;
     this.ambienceRunning = true;
+    return true;
+  }
+
+  private applyAmbientCrossfade(mode: AmbientMode): void {
+    if (!this.ensureAmbientBeds()) return;
+    if (!this.ctx || !this.rooftopGain || !this.penthouseGain) return;
+
+    const now = this.ctx.currentTime;
+    const crossfadeSeconds = 1.5;
+
+    const rooftopTarget = mode === 'rooftop' ? 0.22 : 0.0001;
+    const penthouseTarget = mode === 'penthouse' ? 0.22 : 0.0001;
+
+    this.rooftopGain.gain.cancelScheduledValues(now);
+    this.rooftopGain.gain.setValueAtTime(
+      Math.max(0.0001, this.rooftopGain.gain.value),
+      now
+    );
+    this.rooftopGain.gain.linearRampToValueAtTime(
+      rooftopTarget,
+      now + crossfadeSeconds
+    );
+
+    this.penthouseGain.gain.cancelScheduledValues(now);
+    this.penthouseGain.gain.setValueAtTime(
+      Math.max(0.0001, this.penthouseGain.gain.value),
+      now
+    );
+    this.penthouseGain.gain.linearRampToValueAtTime(
+      penthouseTarget,
+      now + crossfadeSeconds
+    );
+  }
+
+  public setAmbientMode(mode: AmbientMode): void {
+    this.desiredAmbientMode = mode;
+    const ctx = this.ctx;
+    // If AudioContext hasn't been created/unlocked by user interaction yet,
+    // wait until unlock() fires on first click/tap so we never trigger autoplay warnings.
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(() => {
+          if (this.desiredAmbientMode) {
+            this.applyAmbientCrossfade(this.desiredAmbientMode);
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+    this.applyAmbientCrossfade(mode);
+  }
+
+  public startAmbience(): void {
+    this.setAmbientMode('penthouse');
   }
 
   public stopAmbience(): void {
-    if (!this.ambienceRunning || !this.ctx || !this.ambienceGain) return;
+    this.desiredAmbientMode = null;
+    if (!this.ambienceRunning || !this.ctx || !this.rooftopGain || !this.penthouseGain) return;
     const now = this.ctx.currentTime;
     try {
-      this.ambienceGain.gain.cancelScheduledValues(now);
-      this.ambienceGain.gain.setTargetAtTime(0.0001, now, 0.22);
+      this.rooftopGain.gain.cancelScheduledValues(now);
+      this.rooftopGain.gain.setTargetAtTime(0.0001, now, 0.22);
+      this.penthouseGain.gain.cancelScheduledValues(now);
+      this.penthouseGain.gain.setTargetAtTime(0.0001, now, 0.22);
       const stopAt = now + 0.9;
-      this.ambienceOscA?.stop(stopAt);
-      this.ambienceOscB?.stop(stopAt);
-      this.ambienceNoise?.stop(stopAt);
-      this.ambienceLfo?.stop(stopAt);
+      for (const src of this.ambientSources) {
+        src.stop(stopAt);
+      }
     } catch {
       // Ignore already stopped oscillators
     }
     this.ambienceRunning = false;
-    this.ambienceGain = null;
-    this.ambienceOscA = null;
-    this.ambienceOscB = null;
-    this.ambienceNoise = null;
-    this.ambienceLfo = null;
+    this.rooftopGain = null;
+    this.penthouseGain = null;
+    this.ambientSources = [];
   }
 
   /* =====================================================================

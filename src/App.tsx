@@ -18,6 +18,7 @@ import { VotingPanel } from './components/ui/VotingPanel';
 import { isSceneCase } from './config/cases';
 import { useGlobalPresence } from './hooks/useGlobalPresence';
 import { useMultiplayerGame } from './hooks/useMultiplayerGame';
+import { audioEngine } from './lib/audioEngine';
 import { BunkerScene } from './scene/BunkerScene';
 import { MobileLobbyInput } from './scene/LobbyCharacterController';
 
@@ -55,11 +56,19 @@ export function App() {
       }, 120);
     };
 
+    const handleFirstInteraction = () => {
+      audioEngine.unlock();
+    };
+
+    window.addEventListener('pointerdown', handleFirstInteraction, { passive: true });
+    window.addEventListener('keydown', handleFirstInteraction, { passive: true });
     window.addEventListener('focusout', handleFocusOut);
     window.visualViewport?.addEventListener('resize', resetMobileViewport);
     window.visualViewport?.addEventListener('scroll', resetMobileViewport);
 
     return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
       window.removeEventListener('focusout', handleFocusOut);
       window.visualViewport?.removeEventListener('resize', resetMobileViewport);
       window.visualViewport?.removeEventListener('scroll', resetMobileViewport);
@@ -169,6 +178,11 @@ export function App() {
   } = useMultiplayerGame();
 
   const currentLocalNickname = roomCode ? getDisplayName(localSubjectId) : 'Guest';
+
+  // Smooth 1.5s crossfade between Outdoor Rooftop Lobby ambience & Penthouse Discussion ambience
+  useEffect(() => {
+    audioEngine.setAmbientMode(sceneMode === 'lobby' ? 'rooftop' : 'penthouse');
+  }, [sceneMode]);
   const { onlinePlayers, localClientId } = useGlobalPresence({
     nickname: currentLocalNickname,
     roomCode,
