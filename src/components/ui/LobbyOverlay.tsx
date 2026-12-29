@@ -45,11 +45,11 @@ interface LobbyOverlayProps {
 
 const CATEGORIES: WordCategory[] = [
   'scene',
-  'location',
-  'scenario',
+  'words',
   'food',
-  'social',
+  'hangout',
   'popculture',
+  'activity',
   'all',
 ];
 
@@ -415,7 +415,7 @@ export function LobbyOverlay({
                     <div className="grid grid-cols-2 gap-1.5">
                       {CATEGORIES.map((cat) => {
                         const active = selectedCategory === cat;
-                        const isMainScene = cat === 'scene';
+                        const isMainMode = cat === 'scene' || cat === 'words';
                         return (
                           <button
                             key={cat}
@@ -425,7 +425,7 @@ export function LobbyOverlay({
                               onSelectCategory(cat);
                             }}
                             className={`px-2.5 py-2 rounded-xl text-[11px] font-semibold tracking-wide uppercase border transition-all cursor-pointer ${
-                              isMainScene ? 'col-span-2' : ''
+                              isMainMode ? 'col-span-2' : ''
                             } ${
                               active
                                 ? 'border-amber-400 bg-amber-500/20 text-amber-100'
@@ -433,7 +433,11 @@ export function LobbyOverlay({
                             }`}
                           >
                             {CATEGORY_LABELS[cat]}
-                            {isMainScene ? ' (480 KOMBINASI)' : ''}
+                            {cat === 'scene'
+                              ? ' (480 KOMBINASI)'
+                              : cat === 'words'
+                                ? ' (ACAK SEMUA CLUSTER)'
+                                : ''}
                           </button>
                         );
                       })}
