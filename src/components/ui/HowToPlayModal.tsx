@@ -185,10 +185,18 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
             </div>
           </div>
 
-          {/* Section 3: Auto-Balance */}
-          <div className="px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-neutral-300 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-amber-200">Auto-Balance:</span>
-            <span>3–6 pemain: 1 Saboteur · 7–9: 2 Saboteur · 10–12: 3 Saboteur</span>
+          {/* Section 3: Anti-Contek & Auto-Balance */}
+          <div className="space-y-2">
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/[0.08] border border-amber-400/25 text-[11px] text-amber-100 leading-relaxed">
+              <strong className="text-amber-300">Tips Anti-Contek:</strong> Selama in-game, Role &amp;
+              Kata Rahasia disembunyikan otomatis. <strong>Sentuh &amp; tahan</strong> kartu di pojok
+              kiri atas kapan saja untuk mengintipnya!
+            </div>
+
+            <div className="px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-neutral-300 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-amber-200">Auto-Balance:</span>
+              <span>3–6 pemain: 1 Impostor · 7–9: 2 Impostor · 10–12: 3 Impostor</span>
+            </div>
           </div>
         </div>
 

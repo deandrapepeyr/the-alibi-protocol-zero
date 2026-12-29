@@ -117,30 +117,26 @@ export function DemoControls({
           <Flag className="w-4 h-4" />
         </button>
 
-        {/* Voting Button (icon + compact badge when ready) */}
-        <button
-          type="button"
-          onClick={() => {
-            audioEngine.playUiClick();
-            setFlagMenuOpen(false);
-            setMoreMenuOpen(false);
-            onOpenVoting();
-          }}
-          title="Voting"
-          aria-label="Open voting"
-          className={
-            votingReady
-              ? 'h-8 sm:h-10 px-2.5 sm:px-3.5 rounded-full flex items-center gap-1 sm:gap-1.5 bg-amber-400/20 backdrop-blur-2xl border border-amber-300/45 text-amber-100 hover:bg-amber-400/30 shadow-xl transition-all cursor-pointer text-[11px] sm:text-xs font-semibold'
-              : glassBtn
-          }
-        >
-          <Vote className="w-4 h-4" />
-          {votingReady && (
+        {/* Voting Button — ONLY shown after Round 2 completes (votingReady) */}
+        {votingReady && (
+          <button
+            type="button"
+            onClick={() => {
+              audioEngine.playUiClick();
+              setFlagMenuOpen(false);
+              setMoreMenuOpen(false);
+              onOpenVoting();
+            }}
+            title="Voting"
+            aria-label="Open voting"
+            className="h-8 sm:h-10 px-2.5 sm:px-3.5 rounded-full flex items-center gap-1 sm:gap-1.5 bg-amber-400/20 backdrop-blur-2xl border border-amber-300/45 text-amber-100 hover:bg-amber-400/30 shadow-xl transition-all cursor-pointer text-[11px] sm:text-xs font-semibold"
+          >
+            <Vote className="w-4 h-4" />
             <span className="tabular-nums">
               {votingCountdown !== null && votingCountdown > 0 ? `${votingCountdown}s` : 'Vote'}
             </span>
-          )}
-        </button>
+          </button>
+        )}
 
         {/* Overflow / Debug Menu (⋮) */}
         <button

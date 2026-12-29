@@ -128,6 +128,7 @@ export function App() {
     cinematicEvent,
     roleRevealVisible,
     dismissRoleReveal,
+    wordRevealPulseId,
     executeSaboteurKill,
     sabotageUsed,
     sabotageGlitchActive,
@@ -214,10 +215,12 @@ export function App() {
         onNewProtocol={isHost ? newProtocolPlayAgain : leaveRoom}
       />
 
-      {/* Clean Single Frosted-Glass Secret Word & Role Card */}
+      {/* Clean Single Frosted-Glass Secret Word & Role Card (Hold-to-Peek) */}
       <DossierPanel
         sceneMode={sceneMode}
         localRole={localRole}
+        cycle={cycle}
+        wordRevealPulseId={wordRevealPulseId}
         fellowSaboteurs={fellowSaboteurs}
         secretWord={localSecretWord}
         currentPrompt={currentPrompt}

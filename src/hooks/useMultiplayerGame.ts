@@ -155,6 +155,7 @@ export function useMultiplayerGame() {
   const [killAnnouncement, setKillAnnouncement] = useState<string | null>(null);
   const [cinematicEvent, setCinematicEvent] = useState<CinematicEvent | null>(null);
   const [roleRevealVisible, setRoleRevealVisible] = useState<boolean>(false);
+  const [wordRevealPulseId, setWordRevealPulseId] = useState<number>(0);
 
   const [sabotageUsed, setSabotageUsed] = useState(false);
   const [sabotageGlitchActive, setSabotageGlitchActive] = useState(false);
@@ -572,7 +573,8 @@ export function useMultiplayerGame() {
       chosenSaboteurs: SubjectId[],
       chosenJoker: SubjectId | null,
       rosterNicknames?: Partial<Record<SubjectId, string>>,
-      skipIntro = false
+      skipIntro = false,
+      canonicalSeatByClientId?: Record<string, SubjectId>
     ) => {
       clearSoloTimers();
       if (killAnnouncementTimeoutRef.current) {
@@ -606,12 +608,22 @@ export function useMultiplayerGame() {
       if (rosterNicknames) {
         setNicknamesBySubject((prev) => ({ ...prev, ...rosterNicknames }));
       }
-      // Lock clientId -> subjectId mapping so mid-game disconnects never shift other players' seats
-      const seatLock: Record<string, SubjectId> = {};
-      for (const p of lobbyPlayersRef.current) {
-        seatLock[p.clientId] = p.subjectId;
+      // Lock canonical clientId -> subjectId map from Host so EVERY client agrees on who has which seat/role/chat!
+      const seatLock: Record<string, SubjectId> =
+        canonicalSeatByClientId && Object.keys(canonicalSeatByClientId).length > 0
+          ? { ...canonicalSeatByClientId }
+          : {};
+      if (Object.keys(seatLock).length === 0) {
+        for (const p of lobbyPlayersRef.current) {
+          seatLock[p.clientId] = p.subjectId;
+        }
       }
       lockedSeatByClientIdRef.current = seatLock;
+
+      const myCanonicalSeat = seatLock[clientId];
+      if (myCanonicalSeat) {
+        setLocalSubjectId(myCanonicalSeat);
+      }
 
       setActiveCase(scenario);
       setActiveSeats(seats);
@@ -967,6 +979,7 @@ export function useMultiplayerGame() {
           usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
         }
         setActiveCase(nextWordPair);
+        setWordRevealPulseId((n) => n + 1);
         broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
 
         const shuffledNext = shuffleSubjects(remainingAlive);
@@ -1200,6 +1213,7 @@ export function useMultiplayerGame() {
             usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
           }
           setActiveCase(nextWordPair);
+          setWordRevealPulseId((n) => n + 1);
           broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
 
           const shuffledNext = shuffleSubjects(remainingAlive);
@@ -1799,6 +1813,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs,
           chosenJoker,
           rosterNicknames,
+          seatByClientId,
         } = payload as {
           caseId: string;
           seats: SubjectId[];
@@ -1806,6 +1821,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs: SubjectId[];
           chosenJoker?: SubjectId | null;
           rosterNicknames?: Partial<Record<SubjectId, string>>;
+          seatByClientId?: Record<string, SubjectId>;
         };
         applyStartMatch(
           getWordPairById(caseId),
@@ -1814,7 +1830,8 @@ export function useMultiplayerGame() {
           chosenSaboteurs,
           chosenJoker ?? null,
           rosterNicknames,
-          false
+          false,
+          seatByClientId
         );
       });
 
@@ -1826,6 +1843,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs,
           chosenJoker,
           rosterNicknames,
+          seatByClientId,
         } = payload as {
           caseId: string;
           seats: SubjectId[];
@@ -1833,6 +1851,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs: SubjectId[];
           chosenJoker?: SubjectId | null;
           rosterNicknames?: Partial<Record<SubjectId, string>>;
+          seatByClientId?: Record<string, SubjectId>;
         };
         applyStartMatch(
           getWordPairById(caseId),
@@ -1841,7 +1860,8 @@ export function useMultiplayerGame() {
           chosenSaboteurs,
           chosenJoker ?? null,
           rosterNicknames,
-          true
+          true,
+          seatByClientId
         );
       });
 
@@ -1877,6 +1897,7 @@ export function useMultiplayerGame() {
           usedCaseIdsRef.current = [...usedCaseIdsRef.current, nextWordPair.id];
         }
         setActiveCase(nextWordPair);
+        setWordRevealPulseId((n) => n + 1);
       });
 
       channel.on('broadcast', { event: 'cycle:wrong_vote' }, ({ payload }) => {
@@ -2070,7 +2091,9 @@ export function useMultiplayerGame() {
     const seats: SubjectId[] = currentPlayers.map((p) => p.subjectId);
 
     const rosterNicknames: Partial<Record<SubjectId, string>> = {};
+    const seatByClientId: Record<string, SubjectId> = {};
     for (const p of currentPlayers) {
+      seatByClientId[p.clientId] = p.subjectId;
       const clean = p.nickname.trim();
       if (clean) rosterNicknames[p.subjectId] = clean;
     }
@@ -2093,7 +2116,8 @@ export function useMultiplayerGame() {
       chosenSaboteurs,
       chosenJoker,
       rosterNicknames,
-      false
+      false,
+      seatByClientId
     );
     broadcastEvent('game:start', {
       caseId: chosenCase.id,
@@ -2102,6 +2126,7 @@ export function useMultiplayerGame() {
       chosenSaboteurs,
       chosenJoker,
       rosterNicknames,
+      seatByClientId,
     });
   }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory]);
 
@@ -2123,7 +2148,9 @@ export function useMultiplayerGame() {
     const rosterNicknames: Partial<Record<SubjectId, string>> = {
       ...nicknamesBySubjectRef.current,
     };
+    const seatByClientId: Record<string, SubjectId> = {};
     for (const p of currentPlayers) {
+      seatByClientId[p.clientId] = p.subjectId;
       const clean = p.nickname.trim();
       if (clean) rosterNicknames[p.subjectId] = clean;
     }
@@ -2150,7 +2177,8 @@ export function useMultiplayerGame() {
       chosenSaboteurs,
       chosenJoker,
       rosterNicknames,
-      true
+      true,
+      seatByClientId
     );
     broadcastEvent('game:next_round', {
       caseId: chosenCase.id,
@@ -2159,6 +2187,7 @@ export function useMultiplayerGame() {
       chosenSaboteurs,
       chosenJoker,
       rosterNicknames,
+      seatByClientId,
     });
   }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory]);
 
@@ -2999,6 +3028,7 @@ export function useMultiplayerGame() {
     cinematicEvent,
     roleRevealVisible,
     dismissRoleReveal,
+    wordRevealPulseId,
     executeSaboteurKill,
     sabotageUsed,
     sabotageGlitchActive,

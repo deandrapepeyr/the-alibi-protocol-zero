@@ -52,7 +52,7 @@ export function SkillDock({
     sceneMode === 'main' &&
     eligibleSkipTargets.length > 0;
 
-  const canUseGlitch = !sabotageUsed;
+  const canUseGlitch = localRole === 'SABOTEUR' && !sabotageUsed;
 
   if (!canUseSignalJam && !canUseGlitch) {
     return null;
