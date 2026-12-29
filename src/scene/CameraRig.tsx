@@ -16,6 +16,7 @@ interface CameraRigProps {
   sceneMode: SceneMode;
   isInLobbyFreeRoam: boolean;
   isGhostFreeRoam?: boolean;
+  tutorialPreview?: { role: 'CREW' | 'IMPOSTOR' | 'JOKER'; slideIndex: number } | null;
   localLobbyTransformRef: MutableRefObject<LobbyTransform>;
   introTimeline: IntroTimelineState;
   localSubjectId: SubjectId;
@@ -34,6 +35,7 @@ export function CameraRig({
   sceneMode,
   isInLobbyFreeRoam,
   isGhostFreeRoam = false,
+  tutorialPreview = null,
   localLobbyTransformRef,
   introTimeline,
   localSubjectId,
@@ -97,7 +99,47 @@ export function CameraRig({
     }
     prevModeRef.current = sceneMode;
 
-    if (sceneMode === 'lobby' && isInLobbyFreeRoam) {
+    if (tutorialPreview) {
+      // Live 3D Third-Person Tutorial Camera inside the Midnight Penthouse!
+      const { role, slideIndex } = tutorialPreview;
+      if (slideIndex === 0) {
+        // Third-person over-the-shoulder behind "Kamu" (SUBJECT-A) looking across the round table
+        desiredPos.current.set(
+          1.35 + Math.sin(t * 0.35) * 0.18,
+          2.12 + Math.cos(t * 0.45) * 0.04,
+          4.15
+        );
+        desiredLookAt.current.set(-0.15, 1.08, -0.55);
+      } else if (slideIndex === 1) {
+        // Third-person side-angle panning toward the active speaker ("Dito" at SUBJECT-C)
+        desiredPos.current.set(
+          3.35 + Math.sin(t * 0.4) * 0.25,
+          2.05,
+          2.15 + Math.cos(t * 0.4) * 0.22
+        );
+        desiredLookAt.current.set(0, 1.15, -1.1);
+      } else if (slideIndex === 2) {
+        // Dramatic Third-Person orbit overlooking all 4 agents (crimson blackout for Impostor Kill!)
+        const orbitAngle = t * 0.32 + 0.55;
+        const radius = role === 'IMPOSTOR' ? 3.85 : 4.25;
+        desiredPos.current.set(
+          Math.sin(orbitAngle) * radius,
+          role === 'IMPOSTOR' ? 2.25 : 2.55,
+          Math.cos(orbitAngle) * radius
+        );
+        desiredLookAt.current.set(0, 1.05, 0);
+      } else {
+        // Slide 3: Ghost elevated Third-Person roam for Crew, or hero Third-Person orbit for Impostor/Joker
+        const orbitAngle = t * 0.28 + 2.4;
+        const radius = role === 'CREW' ? 4.45 : 3.55;
+        desiredPos.current.set(
+          Math.sin(orbitAngle) * radius,
+          role === 'CREW' ? 2.75 + Math.sin(t * 0.9) * 0.12 : 1.95,
+          Math.cos(orbitAngle) * radius
+        );
+        desiredLookAt.current.set(0, 1.15, role === 'CREW' ? 0 : 0.9);
+      }
+    } else if (sceneMode === 'lobby' && isInLobbyFreeRoam) {
       // Third-person elevated oblique follow camera on the Outdoor Rooftop Terrace!
       const p = localLobbyTransformRef.current;
       desiredPos.current.set(

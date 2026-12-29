@@ -20,6 +20,7 @@ interface SubjectAvatarProps {
   isEliminated: boolean;
   isJammed: boolean;
   endingOutcome: EndingOutcome | null;
+  forceShowInThirdPerson?: boolean;
 }
 
 export function SubjectAvatar({
@@ -33,9 +34,11 @@ export function SubjectAvatar({
   isEliminated,
   isJammed,
   endingOutcome,
+  forceShowInThirdPerson = false,
 }: SubjectAvatarProps) {
   // Hide local player's own avatar while in first-person Main View so it never obscures the lens
-  const hideForPlayerFps = config.id === localSubjectId && sceneMode === 'main';
+  const hideForPlayerFps =
+    !forceShowInThirdPerson && config.id === localSubjectId && sceneMode === 'main';
   const isRevealedSaboteur =
     sceneMode === 'reveal' &&
     (endingOutcome

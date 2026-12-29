@@ -46,7 +46,22 @@ interface BunkerSceneProps {
   jammedSubjectId: SubjectId | null;
   sabotageGlitchActive: boolean;
   endingOutcome: EndingOutcome | null;
+  tutorialPreview?: { role: 'CREW' | 'IMPOSTOR' | 'JOKER'; slideIndex: number } | null;
 }
+
+const TUTORIAL_DEMO_SEATS: SubjectId[] = [
+  'SUBJECT-A',
+  'SUBJECT-B',
+  'SUBJECT-C',
+  'SUBJECT-D',
+];
+
+const TUTORIAL_DEMO_NAMES: Partial<Record<SubjectId, string>> = {
+  'SUBJECT-A': 'Kamu',
+  'SUBJECT-B': 'Raka',
+  'SUBJECT-C': 'Dito',
+  'SUBJECT-D': 'Nadia',
+};
 
 export function BunkerScene({
   sceneMode,
@@ -69,8 +84,63 @@ export function BunkerScene({
   jammedSubjectId,
   sabotageGlitchActive,
   endingOutcome,
+  tutorialPreview = null,
 }: BunkerSceneProps) {
-  const displaySeatCount = Math.max(3, activeSeats.length);
+  const isTutorialLive = tutorialPreview !== null;
+
+  const effectiveSceneMode: SceneMode = useMemo(() => {
+    if (!tutorialPreview) return sceneMode;
+    if (tutorialPreview.role === 'IMPOSTOR' && tutorialPreview.slideIndex === 2) {
+      return 'midnight_kill';
+    }
+    if (
+      (tutorialPreview.role === 'CREW' && tutorialPreview.slideIndex === 2) ||
+      (tutorialPreview.role === 'JOKER' && tutorialPreview.slideIndex === 3)
+    ) {
+      return 'emergency';
+    }
+    return 'main';
+  }, [sceneMode, tutorialPreview]);
+
+  const effectiveActiveSeats = isTutorialLive ? TUTORIAL_DEMO_SEATS : activeSeats;
+  const effectiveLocalSubjectId: SubjectId = isTutorialLive ? 'SUBJECT-A' : localSubjectId;
+  const effectiveSpotlightTarget: SubjectId = isTutorialLive ? 'SUBJECT-C' : spotlightTarget;
+  const effectiveActiveTurn: SubjectId | null = isTutorialLive
+    ? tutorialPreview.slideIndex === 1
+      ? 'SUBJECT-C'
+      : 'SUBJECT-A'
+    : activeTurnSubjectId;
+  const effectiveJammedId: SubjectId | null =
+    isTutorialLive && tutorialPreview.role === 'IMPOSTOR' && tutorialPreview.slideIndex === 1
+      ? 'SUBJECT-B'
+      : jammedSubjectId;
+  const effectiveEliminated: SubjectId[] =
+    isTutorialLive && tutorialPreview.role === 'CREW' && tutorialPreview.slideIndex === 3
+      ? ['SUBJECT-A']
+      : eliminatedSubjectIds;
+
+  const effectiveSubjects = useMemo(() => {
+    if (!isTutorialLive) return subjects;
+    const demo = { ...subjects };
+    for (const id of TUTORIAL_DEMO_SEATS) {
+      const isTypingDemo = tutorialPreview.slideIndex === 1 && id === 'SUBJECT-C';
+      demo[id] = {
+        id,
+        isLit: true,
+        isTyping: isTypingDemo,
+        bpm: 74,
+        status: isTypingDemo ? 'TRANSMITTING' : 'ONLINE',
+      };
+    }
+    return demo;
+  }, [isTutorialLive, subjects, tutorialPreview]);
+
+  const effectiveDisplayName = (id: SubjectId): string => {
+    if (isTutorialLive) return TUTORIAL_DEMO_NAMES[id] ?? id;
+    return getDisplayName(id);
+  };
+
+  const displaySeatCount = Math.max(3, effectiveActiveSeats.length);
   const subjectConfigs = useMemo(
     () => buildSubjectConfigs(displaySeatCount),
     [displaySeatCount]
@@ -80,14 +150,15 @@ export function BunkerScene({
     [displaySeatCount]
   );
   const isCrimson =
-    sceneMode === 'emergency' ||
-    sceneMode === 'wrong_vote' ||
-    sceneMode === 'kill_reveal' ||
-    sceneMode === 'reveal' ||
-    sceneMode === 'midnight_kill';
-  const isBlackout = sceneMode === 'midnight_kill' || sceneMode === 'kill_reveal';
+    effectiveSceneMode === 'emergency' ||
+    effectiveSceneMode === 'wrong_vote' ||
+    effectiveSceneMode === 'kill_reveal' ||
+    effectiveSceneMode === 'reveal' ||
+    effectiveSceneMode === 'midnight_kill';
+  const isBlackout =
+    effectiveSceneMode === 'midnight_kill' || effectiveSceneMode === 'kill_reveal';
   const isFailedEnding =
-    sceneMode === 'reveal' && endingOutcome !== null && !endingOutcome.isCorrect;
+    effectiveSceneMode === 'reveal' && endingOutcome !== null && !endingOutcome.isCorrect;
 
   return (
     <div className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#050608]">
@@ -144,41 +215,42 @@ export function BunkerScene({
         />
 
         <Suspense fallback={null}>
-          <BunkerRoom sceneMode={sceneMode} />
+          <BunkerRoom sceneMode={effectiveSceneMode} />
           <BlastDoor
-            openProgress={introTimeline.doorOpenProgress}
+            openProgress={isTutorialLive ? 0 : introTimeline.doorOpenProgress}
             isShaking={isBlackout}
           />
           <InterrogationTable
             subjectConfigs={subjectConfigs}
             tableRadius={tableMetrics.tableRadius}
-            subjects={subjects}
-            sceneMode={sceneMode}
-            spotlightTarget={spotlightTarget}
-            activeTurnSubjectId={activeTurnSubjectId}
-            jammedSubjectId={jammedSubjectId}
+            subjects={effectiveSubjects}
+            sceneMode={effectiveSceneMode}
+            spotlightTarget={effectiveSpotlightTarget}
+            activeTurnSubjectId={effectiveActiveTurn}
+            jammedSubjectId={effectiveJammedId}
           />
 
           {subjectConfigs
-            .filter((cfg) => activeSeats.includes(cfg.id))
+            .filter((cfg) => effectiveActiveSeats.includes(cfg.id))
             .map((cfg) => (
             <SubjectAvatar
               key={cfg.id}
               config={cfg}
-              displayName={getDisplayName(cfg.id)}
-              state={subjects[cfg.id]}
-              sceneMode={sceneMode}
-              localSubjectId={localSubjectId}
-              spotlightTarget={spotlightTarget}
-              activeTurnSubjectId={activeTurnSubjectId}
-              isEliminated={eliminatedSubjectIds.includes(cfg.id)}
-              isJammed={cfg.id === jammedSubjectId}
-              endingOutcome={endingOutcome}
+              displayName={effectiveDisplayName(cfg.id)}
+              state={effectiveSubjects[cfg.id]}
+              sceneMode={effectiveSceneMode}
+              localSubjectId={effectiveLocalSubjectId}
+              spotlightTarget={effectiveSpotlightTarget}
+              activeTurnSubjectId={effectiveActiveTurn}
+              isEliminated={effectiveEliminated.includes(cfg.id)}
+              isJammed={cfg.id === effectiveJammedId}
+              endingOutcome={isTutorialLive ? null : endingOutcome}
+              forceShowInThirdPerson={isTutorialLive}
             />
           ))}
 
           {/* Interactive 3D Free-Roam Lobby Characters */}
-          {isInLobbyFreeRoam && (
+          {isInLobbyFreeRoam && !isTutorialLive && (
             <LobbyCharacterController
               mode="lobby"
               lobbyPlayers={lobbyPlayers}
@@ -193,7 +265,7 @@ export function BunkerScene({
           )}
 
           {/* Eliminated Ghost Free-Roam inside Midnight Penthouse (visible ONLY to eliminated Ghosts) */}
-          {isGhostFreeRoam && (
+          {isGhostFreeRoam && !isTutorialLive && (
             <LobbyCharacterController
               mode="ghost"
               lobbyPlayers={lobbyPlayers.filter((p) =>
@@ -211,26 +283,32 @@ export function BunkerScene({
 
           <OverheadLamp
             subjectConfigs={subjectConfigs}
-            sceneMode={sceneMode}
-            spotlightTarget={spotlightTarget}
-            endingOutcome={endingOutcome}
+            sceneMode={effectiveSceneMode}
+            spotlightTarget={effectiveSpotlightTarget}
+            endingOutcome={isTutorialLive ? null : endingOutcome}
           />
-          <DustParticles sceneMode={sceneMode} />
+          <DustParticles sceneMode={effectiveSceneMode} />
           <CameraRig
             subjectConfigs={subjectConfigs}
             eyeRadius={tableMetrics.eyeRadius}
-            sceneMode={sceneMode}
-            isInLobbyFreeRoam={isInLobbyFreeRoam}
-            isGhostFreeRoam={isGhostFreeRoam}
+            sceneMode={effectiveSceneMode}
+            isInLobbyFreeRoam={isInLobbyFreeRoam && !isTutorialLive}
+            isGhostFreeRoam={isGhostFreeRoam && !isTutorialLive}
+            tutorialPreview={tutorialPreview}
             localLobbyTransformRef={localLobbyTransformRef}
             introTimeline={introTimeline}
-            localSubjectId={localSubjectId}
-            spotlightTarget={spotlightTarget}
-            activeTurnSubjectId={activeTurnSubjectId}
+            localSubjectId={effectiveLocalSubjectId}
+            spotlightTarget={effectiveSpotlightTarget}
+            activeTurnSubjectId={effectiveActiveTurn}
           />
           <SceneEffects
-            sceneMode={sceneMode}
-            sabotageGlitchActive={sabotageGlitchActive}
+            sceneMode={effectiveSceneMode}
+            sabotageGlitchActive={
+              sabotageGlitchActive ||
+              (isTutorialLive &&
+                tutorialPreview.role === 'IMPOSTOR' &&
+                tutorialPreview.slideIndex === 1)
+            }
           />
         </Suspense>
       </Canvas>

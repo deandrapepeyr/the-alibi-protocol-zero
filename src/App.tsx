@@ -5,7 +5,10 @@ import { CinematicEventOverlay } from './components/ui/CinematicEventOverlay';
 import { CinematicSubtitle } from './components/ui/CinematicSubtitle';
 import { DemoControls } from './components/ui/DemoControls';
 import { DossierPanel } from './components/ui/DossierPanel';
-import { HowToPlayModal } from './components/ui/HowToPlayModal';
+import {
+  HowToPlayModal,
+  TutorialPreviewState,
+} from './components/ui/HowToPlayModal';
 import { HudOverlay } from './components/ui/HudOverlay';
 import { LobbyOverlay } from './components/ui/LobbyOverlay';
 import { LobbyWaitingDock } from './components/ui/LobbyWaitingDock';
@@ -35,9 +38,11 @@ export function App() {
       return false;
     }
   });
+  const [tutorialPreview, setTutorialPreview] = useState<TutorialPreviewState | null>(null);
 
   const handleCloseTutorial = () => {
     setTutorialOpen(false);
+    setTutorialPreview(null);
     try {
       localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
     } catch {
@@ -198,8 +203,10 @@ export function App() {
 
   // Smooth 1.5s crossfade between Outdoor Rooftop Lobby ambience & Penthouse Discussion ambience
   useEffect(() => {
-    audioEngine.setAmbientMode(sceneMode === 'lobby' ? 'rooftop' : 'penthouse');
-  }, [sceneMode]);
+    audioEngine.setAmbientMode(
+      tutorialPreview !== null || sceneMode !== 'lobby' ? 'penthouse' : 'rooftop'
+    );
+  }, [sceneMode, tutorialPreview]);
   const { onlinePlayers, localClientId } = useGlobalPresence({
     nickname: currentLocalNickname,
     roomCode,
@@ -230,6 +237,7 @@ export function App() {
         jammedSubjectId={jammedSubjectId}
         sabotageGlitchActive={sabotageGlitchActive}
         endingOutcome={endingOutcome}
+        tutorialPreview={tutorialPreview}
         getDisplayName={getDisplayName}
       />
 
@@ -279,7 +287,7 @@ export function App() {
       />
 
       {/* Dark Terminal Lobby Overlay + Host Category Picker + Joker Toggle */}
-      {sceneMode === 'lobby' && (
+      {sceneMode === 'lobby' && !tutorialPreview && (
         <LobbyOverlay
           connectionMode={connectionMode}
           roomCode={roomCode}
@@ -399,10 +407,11 @@ export function App() {
         onDismiss={dismissRoleReveal}
       />
 
-      {/* Interactive 3-Role Video-Style Tutorial Modal (Auto-shows once on first entry, skippable) */}
+      {/* Interactive 3-Role Live 3D Third-Person Tutorial Modal (Auto-shows once on first entry, skippable) */}
       <HowToPlayModal
         open={tutorialOpen}
         onClose={handleCloseTutorial}
+        onPreviewChange={setTutorialPreview}
       />
 
       {/* Discrete Owner-Only Live Monitor Pill (ONLY visible after PIN unlock) */}
