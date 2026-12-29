@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Clock, Lock, Send, Vote } from 'lucide-react';
-import { SUBJECT_IDS } from '../../config/subjects';
+import { getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
 import { ChatMessage, SceneMode, SubjectId } from '../../types/game';
 
@@ -20,13 +20,6 @@ interface TerminalChatProps {
   onSendMessage: (text: string) => void;
   onPlayerTyping: (isTyping: boolean) => void;
   onOpenVoting: () => void;
-}
-
-const SEAT_ACCENTS = ['#f5b951', '#5ca8ff', '#a78bfa', '#4fd1a5', '#f46b78', '#38bdf8'];
-
-function getSubjectAccent(id: SubjectId): string {
-  const idx = SUBJECT_IDS.indexOf(id);
-  return SEAT_ACCENTS[(idx >= 0 ? idx : 0) % SEAT_ACCENTS.length];
 }
 
 export function TerminalChat({
@@ -94,7 +87,7 @@ export function TerminalChat({
               style={{
                 backgroundColor:
                   activeTurnSubjectId && !votingReady
-                    ? getSubjectAccent(activeTurnSubjectId)
+                    ? getSubjectAccentColor(activeTurnSubjectId)
                     : '#a3a3a3',
               }}
             />
@@ -139,7 +132,7 @@ export function TerminalChat({
             const isSelf = msg.sender === localSubjectId;
             const senderColor = isSystem
               ? '#f87171'
-              : getSubjectAccent(msg.sender as SubjectId);
+              : getSubjectAccentColor(msg.sender as SubjectId);
 
             return (
               <div key={msg.id} className="space-y-0.5">

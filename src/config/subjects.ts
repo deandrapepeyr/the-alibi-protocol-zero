@@ -22,6 +22,29 @@ export const SUBJECT_IDS: SubjectId[] = [
   'SUBJECT-L',
 ];
 
+/**
+ * Single canonical per-slot accent palette so every player sees the EXACT same
+ * character color for every player across Lobby 3D, Penthouse seats, Chat, and Voting.
+ */
+export const SUBJECT_ACCENT_COLORS: Record<SubjectId, string> = {
+  'SUBJECT-A': '#f5b951', // Champagne Gold
+  'SUBJECT-B': '#5ca8ff', // Electric Sky Blue
+  'SUBJECT-C': '#a78bfa', // Soft Violet
+  'SUBJECT-D': '#4fd1a5', // Mint Emerald
+  'SUBJECT-E': '#f46b78', // Coral Rose
+  'SUBJECT-F': '#38bdf8', // Ice Cyan
+  'SUBJECT-G': '#fb923c', // Warm Tangerine
+  'SUBJECT-H': '#f472b6', // Blush Pink
+  'SUBJECT-I': '#a3e635', // Lime
+  'SUBJECT-J': '#2dd4bf', // Deep Teal
+  'SUBJECT-K': '#818cf8', // Periwinkle Indigo
+  'SUBJECT-L': '#fbbf24', // Bright Amber
+};
+
+export function getSubjectAccentColor(id: SubjectId): string {
+  return SUBJECT_ACCENT_COLORS[id] ?? '#f5b951';
+}
+
 export interface TableLayoutMetrics {
   tableRadius: number;
   seatRadius: number;

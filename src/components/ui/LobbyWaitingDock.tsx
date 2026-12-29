@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { MessageCircle, Send, Smile, X } from 'lucide-react';
-import { SUBJECT_IDS } from '../../config/subjects';
+import { getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
 import { LobbyChatMessage, SubjectId } from '../../types/game';
 
@@ -20,13 +20,6 @@ const QUICK_EMOTES = [
   '💀 Panik',
   '⚡ Ready!',
 ];
-
-const SEAT_ACCENTS = ['#f5b951', '#5ca8ff', '#a78bfa', '#4fd1a5', '#f46b78', '#38bdf8'];
-
-function getAccent(id: SubjectId): string {
-  const idx = SUBJECT_IDS.indexOf(id);
-  return SEAT_ACCENTS[(idx >= 0 ? idx : 0) % SEAT_ACCENTS.length];
-}
 
 /**
  * Compact, zero-clutter Waiting Room Dock on the right edge of the Rooftop Lobby:
@@ -127,7 +120,7 @@ export function LobbyWaitingDock({
                 <div key={m.id} className="space-y-0.5">
                   <span
                     className="text-[10px] font-semibold block"
-                    style={{ color: getAccent(m.senderId) }}
+                    style={{ color: getSubjectAccentColor(m.senderId) }}
                   >
                     {m.senderName}
                     {m.senderId === localSubjectId ? ' (You)' : ''}

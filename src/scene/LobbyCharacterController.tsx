@@ -2,6 +2,7 @@ import { MutableRefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
+import { getSubjectAccentColor } from '../config/subjects';
 import { audioEngine } from '../lib/audioEngine';
 import {
   LobbyBubbleMap,
@@ -40,8 +41,6 @@ const TERRACE_MIN_X = -5.45;
 const TERRACE_MAX_X = 5.45;
 const TERRACE_MIN_Z = 7.05;
 const TERRACE_MAX_Z = 14.75;
-
-const OTHER_ACCENT_PALETTE = ['#5ca8ff', '#a78bfa', '#f46b78', '#4fd1a5', '#38bdf8'];
 
 function getSpawnPoint(index: number, total: number, _tableRadius: number): [number, number] {
   const count = Math.max(1, total);
@@ -104,30 +103,48 @@ function RoamingAvatarMesh({
     rotY: Math.PI, // Facing the VIP glass entrance doors (-Z)
   });
 
-  const accentColor = isLocal
-    ? '#f5b951'
-    : OTHER_ACCENT_PALETTE[spawnIndex % OTHER_ACCENT_PALETTE.length];
+  // Canonical per-subject color so EVERY player sees identical character colors!
+  const accentColor = getSubjectAccentColor(player.subjectId);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.1);
     const t = clock.getElapsedTime();
 
     let target: LobbyTransform;
+    let effectiveIsMoving = false;
+    let effectiveIsJumping = false;
+
     if (isLocal) {
       target = localLobbyTransformRef.current;
       smoothState.current.x = target.x;
       smoothState.current.y = target.y;
       smoothState.current.z = target.z;
       smoothState.current.rotY = target.rotY;
+      effectiveIsMoving = target.isMoving;
+      effectiveIsJumping = target.isJumping;
     } else {
       const remote = remoteLobbyTransformsRef.current[player.subjectId];
       if (remote) {
+        const prevX = smoothState.current.x;
+        const prevZ = smoothState.current.z;
         const alpha = 1 - Math.exp(-dt * 11);
-        smoothState.current.x = THREE.MathUtils.lerp(smoothState.current.x, remote.x, alpha);
+        smoothState.current.x = THREE.MathUtils.lerp(prevX, remote.x, alpha);
         smoothState.current.y = THREE.MathUtils.lerp(smoothState.current.y, remote.y, alpha);
-        smoothState.current.z = THREE.MathUtils.lerp(smoothState.current.z, remote.z, alpha);
+        smoothState.current.z = THREE.MathUtils.lerp(prevZ, remote.z, alpha);
         smoothState.current.rotY = lerpAngle(smoothState.current.rotY, remote.rotY, alpha);
         target = remote;
+
+        // Only animate walking if actually moving toward a new position (prevents walk-in-place)
+        const distToTarget = Math.hypot(
+          remote.x - smoothState.current.x,
+          remote.z - smoothState.current.z
+        );
+        const frameSpeed = Math.hypot(
+          smoothState.current.x - prevX,
+          smoothState.current.z - prevZ
+        ) / Math.max(dt, 0.001);
+        effectiveIsMoving = (remote.isMoving && distToTarget > 0.015) || frameSpeed > 0.25;
+        effectiveIsJumping = remote.isJumping || smoothState.current.y > 0.04;
       } else {
         target = {
           x: spawnX,
@@ -142,10 +159,10 @@ function RoamingAvatarMesh({
     }
 
     if (
-      animFlagsRef.current.isMoving !== target.isMoving ||
-      animFlagsRef.current.isJumping !== target.isJumping
+      animFlagsRef.current.isMoving !== effectiveIsMoving ||
+      animFlagsRef.current.isJumping !== effectiveIsJumping
     ) {
-      const nextFlags = { isMoving: target.isMoving, isJumping: target.isJumping };
+      const nextFlags = { isMoving: effectiveIsMoving, isJumping: effectiveIsJumping };
       animFlagsRef.current = nextFlags;
       setAnimFlags(nextFlags);
     }
@@ -417,14 +434,15 @@ export function LobbyCharacterController({
       emoteAt: nextEmoteAt,
     };
 
-    const movedEnough =
-      isMoving ||
-      !groundedRef.current ||
+    const stateTransitioned =
       cur.isMoving !== nextTransform.isMoving ||
       cur.isJumping !== nextTransform.isJumping;
 
+    const movedEnough = isMoving || !groundedRef.current || stateTransitioned;
+
+    // Force-broadcast on state transitions (e.g. stop walking / land) so throttle NEVER drops isMoving=false!
     if (movedEnough || forcedBroadcast) {
-      onUpdateLocalTransform(nextTransform, forcedBroadcast);
+      onUpdateLocalTransform(nextTransform, forcedBroadcast || stateTransitioned);
     }
   });
 

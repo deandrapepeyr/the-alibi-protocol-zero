@@ -11,7 +11,7 @@ import {
   Vote,
   Zap,
 } from 'lucide-react';
-import { SUBJECT_IDS } from '../../config/subjects';
+import { SUBJECT_IDS, getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
 import { ConnectionMode, SceneMode, SubjectId } from '../../types/game';
 
@@ -35,8 +35,6 @@ interface DemoControlsProps {
   onOpenTutorial: () => void;
   onLeaveRoom: () => void;
 }
-
-const SEAT_ACCENTS = ['#f5b951', '#5ca8ff', '#a78bfa', '#4fd1a5', '#f46b78', '#38bdf8'];
 
 export function DemoControls({
   sceneMode,
@@ -184,7 +182,7 @@ export function DemoControls({
           </div>
           <div className="max-h-56 overflow-y-auto terminal-scroll space-y-0.5">
             {flagTargets.map((id) => {
-              const accent = SEAT_ACCENTS[SUBJECT_IDS.indexOf(id) % SEAT_ACCENTS.length];
+              const accent = getSubjectAccentColor(id);
               return (
                 <button
                   key={id}

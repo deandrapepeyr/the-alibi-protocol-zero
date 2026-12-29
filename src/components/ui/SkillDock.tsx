@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Radio, ZapOff } from 'lucide-react';
-import { SUBJECT_IDS } from '../../config/subjects';
+import { getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
 import { PlayerRole, SceneMode, SubjectId } from '../../types/game';
 
@@ -17,8 +17,6 @@ interface SkillDockProps {
   onTriggerGlitchScreen: () => void;
   onTriggerSignalJam: (targetId: SubjectId) => void;
 }
-
-const SEAT_ACCENTS = ['#f5b951', '#5ca8ff', '#a78bfa', '#4fd1a5', '#f46b78', '#38bdf8'];
 
 export function SkillDock({
   sceneMode,
@@ -71,7 +69,7 @@ export function SkillDock({
           <div className="max-h-56 overflow-y-auto terminal-scroll space-y-0.5">
             {eligibleSkipTargets.map((targetId) => {
               const isSelf = targetId === localSubjectId;
-              const accent = SEAT_ACCENTS[SUBJECT_IDS.indexOf(targetId) % SEAT_ACCENTS.length];
+              const accent = getSubjectAccentColor(targetId);
               return (
                 <button
                   key={targetId}

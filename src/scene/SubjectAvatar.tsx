@@ -1,4 +1,5 @@
 import { Html } from '@react-three/drei';
+import { getSubjectAccentColor } from '../config/subjects';
 import {
   EndingOutcome,
   SceneMode,
@@ -20,8 +21,6 @@ interface SubjectAvatarProps {
   isJammed: boolean;
   endingOutcome: EndingOutcome | null;
 }
-
-const SEAT_ACCENTS = ['#f5b951', '#5ca8ff', '#a78bfa', '#4fd1a5', '#f46b78', '#38bdf8'];
 
 export function SubjectAvatar({
   config,
@@ -78,7 +77,7 @@ export function SubjectAvatar({
           ? '#ef4444'
           : isActiveSpeaker || state.isTyping
             ? '#ffd27d'
-            : SEAT_ACCENTS[config.seatIndex % SEAT_ACCENTS.length];
+            : getSubjectAccentColor(config.id);
 
   return (
     <group

@@ -1,5 +1,5 @@
 import { Check, Clock, Lock, X } from 'lucide-react';
-import { SUBJECT_IDS } from '../../config/subjects';
+import { SUBJECT_IDS, getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
 import { SubjectId, VoteMap } from '../../types/game';
 
@@ -17,8 +17,6 @@ interface VotingPanelProps {
   onCastVote: (targetId: SubjectId) => void;
   onClose: () => void;
 }
-
-const SEAT_ACCENTS = ['#f5b951', '#5ca8ff', '#a78bfa', '#4fd1a5', '#f46b78', '#38bdf8'];
 
 export function VotingPanel({
   open,
@@ -106,8 +104,7 @@ export function VotingPanel({
         {/* Clickable Player Cards Grid */}
         <div className={`grid gap-2 sm:gap-3 overflow-y-auto terminal-scroll pr-1 flex-1 min-h-0 ${gridColsClass}`}>
           {activeCards.map((subjectId) => {
-            const seatIndex = SUBJECT_IDS.indexOf(subjectId);
-            const accent = SEAT_ACCENTS[seatIndex % SEAT_ACCENTS.length];
+            const accent = getSubjectAccentColor(subjectId);
             const nickname = getDisplayName(subjectId);
             const initial = nickname.trim().charAt(0).toUpperCase() || '?';
             const shortCode = subjectId.replace('SUBJECT-', 'S-');

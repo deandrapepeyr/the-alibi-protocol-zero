@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Crosshair, Skull, ZapOff } from 'lucide-react';
-import { SUBJECT_IDS } from '../../config/subjects';
+import { getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
 import { PlayerRole, SceneMode, SubjectId } from '../../types/game';
 
@@ -14,8 +14,6 @@ interface MidnightKillOverlayProps {
   killTimer: number;
   onSelectKillTarget: (targetId: SubjectId) => void;
 }
-
-const SEAT_ACCENTS = ['#f5b951', '#5ca8ff', '#a78bfa', '#4fd1a5', '#f46b78', '#38bdf8'];
 
 export function MidnightKillOverlay({
   sceneMode,
@@ -56,7 +54,7 @@ export function MidnightKillOverlay({
             </div>
             <div className="max-h-60 overflow-y-auto terminal-scroll space-y-0.5">
               {crewTargets.map((targetId) => {
-                const accent = SEAT_ACCENTS[SUBJECT_IDS.indexOf(targetId) % SEAT_ACCENTS.length];
+                const accent = getSubjectAccentColor(targetId);
                 return (
                   <button
                     key={targetId}
