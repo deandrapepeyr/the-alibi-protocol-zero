@@ -106,6 +106,8 @@ function GlbAgentModel({
       rKnee: RigBoneEntry | null;
       lShoulder: RigBoneEntry | null;
       rShoulder: RigBoneEntry | null;
+      lElbow: RigBoneEntry | null;
+      rElbow: RigBoneEntry | null;
       spine: RigBoneEntry | null;
     } = {
       cog: null,
@@ -115,6 +117,8 @@ function GlbAgentModel({
       rKnee: null,
       lShoulder: null,
       rShoulder: null,
+      lElbow: null,
+      rElbow: null,
       spine: null,
     };
 
@@ -143,6 +147,10 @@ function GlbAgentModel({
         foundBones.lShoulder = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'R_shoulder_JNT_048' || /r_?shoulder|right_?arm$/i.test(n)) {
         foundBones.rShoulder = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'L_elbow_JNT_022' || (/l_?elbow|left_?forearm$/i.test(n) && !/_0$/.test(n))) {
+        foundBones.lElbow = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'R_elbow_JNT_049' || (/r_?elbow|right_?forearm$/i.test(n) && !/_0$/.test(n))) {
+        foundBones.rElbow = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'spine1_JNT_015' || /^spine1/i.test(n)) {
         foundBones.spine = { bone: child, restQuat: child.quaternion.clone() };
       }
@@ -317,13 +325,18 @@ function GlbAgentModel({
     const walkPhase = t * 10 + seedOffset;
 
     if (wb > 0.01 || jb > 0.01) {
-      const lThighPitch = Math.sin(walkPhase) * 0.48 * wb - 0.35 * jb;
-      const rThighPitch = -Math.sin(walkPhase) * 0.48 * wb - 0.22 * jb;
-      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.45 * wb + 0.48 * jb;
-      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.45 * wb + 0.35 * jb;
-      const lArmPitch = -Math.sin(walkPhase) * 0.36 * wb - 0.45 * jb;
-      const rArmPitch = Math.sin(walkPhase) * 0.36 * wb - 0.38 * jb;
-      const spinePitch = 0.06 * wb - 0.05 * jb;
+      const stride = Math.sin(walkPhase);
+      const lThighPitch = stride * 0.52 * wb - 0.35 * jb;
+      const rThighPitch = -stride * 0.52 * wb - 0.22 * jb;
+      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.48 * wb + 0.48 * jb;
+      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.48 * wb + 0.35 * jb;
+
+      // Expressive natural arm counter-swing + dynamic elbow curl on forward pump
+      const lArmPitch = -stride * 0.68 * wb - 0.62 * jb;
+      const rArmPitch = stride * 0.68 * wb - 0.52 * jb;
+      const lElbowPitch = -(0.28 + Math.max(0, -stride) * 0.48) * wb - 0.55 * jb;
+      const rElbowPitch = -(0.28 + Math.max(0, stride) * 0.48) * wb - 0.48 * jb;
+      const spinePitch = 0.07 * wb - 0.05 * jb;
 
       applyPitchFromRest(rigBones.spine, spinePitch, false);
       applyPitchFromRest(rigBones.lThigh, lThighPitch, false);
@@ -332,6 +345,8 @@ function GlbAgentModel({
       applyPitchFromRest(rigBones.rKnee, rKneePitch, false);
       applyPitchFromRest(rigBones.lShoulder, lArmPitch, false);
       applyPitchFromRest(rigBones.rShoulder, rArmPitch, false);
+      applyPitchFromRest(rigBones.lElbow, lElbowPitch, false);
+      applyPitchFromRest(rigBones.rElbow, rElbowPitch, false);
     }
 
     // Detect jump landing for responsive brief squash
