@@ -343,15 +343,15 @@ export function LobbyCharacterController({
       }
     }
 
-    let moveX = Math.abs(mobile.joyX) > 0.08 ? mobile.joyX : 0;
-    let moveZ = Math.abs(mobile.joyY) > 0.08 ? mobile.joyY : 0;
+    let moveX = Math.abs(mobile.joyX) > 0.04 ? mobile.joyX : 0;
+    let moveZ = Math.abs(mobile.joyY) > 0.04 ? mobile.joyY : 0;
     if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
     if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
     if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
     if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
 
     const mag = Math.hypot(moveX, moveZ);
-    const isMoving = mag > 0.08;
+    const isMoving = mag > 0.04;
     const cur = localLobbyTransformRef.current;
 
     let nextX = cur.x;

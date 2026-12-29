@@ -2,18 +2,16 @@ import { FormEvent, useState } from 'react';
 import {
   ArrowLeft,
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Play,
   Plus,
   Radio,
   Settings2,
   Users,
+  X,
 } from 'lucide-react';
 import { CATEGORY_LABELS, WordCategory } from '../../config/cases';
 import {
-  SUBJECT_IDS,
   getSaboteurCount,
   getTurnDurationSeconds,
 } from '../../config/subjects';
@@ -158,109 +156,132 @@ export function LobbyOverlay({
     );
   }
 
-  /* ================= STATE B: COMPACT COLLAPSIBLE FREE-ROAM TERRACE HUD ================= */
+  /* ================= STATE B: ULTRA-SLIM SINGLE-ROW FLOATING PILL + MODAL HOST SHEET ================= */
   return (
     <>
-      <aside className="fixed top-3 left-3 sm:top-4 sm:left-4 z-40 w-[calc(100%-4.5rem)] max-w-[275px] sm:max-w-[335px] font-sans">
-        <div className="rounded-2xl border border-white/12 bg-neutral-950/60 backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.75)] overflow-hidden">
-          {/* Compact Top Bar: Back Button + Room Code + Copy + Player Count */}
-          <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 sm:px-3 sm:py-2.5 border-b border-white/10 bg-black/25">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngine.playUiClick();
-                  onLeaveRoom();
-                }}
-                title="Back to Create / Join"
-                className="flex items-center gap-1 p-1.5 sm:px-2 sm:py-1.5 rounded-lg text-[11px] font-medium border border-white/10 bg-white/[0.05] text-neutral-300 hover:border-red-400/60 hover:text-red-200 hover:bg-red-950/40 transition-colors shrink-0"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Back</span>
-              </button>
+      {/* Single-row ultra-slim top pill — never blocks the 3D camera */}
+      <aside className="fixed top-3 left-3 right-12 sm:top-4 sm:left-4 sm:right-auto z-40 flex items-center pointer-events-none font-sans">
+        <div className="pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 sm:px-2.5 sm:py-1.5 rounded-full border border-white/12 bg-neutral-950/55 backdrop-blur-2xl shadow-xl max-w-full">
+          {/* Back icon */}
+          <button
+            type="button"
+            onClick={() => {
+              audioEngine.playUiClick();
+              onLeaveRoom();
+            }}
+            title="Keluar Room"
+            aria-label="Back to Create / Join"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center bg-white/[0.06] text-neutral-300 hover:bg-red-500/20 hover:text-red-200 transition-colors shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+          </button>
 
-              <div className="pl-0.5 min-w-0">
-                <span className="block text-[8px] sm:text-[9px] font-medium tracking-wider text-neutral-400 uppercase leading-none">
-                  Room
-                </span>
-                <span className="font-mono text-sm sm:text-lg font-bold tracking-[0.14em] sm:tracking-[0.22em] text-amber-300 leading-tight">
-                  {roomCode}
-                </span>
-              </div>
+          {/* Tap-to-copy Room Code */}
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            title="Salin Room Code"
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.1] transition-colors shrink-0 cursor-pointer"
+          >
+            <span className="font-mono text-xs sm:text-sm font-bold tracking-[0.14em] text-amber-300">
+              {roomCode}
+            </span>
+            {copied ? (
+              <Check className="w-3 h-3 text-emerald-400" />
+            ) : (
+              <Copy className="w-3 h-3 text-neutral-400" />
+            )}
+          </button>
 
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                title="Copy Room Code"
-                className="p-1.5 rounded-lg border border-white/10 bg-white/[0.04] text-neutral-300 hover:border-amber-400/60 hover:text-amber-200 transition-colors shrink-0"
-              >
-                {copied ? (
-                  <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
-                ) : (
-                  <Copy className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                )}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1 px-2 py-1 rounded-lg border border-white/10 bg-white/[0.04] text-[11px] sm:text-xs font-medium text-amber-200 shrink-0 tabular-nums">
-              <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
-              <span>{lobbyPlayers.length}/12</span>
-            </div>
+          {/* Player Count */}
+          <div className="inline-flex items-center gap-1 px-1.5 text-[11px] font-medium text-neutral-300 tabular-nums shrink-0">
+            <Users className="w-3 h-3 text-amber-400" />
+            <span>{lobbyPlayers.length}/12</span>
           </div>
 
-          {/* Primary Action Row: START PROTOCOL (requires >= 3 players) + HOST SETTINGS toggle */}
-          <div className="flex items-center gap-1.5 sm:gap-2 p-2 sm:p-2.5">
-            {isHost ? (
-              <button
-                type="button"
-                disabled={lobbyPlayers.length < 3}
-                onClick={() => {
-                  audioEngine.playUiConfirm();
-                  onStartProtocol();
-                }}
-                className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-[11px] sm:text-xs font-semibold tracking-wide uppercase bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_6px_20px_rgba(220,38,38,0.35)] transition-all disabled:opacity-45 disabled:from-neutral-700 disabled:to-neutral-700 disabled:shadow-none disabled:cursor-not-allowed cursor-pointer truncate"
-              >
-                <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
-                <span className="truncate">
-                  {lobbyPlayers.length < 3
-                    ? `MIN. 3 (${lobbyPlayers.length}/3)`
-                    : 'START PROTOCOL'}
-                </span>
-              </button>
-            ) : (
-              <div className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-medium border border-amber-500/25 bg-black/40 text-amber-300/90 truncate">
-                <Radio className="w-3 h-3 sm:w-3.5 sm:h-3.5 animate-pulse text-red-500 shrink-0" />
-                <span className="truncate">Waiting Host...</span>
-              </div>
-            )}
+          <span className="h-4 w-px bg-white/12 shrink-0" />
 
+          {/* Start / Waiting Pill */}
+          {isHost ? (
             <button
               type="button"
+              disabled={lobbyPlayers.length < 3}
               onClick={() => {
-                const next = !settingsExpanded;
-                audioEngine.playUiToggle(next);
-                setSettingsExpanded(next);
+                audioEngine.playUiConfirm();
+                onStartProtocol();
               }}
-              className={`flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-medium border transition-colors shrink-0 ${
-                settingsExpanded
-                  ? 'border-amber-400/60 bg-amber-500/20 text-amber-100'
-                  : 'border-white/12 bg-white/[0.04] text-neutral-300 hover:border-amber-400/45 hover:text-amber-200'
-              }`}
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-full text-[10px] sm:text-xs font-semibold tracking-wide uppercase bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_4px_16px_rgba(220,38,38,0.35)] transition-all disabled:opacity-45 disabled:from-neutral-700 disabled:to-neutral-700 disabled:shadow-none disabled:cursor-not-allowed cursor-pointer shrink-0"
             >
-              <Settings2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{isHost ? 'Host' : 'Players'}</span>
-              {settingsExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
+              <Play className="w-3 h-3 fill-current shrink-0" />
+              <span>
+                {lobbyPlayers.length < 3
+                  ? `MIN 3 (${lobbyPlayers.length}/3)`
+                  : 'START'}
+              </span>
             </button>
-          </div>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2 py-1 text-[10px] sm:text-xs font-medium text-amber-300/90 shrink-0">
+              <Radio className="w-3 h-3 animate-pulse text-red-400" />
+              <span className="hidden sm:inline">Waiting Host</span>
+            </span>
+          )}
 
-          {/* Collapsible Drawer: Presence Roster, Auto-Balance, Category, Joker */}
-          {settingsExpanded && (
-            <div className="px-2.5 pb-2.5 pt-2 sm:px-3 sm:pb-3 space-y-2.5 border-t border-white/10 max-h-[42dvh] overflow-y-auto terminal-scroll">
-              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-amber-500/20 bg-black/40 text-[11px]">
+          {/* Settings / Players Modal Trigger */}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !settingsExpanded;
+              audioEngine.playUiToggle(next);
+              setSettingsExpanded(next);
+            }}
+            title={isHost ? 'Pengaturan Host & Pemain' : 'Daftar Pemain'}
+            aria-label="Room settings and players"
+            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+              settingsExpanded
+                ? 'bg-amber-400/25 text-amber-200 border border-amber-400/50'
+                : 'bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white'
+            }`}
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </aside>
+
+      {/* Clean Centered Modal Sheet for Host Settings & Player List (never collides with joystick) */}
+      {settingsExpanded && (
+        <div
+          onClick={() => {
+            audioEngine.playUiToggle(false);
+            setSettingsExpanded(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm font-sans"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[330px] sm:max-w-[380px] max-h-[82dvh] flex flex-col rounded-2xl border border-white/12 bg-neutral-950/85 backdrop-blur-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 shrink-0">
+              <div className="flex items-center gap-2">
+                <Settings2 className="w-4 h-4 text-amber-400" />
+                <h3 className="text-sm font-semibold text-white">
+                  {isHost ? 'Host Settings & Players' : 'Players in Room'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiToggle(false);
+                  setSettingsExpanded(false);
+                }}
+                aria-label="Close settings"
+                className="w-7 h-7 rounded-full flex items-center justify-center bg-white/[0.06] text-neutral-300 hover:bg-white/[0.14] hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3.5 overflow-y-auto terminal-scroll">
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs">
                 <span className="text-neutral-400">Auto-Balance</span>
                 <span className="text-amber-300 font-semibold">
                   {getSaboteurCount(Math.max(3, lobbyPlayers.length))} Saboteur ·{' '}
@@ -268,37 +289,39 @@ export function LobbyOverlay({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-1 max-h-36 overflow-y-auto terminal-scroll pr-0.5">
-                {SUBJECT_IDS.map((subjectId) => {
-                  const occupant = lobbyPlayers.find((p) => p.subjectId === subjectId);
-                  const isMe = subjectId === localSubjectId;
-                  return (
-                    <div
-                      key={subjectId}
-                      className={`flex items-center justify-between px-2 py-1 rounded-md border text-[11px] ${
-                        occupant
-                          ? isMe
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
+                  Pemain ({lobbyPlayers.length}/12)
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto terminal-scroll pr-0.5">
+                  {lobbyPlayers.map((occupant) => {
+                    const isMe = occupant.subjectId === localSubjectId;
+                    return (
+                      <div
+                        key={occupant.subjectId}
+                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border text-xs ${
+                          isMe
                             ? 'border-amber-400/50 bg-amber-500/15 text-amber-100'
                             : 'border-white/10 bg-white/[0.04] text-neutral-200'
-                          : 'border-white/5 bg-black/25 text-neutral-600'
-                      }`}
-                    >
-                      <span className="truncate">
-                        {subjectId.replace('SUBJECT-', 'S-')}
-                        {occupant ? ` · ${occupant.nickname}` : ''}
-                      </span>
-                      {occupant?.isHost && (
-                        <span className="text-[9px] font-semibold text-red-400 ml-1 shrink-0">
-                          H
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
+                        }`}
+                      >
+                        <span className="truncate font-medium">{occupant.nickname}</span>
+                        {occupant.isHost && (
+                          <span className="text-[9px] font-bold text-red-400 ml-1 shrink-0">
+                            HOST
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {isHost && (
-                <div className="space-y-2">
+                <div className="space-y-2.5 pt-1 border-t border-white/10">
+                  <span className="block text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
+                    Kategori Kata
+                  </span>
                   <div className="grid grid-cols-2 gap-1.5">
                     {CATEGORIES.map((cat) => {
                       const active = selectedCategory === cat;
@@ -310,7 +333,7 @@ export function LobbyOverlay({
                             audioEngine.playUiClick();
                             onSelectCategory(cat);
                           }}
-                          className={`px-2 py-1.5 rounded-lg text-[10px] font-semibold tracking-wide uppercase border transition-all ${
+                          className={`px-2.5 py-2 rounded-xl text-[11px] font-semibold tracking-wide uppercase border transition-all cursor-pointer ${
                             active
                               ? 'border-amber-400 bg-amber-500/20 text-amber-100'
                               : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-amber-400/40'
@@ -329,7 +352,7 @@ export function LobbyOverlay({
                       audioEngine.playUiToggle(next);
                       onToggleJokerRole(next);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg border text-[11px] font-medium transition-all ${
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
                       enableJokerRole
                         ? 'border-fuchsia-400/60 bg-fuchsia-500/15 text-fuchsia-200'
                         : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-white/25'
@@ -341,12 +364,12 @@ export function LobbyOverlay({
                 </div>
               )}
             </div>
-          )}
+          </div>
         </div>
-      </aside>
+      )}
 
-      {/* Minimal Free-Roam Controls Hint Pill (bottom center, desktop) */}
-      <div className="pointer-events-none fixed bottom-4 inset-x-0 z-30 hidden sm:flex justify-center font-sans">
+      {/* Desktop-only Free-Roam Controls Hint (NEVER shown on touch/mobile devices) */}
+      <div className="pointer-events-none fixed bottom-4 inset-x-0 z-30 hidden [@media(pointer:fine)]:flex justify-center font-sans">
         <div className="px-4 py-1.5 rounded-full border border-white/12 bg-black/50 backdrop-blur-md text-[11px] tracking-wide text-neutral-300">
           <span className="font-semibold text-amber-300">WASD</span> Jalan &nbsp;·&nbsp;{' '}
           <span className="font-semibold text-amber-300">Space</span> Lompat &nbsp;·&nbsp;{' '}
