@@ -72,7 +72,9 @@ export function TerminalChat({
 
   return (
     <aside
-      className={`fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-30 w-[calc(100%-5.25rem)] max-w-[330px] sm:w-[390px] sm:max-w-none font-sans transition-all duration-500 pb-[env(safe-area-inset-bottom)] ${
+      className={`fixed left-3 sm:left-4 z-30 w-[calc(100%-5.25rem)] max-w-[330px] sm:w-[390px] sm:max-w-none font-sans transition-all duration-500 pb-[env(safe-area-inset-bottom)] ${
+        isSpectator ? 'bottom-36 [@media(pointer:fine)]:bottom-4' : 'bottom-3 sm:bottom-4'
+      } ${
         visible
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 translate-y-6 pointer-events-none'

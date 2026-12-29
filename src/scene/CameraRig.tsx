@@ -15,6 +15,7 @@ interface CameraRigProps {
   eyeRadius: number;
   sceneMode: SceneMode;
   isInLobbyFreeRoam: boolean;
+  isGhostFreeRoam?: boolean;
   localLobbyTransformRef: MutableRefObject<LobbyTransform>;
   introTimeline: IntroTimelineState;
   localSubjectId: SubjectId;
@@ -32,6 +33,7 @@ export function CameraRig({
   eyeRadius,
   sceneMode,
   isInLobbyFreeRoam,
+  isGhostFreeRoam = false,
   localLobbyTransformRef,
   introTimeline,
   localSubjectId,
@@ -104,6 +106,21 @@ export function CameraRig({
         THREE.MathUtils.clamp(p.z + 3.6, 9.4, 15.4)
       );
       desiredLookAt.current.set(p.x, p.y + 1.15, p.z - 0.6);
+    } else if (
+      isGhostFreeRoam &&
+      (sceneMode === 'main' || sceneMode === 'emergency' || sceneMode === 'midnight_kill')
+    ) {
+      // Eliminated Ghost Free-Roam follow camera inside the Midnight Penthouse!
+      const p = localLobbyTransformRef.current;
+      const radialLen = Math.hypot(p.x, p.z) || 1;
+      const outX = (p.x / radialLen) * 2.1;
+      const outZ = (p.z / radialLen) * 2.1;
+      desiredPos.current.set(
+        THREE.MathUtils.clamp(p.x + outX * 0.55 + 0.5, -5.45, 5.45),
+        2.4 + p.y * 0.35,
+        THREE.MathUtils.clamp(p.z + Math.max(1.8, outZ * 0.65), -5.2, 5.45)
+      );
+      desiredLookAt.current.set(p.x * 0.65, p.y + 1.15, p.z * 0.65);
     } else if (sceneMode === 'lobby') {
       // Scenic Outdoor Rooftop Terrace preview facing the glowing VIP glass doors
       desiredPos.current.set(

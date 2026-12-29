@@ -21,6 +21,7 @@ export interface MobileLobbyInput {
 }
 
 interface LobbyCharacterControllerProps {
+  mode?: 'lobby' | 'ghost';
   lobbyPlayers: LobbyPlayer[];
   lobbyBubbles: LobbyBubbleMap;
   localSubjectId: SubjectId;
@@ -42,7 +43,23 @@ const TERRACE_MAX_X = 5.45;
 const TERRACE_MIN_Z = 7.05;
 const TERRACE_MAX_Z = 14.75;
 
-function getSpawnPoint(index: number, total: number, _tableRadius: number): [number, number] {
+// Interior Midnight Penthouse free-roam bounds for eliminated Ghost players
+const PENTHOUSE_MIN_X = -5.3;
+const PENTHOUSE_MAX_X = 5.3;
+const PENTHOUSE_MIN_Z = -5.3;
+const PENTHOUSE_MAX_Z = 5.35;
+
+function getSpawnPoint(
+  index: number,
+  total: number,
+  tableRadius: number,
+  mode: 'lobby' | 'ghost' = 'lobby'
+): [number, number] {
+  if (mode === 'ghost') {
+    const angle = (index * Math.PI * 2) / Math.max(1, total) + Math.PI * 0.15;
+    const r = Math.min(4.8, tableRadius + 2.35);
+    return [Math.sin(angle) * r, Math.cos(angle) * r];
+  }
   const count = Math.max(1, total);
   const spread = Math.min(3.4, 1.15 * (count - 1));
   const row = Math.floor(index / 4);
@@ -63,6 +80,7 @@ function lerpAngle(current: number, target: number, alpha: number): number {
 
 interface RoamingAvatarMeshProps {
   player: LobbyPlayer;
+  mode: 'lobby' | 'ghost';
   bubbleText?: string;
   isLocal: boolean;
   spawnIndex: number;
@@ -74,6 +92,7 @@ interface RoamingAvatarMeshProps {
 
 function RoamingAvatarMesh({
   player,
+  mode,
   bubbleText,
   isLocal,
   spawnIndex,
@@ -82,6 +101,7 @@ function RoamingAvatarMesh({
   localLobbyTransformRef,
   remoteLobbyTransformsRef,
 }: RoamingAvatarMeshProps) {
+  const isGhost = mode === 'ghost';
   const groupRef = useRef<THREE.Group>(null);
   const floorRingRef = useRef<THREE.Mesh>(null);
   const emoteRingRef = useRef<THREE.Mesh>(null);
@@ -92,8 +112,8 @@ function RoamingAvatarMesh({
   const animFlagsRef = useRef(animFlags);
 
   const [spawnX, spawnZ] = useMemo(
-    () => getSpawnPoint(spawnIndex, totalPlayers, tableRadius),
-    [spawnIndex, tableRadius, totalPlayers]
+    () => getSpawnPoint(spawnIndex, totalPlayers, tableRadius, mode),
+    [mode, spawnIndex, tableRadius, totalPlayers]
   );
 
   const smoothState = useRef({
@@ -103,8 +123,8 @@ function RoamingAvatarMesh({
     rotY: Math.PI, // Facing the VIP glass entrance doors (-Z)
   });
 
-  // Canonical per-subject color so EVERY player sees identical character colors!
-  const accentColor = getSubjectAccentColor(player.subjectId);
+  // Canonical per-subject color (or spectral icy-cyan for Ghost mode)
+  const accentColor = isGhost ? '#7dd3fc' : getSubjectAccentColor(player.subjectId);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -168,9 +188,10 @@ function RoamingAvatarMesh({
     }
 
     if (groupRef.current) {
+      const ghostHover = isGhost ? 0.16 + Math.sin(t * 2.6 + spawnIndex) * 0.055 : 0;
       groupRef.current.position.set(
         smoothState.current.x,
-        smoothState.current.y,
+        smoothState.current.y + ghostHover,
         smoothState.current.z
       );
       groupRef.current.rotation.y = smoothState.current.rotY;
@@ -210,14 +231,23 @@ function RoamingAvatarMesh({
       position={[spawnX, 0, spawnZ]}
       name={`lobby-avatar-${player.subjectId}`}
     >
-      {/* Sleek Cyberpunk / Noir Operative Character */}
+      {/* Sleek Cyberpunk / Noir Operative Character (spectral ghost aura when eliminated) */}
       <OperativeCharacter
         accentColor={accentColor}
         pose="standing"
         isMoving={animFlags.isMoving}
         isJumping={animFlags.isJumping}
+        isEliminated={isGhost}
         seedOffset={spawnIndex * 1.3}
       />
+
+      {/* Spectral Ghost Halo Ring when floating as eliminated Crew */}
+      {isGhost && (
+        <mesh position={[0, 1.05, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.36, 0.015, 10, 32]} />
+          <meshBasicMaterial color="#7dd3fc" transparent opacity={0.45} />
+        </mesh>
+      )}
 
       {/* Base subtle neon floor ring */}
       <mesh ref={floorRingRef} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -246,13 +276,13 @@ function RoamingAvatarMesh({
             />
             <span
               className={`text-[9px] font-medium tracking-[0.1em] ${
-                isLocal ? 'text-amber-200' : 'text-neutral-200'
+                isGhost ? 'text-sky-200' : isLocal ? 'text-amber-200' : 'text-neutral-200'
               }`}
             >
               {player.nickname}
             </span>
             <span className="text-[8px] text-neutral-500">
-              {player.subjectId.replace('SUBJECT-', 'S-')}
+              {isGhost ? 'GHOST' : player.subjectId.replace('SUBJECT-', 'S-')}
             </span>
           </div>
         </div>
@@ -262,6 +292,7 @@ function RoamingAvatarMesh({
 }
 
 export function LobbyCharacterController({
+  mode = 'lobby',
   lobbyPlayers,
   lobbyBubbles,
   localSubjectId,
@@ -281,7 +312,12 @@ export function LobbyCharacterController({
       0,
       lobbyPlayers.findIndex((p) => p.subjectId === localSubjectId)
     );
-    const [sx, sz] = getSpawnPoint(myIndex, Math.max(1, lobbyPlayers.length), tableRadius);
+    const [sx, sz] = getSpawnPoint(
+      myIndex,
+      Math.max(1, lobbyPlayers.length),
+      tableRadius,
+      mode
+    );
     const initial: LobbyTransform = {
       x: sx,
       y: 0,
@@ -294,7 +330,7 @@ export function LobbyCharacterController({
     localLobbyTransformRef.current = initial;
     onUpdateLocalTransform(initial, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localSubjectId]);
+  }, [localSubjectId, mode]);
 
   useEffect(() => {
     const isTypingInInput = (target: EventTarget | null) => {
@@ -398,14 +434,29 @@ export function LobbyCharacterController({
       nextRotY = lerpAngle(cur.rotY, desiredRotY, 1 - Math.exp(-dt * 12));
     }
 
-    // Outdoor Rooftop Terrace wall & glass railing bounds (stay outside the z=6.0 VIP doors!)
-    nextX = THREE.MathUtils.clamp(nextX, TERRACE_MIN_X, TERRACE_MAX_X);
-    nextZ = THREE.MathUtils.clamp(nextZ, TERRACE_MIN_Z, TERRACE_MAX_Z);
+    if (mode === 'ghost') {
+      // Interior Midnight Penthouse bounds (free-roam around the interrogation room!)
+      nextX = THREE.MathUtils.clamp(nextX, PENTHOUSE_MIN_X, PENTHOUSE_MAX_X);
+      nextZ = THREE.MathUtils.clamp(nextZ, PENTHOUSE_MIN_Z, PENTHOUSE_MAX_Z);
 
-    // Keep players from walking through the 2 side lounge sofas (|x| > 3.85, z in [9.2, 12.8])
-    if (nextZ > 9.15 && nextZ < 12.85) {
-      if (nextX < -3.85) nextX = -3.85;
-      if (nextX > 3.85) nextX = 3.85;
+      // Keep ghost from clipping straight through the center table
+      const minTableDist = tableRadius + 0.45;
+      const distFromCenter = Math.hypot(nextX, nextZ);
+      if (distFromCenter < minTableDist && distFromCenter > 0.001) {
+        const push = minTableDist / distFromCenter;
+        nextX *= push;
+        nextZ *= push;
+      }
+    } else {
+      // Outdoor Rooftop Terrace wall & glass railing bounds (stay outside the z=6.0 VIP doors!)
+      nextX = THREE.MathUtils.clamp(nextX, TERRACE_MIN_X, TERRACE_MAX_X);
+      nextZ = THREE.MathUtils.clamp(nextZ, TERRACE_MIN_Z, TERRACE_MAX_Z);
+
+      // Keep players from walking through the 2 side lounge sofas (|x| > 3.85, z in [9.2, 12.8])
+      if (nextZ > 9.15 && nextZ < 12.85) {
+        if (nextX < -3.85) nextX = -3.85;
+        if (nextX > 3.85) nextX = 3.85;
+      }
     }
 
     let nextY = cur.y;
@@ -447,12 +498,13 @@ export function LobbyCharacterController({
   });
 
   return (
-    <group name="lobby-free-roam-characters">
+    <group name={mode === 'ghost' ? 'ghost-free-roam-characters' : 'lobby-free-roam-characters'}>
       {lobbyPlayers.map((player, idx) => (
         <RoamingAvatarMesh
           key={player.subjectId}
+          mode={mode}
           player={player}
-          bubbleText={lobbyBubbles[player.subjectId]?.text}
+          bubbleText={mode === 'lobby' ? lobbyBubbles[player.subjectId]?.text : undefined}
           isLocal={player.subjectId === localSubjectId}
           spawnIndex={idx}
           totalPlayers={lobbyPlayers.length}

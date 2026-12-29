@@ -105,6 +105,7 @@ export function App() {
     startNextRound,
     newProtocolPlayAgain,
     isInLobbyFreeRoam,
+    isGhostFreeRoam,
     localLobbyTransformRef,
     remoteLobbyTransformsRef,
     updateLocalLobbyTransform,
@@ -177,6 +178,7 @@ export function App() {
       <BunkerScene
         sceneMode={sceneMode}
         isInLobbyFreeRoam={isInLobbyFreeRoam}
+        isGhostFreeRoam={isGhostFreeRoam}
         lobbyPlayers={lobbyPlayers}
         lobbyBubbles={lobbyBubbles}
         localLobbyTransformRef={localLobbyTransformRef}
@@ -384,9 +386,9 @@ export function App() {
         onAuthorize={handleAuthorizeAdmin}
         onClose={() => setAdminMonitorOpen(false)}
       />
-      {/* Touch-Only Mobile Controls for Interactive 3D Lobby Free-Roam */}
+      {/* Touch-Only Mobile Controls for Lobby Free-Roam & Eliminated Ghost Free-Roam */}
       <MobileLobbyControls
-        visible={isInLobbyFreeRoam}
+        visible={isInLobbyFreeRoam || isGhostFreeRoam}
         mobileInputRef={mobileInputRef}
       />
 

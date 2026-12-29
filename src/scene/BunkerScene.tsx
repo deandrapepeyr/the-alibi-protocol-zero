@@ -28,6 +28,7 @@ import { SubjectAvatar } from './SubjectAvatar';
 interface BunkerSceneProps {
   sceneMode: SceneMode;
   isInLobbyFreeRoam: boolean;
+  isGhostFreeRoam: boolean;
   lobbyPlayers: LobbyPlayer[];
   lobbyBubbles: LobbyBubbleMap;
   localLobbyTransformRef: MutableRefObject<LobbyTransform>;
@@ -50,6 +51,7 @@ interface BunkerSceneProps {
 export function BunkerScene({
   sceneMode,
   isInLobbyFreeRoam,
+  isGhostFreeRoam,
   lobbyPlayers,
   lobbyBubbles,
   localLobbyTransformRef,
@@ -178,7 +180,25 @@ export function BunkerScene({
           {/* Interactive 3D Free-Roam Lobby Characters */}
           {isInLobbyFreeRoam && (
             <LobbyCharacterController
+              mode="lobby"
               lobbyPlayers={lobbyPlayers}
+              lobbyBubbles={lobbyBubbles}
+              localSubjectId={localSubjectId}
+              tableRadius={tableMetrics.tableRadius}
+              localLobbyTransformRef={localLobbyTransformRef}
+              remoteLobbyTransformsRef={remoteLobbyTransformsRef}
+              mobileInputRef={mobileInputRef}
+              onUpdateLocalTransform={onUpdateLocalLobbyTransform}
+            />
+          )}
+
+          {/* Eliminated Ghost Free-Roam inside Midnight Penthouse (visible ONLY to eliminated Ghosts) */}
+          {isGhostFreeRoam && (
+            <LobbyCharacterController
+              mode="ghost"
+              lobbyPlayers={lobbyPlayers.filter((p) =>
+                eliminatedSubjectIds.includes(p.subjectId)
+              )}
               lobbyBubbles={lobbyBubbles}
               localSubjectId={localSubjectId}
               tableRadius={tableMetrics.tableRadius}
@@ -201,6 +221,7 @@ export function BunkerScene({
             eyeRadius={tableMetrics.eyeRadius}
             sceneMode={sceneMode}
             isInLobbyFreeRoam={isInLobbyFreeRoam}
+            isGhostFreeRoam={isGhostFreeRoam}
             localLobbyTransformRef={localLobbyTransformRef}
             introTimeline={introTimeline}
             localSubjectId={localSubjectId}

@@ -793,6 +793,8 @@ export function useMultiplayerGame() {
       setEndingOutcome(outcome);
       setSpotlightTarget(outcome.accusedSubjectId);
       setVotingOpen(false);
+      setVotingReady(false);
+      setVotingCountdown(null);
       setSceneMode('reveal');
 
       setIntroTimeline((prev) => ({
@@ -850,6 +852,8 @@ export function useMultiplayerGame() {
 
       setEliminatedSubjectIds(nextEliminated);
       setVotingOpen(false);
+      setVotingReady(false);
+      setVotingCountdown(null);
       setVotingTimeLeft(30);
       setResolveCountdown(null);
       hasResolvedVoteRef.current = false;
@@ -899,6 +903,8 @@ export function useMultiplayerGame() {
     audioEngine.playWrongVoteImpact();
 
     setVotingOpen(false);
+    setVotingReady(false);
+    setVotingCountdown(null);
     setVotingTimeLeft(30);
     setResolveCountdown(null);
     hasResolvedVoteRef.current = false;
@@ -986,6 +992,8 @@ export function useMultiplayerGame() {
 
       const nickname = getNicknameForSubject(votedOutId);
       setVotingOpen(false);
+      setVotingReady(false);
+      setVotingCountdown(null);
       setVotingTimeLeft(30);
       setResolveCountdown(null);
       hasResolvedVoteRef.current = false;
@@ -1099,6 +1107,9 @@ export function useMultiplayerGame() {
       setEliminatedSubjectIds(nextEliminated);
       setSpotlightTarget(victimId);
       setKillAnnouncement(null);
+      setVotingOpen(false);
+      setVotingReady(false);
+      setVotingCountdown(null);
       setSceneMode('kill_reveal');
       setCinematicEvent({
         type: 'kill_reveal',
@@ -1161,6 +1172,9 @@ export function useMultiplayerGame() {
         const nextCycle = cycleRef.current + 1;
         const turnSeconds = getTurnDurationSeconds(activeSeatsRef.current.length);
         setCycle(nextCycle);
+        setVotingOpen(false);
+        setVotingReady(false);
+        setVotingCountdown(null);
         setSceneMode('main');
         setVotes({});
         setVotesRevealed(false);
@@ -2426,6 +2440,7 @@ export function useMultiplayerGame() {
   useEffect(() => {
     if (
       sceneMode !== 'main' ||
+      turnRound < 2 ||
       !votingReady ||
       votingOpen ||
       votingCountdown === null
@@ -2754,8 +2769,13 @@ export function useMultiplayerGame() {
     startNextRound,
     newProtocolPlayAgain,
 
-    // Interactive 3D Lobby Free-Roam Transforms & Waiting Room Chat/Emotes
+    // Interactive 3D Lobby Free-Roam Transforms, Ghost Free-Roam & Waiting Room Chat/Emotes
     isInLobbyFreeRoam: sceneMode === 'lobby' && roomCode !== null,
+    isGhostFreeRoam:
+      isSpectator &&
+      (sceneMode === 'main' ||
+        sceneMode === 'emergency' ||
+        sceneMode === 'midnight_kill'),
     localLobbyTransformRef,
     remoteLobbyTransformsRef,
     updateLocalLobbyTransform,
