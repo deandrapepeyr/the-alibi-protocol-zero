@@ -12,7 +12,7 @@ interface MidnightKillOverlayProps {
   isSpectator: boolean;
   aliveSeats: SubjectId[];
   killTimer: number;
-  onSelectKillTarget: (targetId: SubjectId) => void;
+  onSelectKillTarget: (targetId: SubjectId | null) => void;
 }
 
 export function MidnightKillOverlay({
@@ -77,6 +77,19 @@ export function MidnightKillOverlay({
                   </button>
                 );
               })}
+            </div>
+            <div className="pt-1 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  setPickerOpen(false);
+                  onSelectKillTarget(null);
+                }}
+                className="w-full py-2 rounded-xl text-[11px] font-medium text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100 transition-colors cursor-pointer"
+              >
+                Lewati (Jangan Kill)
+              </button>
             </div>
           </div>
         )}

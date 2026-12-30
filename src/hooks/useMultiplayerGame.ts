@@ -1175,7 +1175,7 @@ export function useMultiplayerGame() {
   );
 
   const applySaboteurKillResult = useCallback(
-    (victimId: SubjectId) => {
+    (victimId: SubjectId | null) => {
       if (killResolvedRef.current) return;
       killResolvedRef.current = true;
 
@@ -1184,6 +1184,84 @@ export function useMultiplayerGame() {
       }
 
       audioEngine.stopMidnightHeartbeat();
+
+      // Impostor chose NOT to kill (or timed out) — zero elimination, resume smoothly to next Cycle!
+      if (!victimId) {
+        audioEngine.playUiConfirm();
+        setKillAnnouncement(null);
+        setVotingOpen(false);
+        setVotingReady(false);
+        setVotingCountdown(null);
+        setSceneMode('main');
+        setCinematicEvent({
+          type: 'vote_tied',
+          nickname: 'NO ONE ELIMINATED',
+          subtitle: 'TIDAK ADA KORBAN MALAM INI',
+        });
+
+        appendMessage({
+          id: `midnight-skip-${Date.now()}`,
+          sender: 'SYSTEM',
+          text: '[MIDNIGHT] Lampu kembali menyala — tidak ada korban malam ini.',
+          timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+        });
+
+        cinematicTimeoutRef.current = window.setTimeout(() => {
+          setCinematicEvent(null);
+          const remainingAlive = activeSeatsRef.current.filter(
+            (id) => !eliminatedRef.current.includes(id)
+          );
+          const nextCycle = cycleRef.current + 1;
+          const turnSeconds = getTurnDurationSeconds(
+            activeSeatsRef.current.length,
+            turnTimerPresetRef.current
+          );
+          setCycle(nextCycle);
+          setVotingOpen(false);
+          setVotingReady(false);
+          setVotingCountdown(null);
+          setSceneMode('main');
+          setVotes({});
+          setVotesRevealed(false);
+          setSkipSkillUsed(false);
+          setSkippedSubjectId(null);
+          setJammedSubjectId(null);
+          jamProcessedForTurnRef.current = null;
+
+          if (isHostRef.current) {
+            const nextWordPair = pickNextSessionCase(
+              selectedCategoryRef.current,
+              activeCaseRef.current.id
+            );
+            setActiveCase(nextWordPair);
+            setWordRevealPulseId((n) => n + 1);
+            broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
+
+            const shuffledNext = shuffleSubjects(remainingAlive);
+            const nextTurnPayload: TurnChangePayload = {
+              turnOrder: shuffledNext,
+              activeTurnSubjectId: shuffledNext[0] ?? null,
+              turnTimer: turnSeconds,
+              turnRound: 1,
+              totalTurnsCompleted: 0,
+              votingReady: false,
+            };
+            applyTurnState(nextTurnPayload, false);
+            broadcastEvent('turn:change', nextTurnPayload as unknown as Record<string, unknown>);
+          }
+
+          appendMessage({
+            id: `cycle-start-${nextCycle}-${Date.now()}`,
+            sender: 'SYSTEM',
+            text: `CYCLE ${nextCycle} DIMULAI — ${
+              isSceneCase(activeCaseRef.current) ? 'SCENE RAHASIA' : 'KATA RAHASIA'
+            } BARU DIBAGIKAN (${remainingAlive.length} PEMAIN TERSISA, IMPOSTOR TETAP SAMA).`,
+            timestamp: formatElapsedTime((performance.now() - sessionStartRef.current) / 1000),
+          });
+        }, 2600);
+        return;
+      }
+
       audioEngine.playKillImpact();
 
       const nextEliminated = eliminatedRef.current.includes(victimId)
@@ -1494,9 +1572,9 @@ export function useMultiplayerGame() {
     [applyEndingReveal, applyVoteTiedCutscene, applyWrongVoteCutscene, broadcastEvent]
   );
 
-  // Saboteur triggers kill during MIDNIGHT_KILL
+  // Saboteur triggers kill (or skips with null) during MIDNIGHT_KILL
   const executeSaboteurKill = useCallback(
-    (victimId: SubjectId) => {
+    (victimId: SubjectId | null) => {
       if (sceneModeRef.current !== 'midnight_kill' || killResolvedRef.current) return;
       applySaboteurKillResult(victimId);
       broadcastEvent('saboteur:kill', { victimId });
@@ -2001,8 +2079,8 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'saboteur:kill' }, ({ payload }) => {
-        const { victimId } = payload as { victimId: SubjectId };
-        applySaboteurKillResult(victimId);
+        const { victimId } = payload as { victimId: SubjectId | null };
+        applySaboteurKillResult(victimId ?? null);
       });
 
       channel.on('broadcast', { event: 'scene:main' }, () => {
@@ -2851,7 +2929,7 @@ export function useMultiplayerGame() {
     };
   }, [broadcastEvent, effectiveVotesRevealed, resolveAndBroadcastEnding, sceneMode, votingOpen]);
 
-  // MIDNIGHT_KILL 15s countdown timer (auto-picks random living Crew if Saboteur times out)
+  // MIDNIGHT_KILL 15s countdown timer (if Impostor doesn't kill, skip peacefully — NO random auto-kill!)
   useEffect(() => {
     if (sceneMode !== 'midnight_kill' || killAnnouncement) return;
 
@@ -2859,16 +2937,7 @@ export function useMultiplayerGame() {
       setKillTimer((prev) => {
         if (prev <= 1) {
           if (isHostRef.current && !killResolvedRef.current) {
-            const livingCrew = activeSeatsRef.current.filter(
-              (id) =>
-                !eliminatedRef.current.includes(id) &&
-                !saboteurSubjectIdsRef.current.includes(id)
-            );
-            const fallbackVictim =
-              livingCrew[Math.floor(Math.random() * livingCrew.length)];
-            if (fallbackVictim) {
-              executeSaboteurKill(fallbackVictim);
-            }
+            executeSaboteurKill(null);
           }
           return 0;
         }
