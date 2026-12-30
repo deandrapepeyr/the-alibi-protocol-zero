@@ -139,6 +139,7 @@ export function useMultiplayerGame() {
   const [turnTimerPreset, setTurnTimerPreset] = useState<TurnTimerPreset>(45);
   const [enableJokerRole, setEnableJokerRole] = useState<boolean>(false);
   const [isPublicRoom, setIsPublicRoom] = useState<boolean>(true);
+  const [devForcedRole, setDevForcedRole] = useState<PlayerRole | null>(null);
 
   // Secret Word Pair, Multi-Cycle, Multi-Saboteur, Joker & Elimination State
   const [activeCase, setActiveCase] = useState<WordPairCase>(WORD_PAIR_CASES[0]);
@@ -290,6 +291,7 @@ export function useMultiplayerGame() {
   const lastMoveBroadcastMsRef = useRef<number>(0);
   const lobbyBubbleTimersRef = useRef<Partial<Record<SubjectId, number>>>({});
   const lockedSeatByClientIdRef = useRef<Record<string, SubjectId>>({});
+  const devBotsRef = useRef<LobbyPlayer[]>([]);
 
   const isHostRef = useRef(isHost);
   const localSubjectIdRef = useRef(localSubjectId);
@@ -1618,6 +1620,7 @@ export function useMultiplayerGame() {
     setLobbyBubbles({});
     setNicknamesBySubject({});
     lockedSeatByClientIdRef.current = {};
+    devBotsRef.current = [];
     usedCaseIdsRef.current = [];
     usedWordsRef.current = [];
     usedEventsRef.current = [];
@@ -1788,7 +1791,30 @@ export function useMultiplayerGame() {
           };
         });
 
-        setLobbyPlayers(mapped);
+        // Preserve any Dev Sandbox simulated bots alongside real Presence players (up to 12 seats total)
+        const mergedWithBots: LobbyPlayer[] = [...mapped];
+        if (devBotsRef.current.length > 0) {
+          for (const bot of devBotsRef.current) {
+            if (mergedWithBots.length >= SUBJECT_IDS.length) break;
+            const lockedBotSeat = inActiveMatch
+              ? lockedSeatByClientIdRef.current[bot.clientId]
+              : undefined;
+            const botSeat =
+              lockedBotSeat && !usedSeats.has(lockedBotSeat)
+                ? lockedBotSeat
+                : SUBJECT_IDS.find((id) => !usedSeats.has(id));
+            if (!botSeat) break;
+            usedSeats.add(botSeat);
+            mergedWithBots.push({
+              ...bot,
+              subjectId: botSeat,
+              isHost: false,
+              isSimulated: true,
+            });
+          }
+        }
+
+        setLobbyPlayers(mergedWithBots);
 
         const me = mapped.find((p) => p.clientId === clientId);
         if (me) {
@@ -1799,8 +1825,8 @@ export function useMultiplayerGame() {
         }
 
         // If a player disconnects mid-game, remove them cleanly from activeSeats, turnOrder, votes, & 3D table!
-        if (inActiveMatch && mapped.length > 0) {
-          const presentSeats = new Set<SubjectId>(mapped.map((p) => p.subjectId));
+        if (inActiveMatch && mergedWithBots.length > 0) {
+          const presentSeats = new Set<SubjectId>(mergedWithBots.map((p) => p.subjectId));
           const disconnectedSeats = activeSeatsRef.current.filter(
             (id) => !presentSeats.has(id)
           );
@@ -2285,11 +2311,27 @@ export function useMultiplayerGame() {
     const shuffledOrder = shuffleSubjects(seats);
     const chosenCase = pickNextSessionCase(selectedCategory);
     const saboteurCount = getSaboteurCount(seats.length);
-    const chosenSaboteurs = shuffleSubjects(seats).slice(0, saboteurCount);
+    const mySeat = currentPlayers.find((p) => p.clientId === clientId)?.subjectId ?? localSubjectId;
 
+    let chosenSaboteurs = shuffleSubjects(seats).slice(0, saboteurCount);
     let chosenJoker: SubjectId | null = null;
-    if (enableJokerRole && seats.length >= 4) {
-      const nonSaboteur = seats.filter((id) => !chosenSaboteurs.includes(id));
+
+    if (devForcedRole === 'SABOTEUR') {
+      const others = shuffleSubjects(seats.filter((id) => id !== mySeat));
+      chosenSaboteurs = [mySeat, ...others.slice(0, Math.max(0, saboteurCount - 1))];
+    } else if (devForcedRole === 'CREW') {
+      const others = shuffleSubjects(seats.filter((id) => id !== mySeat));
+      chosenSaboteurs = others.slice(0, Math.min(saboteurCount, others.length));
+    } else if (devForcedRole === 'JOKER') {
+      const others = shuffleSubjects(seats.filter((id) => id !== mySeat));
+      chosenSaboteurs = others.slice(0, Math.min(saboteurCount, others.length));
+      chosenJoker = mySeat;
+    }
+
+    if (!chosenJoker && enableJokerRole && seats.length >= 4) {
+      const nonSaboteur = seats.filter(
+        (id) => !chosenSaboteurs.includes(id) && (devForcedRole !== 'CREW' || id !== mySeat)
+      );
       chosenJoker = nonSaboteur[Math.floor(Math.random() * nonSaboteur.length)] ?? null;
     }
 
@@ -2348,11 +2390,27 @@ export function useMultiplayerGame() {
 
     const shuffledOrder = shuffleSubjects(seats);
     const saboteurCount = getSaboteurCount(seats.length);
-    const chosenSaboteurs = shuffleSubjects(seats).slice(0, saboteurCount);
+    const mySeat = currentPlayers.find((p) => p.clientId === clientId)?.subjectId ?? localSubjectId;
 
+    let chosenSaboteurs = shuffleSubjects(seats).slice(0, saboteurCount);
     let chosenJoker: SubjectId | null = null;
-    if (enableJokerRole && seats.length >= 4) {
-      const nonSaboteur = seats.filter((id) => !chosenSaboteurs.includes(id));
+
+    if (devForcedRole === 'SABOTEUR') {
+      const others = shuffleSubjects(seats.filter((id) => id !== mySeat));
+      chosenSaboteurs = [mySeat, ...others.slice(0, Math.max(0, saboteurCount - 1))];
+    } else if (devForcedRole === 'CREW') {
+      const others = shuffleSubjects(seats.filter((id) => id !== mySeat));
+      chosenSaboteurs = others.slice(0, Math.min(saboteurCount, others.length));
+    } else if (devForcedRole === 'JOKER') {
+      const others = shuffleSubjects(seats.filter((id) => id !== mySeat));
+      chosenSaboteurs = others.slice(0, Math.min(saboteurCount, others.length));
+      chosenJoker = mySeat;
+    }
+
+    if (!chosenJoker && enableJokerRole && seats.length >= 4) {
+      const nonSaboteur = seats.filter(
+        (id) => !chosenSaboteurs.includes(id) && (devForcedRole !== 'CREW' || id !== mySeat)
+      );
       chosenJoker = nonSaboteur[Math.floor(Math.random() * nonSaboteur.length)] ?? null;
     }
 
@@ -2662,8 +2720,8 @@ export function useMultiplayerGame() {
         targetId,
       });
 
-      // In offline solo mode, let simulated living seats lock their votes too so Hidden Vote reveal works!
-      if (connectionMode === 'offline') {
+      // Let any simulated bots (Offline mode OR Dev Sandbox bots) cast their votes automatically!
+      if (isHostRef.current) {
         const simVoters = lobbyPlayersRef.current.filter(
           (p) =>
             p.isSimulated &&
@@ -2684,7 +2742,12 @@ export function useMultiplayerGame() {
               votesRef.current = next;
               return next;
             });
-          }, 600 + idx * 450);
+            broadcastEvent('vote:cast', {
+              voterId: sim.subjectId,
+              voterClientId: sim.clientId,
+              targetId: pick,
+            });
+          }, 450 + idx * 250);
           soloSimTimerRef.current.push(timer);
         });
       }
@@ -3010,9 +3073,9 @@ export function useMultiplayerGame() {
     return () => window.clearInterval(intervalId);
   }, [executeSaboteurKill, killAnnouncement, sceneMode]);
 
-  // Offline Solo Test: if all living Saboteurs are simulated in MIDNIGHT_KILL, auto-pick a Crew target after 3.5s
+  // Simulated Bots in MIDNIGHT_KILL (Offline OR Dev Sandbox): if all living Saboteurs are bots, auto-pick a Crew target
   useEffect(() => {
-    if (sceneMode !== 'midnight_kill' || connectionMode === 'realtime' || killAnnouncement) {
+    if (sceneMode !== 'midnight_kill' || !isHostRef.current || killAnnouncement) {
       return;
     }
     const livingSaboteurs = saboteurSubjectIds.filter(
@@ -3049,18 +3112,18 @@ export function useMultiplayerGame() {
     sceneMode,
   ]);
 
-  // Optional Solo-Offline fallback for simulated seats during discussion turns
+  // Simulated Bots during discussion turns (works in Offline mode AND Dev Sandbox in Realtime rooms!)
   useEffect(() => {
     if (
       sceneMode !== 'main' ||
       votingReady ||
       !activeTurnSubjectId ||
       jammedSubjectId === activeTurnSubjectId ||
-      skippedSubjectId === activeTurnSubjectId
+      skippedSubjectId === activeTurnSubjectId ||
+      !isHostRef.current
     ) {
       return;
     }
-    if (connectionMode === 'realtime') return;
 
     const turnOccupant = lobbyPlayers.find((p) => p.subjectId === activeTurnSubjectId);
     if (!turnOccupant?.isSimulated) return;
@@ -3175,6 +3238,167 @@ export function useMultiplayerGame() {
     return () => window.clearTimeout(timerId);
   }, [sceneMode, typingSubjects.length]);
 
+  // Dev Sandbox: Add up to 11 simulated bots (max 12 players total including Dev)
+  const devAddBots = useCallback((count: number) => {
+    const current = lobbyPlayersRef.current;
+    const usedSeats = new Set<SubjectId>(current.map((p) => p.subjectId));
+    const existingBotNumbers = new Set(
+      current
+        .filter((p) => p.isSimulated)
+        .map((p) => p.nickname)
+    );
+
+    const added: LobbyPlayer[] = [];
+    let botNum = 1;
+    for (let i = 0; i < count; i++) {
+      if (current.length + added.length >= SUBJECT_IDS.length) break;
+      const freeSeat = SUBJECT_IDS.find((id) => !usedSeats.has(id));
+      if (!freeSeat) break;
+      usedSeats.add(freeSeat);
+
+      while (existingBotNumbers.has(`BOT-${String(botNum).padStart(2, '0')}`)) {
+        botNum += 1;
+      }
+      const botName = `BOT-${String(botNum).padStart(2, '0')}`;
+      existingBotNumbers.add(botName);
+
+      added.push({
+        clientId: `dev-bot-${Date.now()}-${botNum}-${Math.random().toString(36).slice(2, 5)}`,
+        nickname: botName,
+        subjectId: freeSeat,
+        isHost: false,
+        joinedAt: Date.now() + botNum,
+        isSimulated: true,
+      });
+      botNum += 1;
+    }
+
+    if (added.length === 0) return;
+    devBotsRef.current = [...devBotsRef.current, ...added];
+    const nextPlayers = [...current, ...added];
+    lobbyPlayersRef.current = nextPlayers;
+    setLobbyPlayers(nextPlayers);
+    setNicknamesBySubject((prev) => {
+      const next = { ...prev };
+      for (const b of added) {
+        next[b.subjectId] = b.nickname;
+      }
+      return next;
+    });
+  }, []);
+
+  const devClearBots = useCallback(() => {
+    devBotsRef.current = [];
+    const humansOnly = lobbyPlayersRef.current.filter((p) => !p.isSimulated);
+    lobbyPlayersRef.current = humansOnly;
+    setLobbyPlayers(humansOnly);
+  }, []);
+
+  const devTriggerScenario = useCallback(
+    (
+      action:
+        | 'open_voting'
+        | 'midnight_kill'
+        | 'wrong_vote'
+        | 'crew_win'
+        | 'impostor_win'
+        | 'joker_win'
+        | 'skip_turn'
+        | 'toggle_ghost'
+    ) => {
+      audioEngine.unlock();
+      const scenario = activeCaseRef.current;
+      const alive = activeSeatsRef.current.filter(
+        (id) => !eliminatedRef.current.includes(id)
+      );
+
+      if (action === 'open_voting') {
+        setVotingReady(true);
+        toggleVotingPanel(true);
+        return;
+      }
+
+      if (action === 'skip_turn') {
+        advanceTurnAndBroadcast();
+        return;
+      }
+
+      if (action === 'midnight_kill') {
+        applyEnterMidnightKill(null, eliminatedRef.current, false);
+        broadcastEvent('cycle:midnight_kill', {
+          votedOutId: null,
+          nextEliminated: eliminatedRef.current,
+          wasSaboteur: false,
+        });
+        return;
+      }
+
+      if (action === 'wrong_vote') {
+        const crewCandidate =
+          alive.find((id) => !saboteurSubjectIdsRef.current.includes(id) && id !== localSubjectId) ??
+          alive[0];
+        if (!crewCandidate) return;
+        const nextElim = eliminatedRef.current.includes(crewCandidate)
+          ? eliminatedRef.current
+          : [...eliminatedRef.current, crewCandidate];
+        applyWrongVoteCutscene(crewCandidate, nextElim, false, false);
+        broadcastEvent('cycle:wrong_vote', {
+          votedOutId: crewCandidate,
+          nextEliminated: nextElim,
+          wasSaboteur: false,
+          leadsToSaboteurWin: false,
+        });
+        return;
+      }
+
+      if (action === 'toggle_ghost') {
+        const currentlyElim = eliminatedRef.current.includes(localSubjectId);
+        const nextElim = currentlyElim
+          ? eliminatedRef.current.filter((id) => id !== localSubjectId)
+          : [...eliminatedRef.current, localSubjectId];
+        eliminatedRef.current = nextElim;
+        setEliminatedSubjectIds(nextElim);
+        return;
+      }
+
+      if (action === 'crew_win' || action === 'impostor_win' || action === 'joker_win') {
+        const winner =
+          action === 'crew_win'
+            ? 'CREW'
+            : action === 'joker_win'
+              ? 'JOKER'
+              : 'SABOTEUR';
+        const outcome: EndingOutcome = {
+          winner,
+          accusedSubjectId:
+            winner === 'CREW'
+              ? saboteurSubjectIdsRef.current[0] ?? localSubjectId
+              : winner === 'JOKER'
+                ? jokerSubjectIdRef.current ?? localSubjectId
+                : alive.find((id) => !saboteurSubjectIdsRef.current.includes(id)) ?? localSubjectId,
+          actualSaboteurIds: saboteurSubjectIdsRef.current,
+          actualJokerId:
+            winner === 'JOKER' ? jokerSubjectIdRef.current ?? localSubjectId : jokerSubjectIdRef.current,
+          isCorrect: winner === 'CREW',
+          voteSummary: '(Dev Sandbox Test)',
+          crewWord: scenario.crewWord,
+          saboteurWord: scenario.saboteurWord,
+        };
+        applyEndingReveal(outcome);
+        broadcastEvent('scene:reveal', { outcome });
+      }
+    },
+    [
+      advanceTurnAndBroadcast,
+      applyEndingReveal,
+      applyEnterMidnightKill,
+      applyWrongVoteCutscene,
+      broadcastEvent,
+      localSubjectId,
+      toggleVotingPanel,
+    ]
+  );
+
   return {
     // Audio
     isAudioMuted,
@@ -3279,5 +3503,13 @@ export function useMultiplayerGame() {
     toggleVotingPanel,
     castVote,
     finalizeVotingAndReveal,
+
+    // Owner-Only Dev Sandbox Tools
+    devForcedRole,
+    setDevForcedRole,
+    devBotCount: lobbyPlayers.filter((p) => p.isSimulated).length,
+    devAddBots,
+    devClearBots,
+    devTriggerScenario,
   };
 }

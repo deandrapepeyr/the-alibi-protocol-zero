@@ -200,6 +200,12 @@ export function App() {
     toggleVotingPanel,
     castVote,
     getDisplayName,
+    devForcedRole,
+    setDevForcedRole,
+    devBotCount,
+    devAddBots,
+    devClearBots,
+    devTriggerScenario,
   } = useMultiplayerGame();
 
   const currentLocalNickname = roomCode ? getDisplayName(localSubjectId) : 'Guest';
@@ -443,7 +449,7 @@ export function App() {
         </button>
       )}
 
-      {/* Private PIN-Locked Owner Live Monitor Modal */}
+      {/* Private PIN-Locked Owner Live Monitor & Dev Sandbox Modal */}
       <AdminMonitorModal
         open={adminMonitorOpen}
         isAuthorized={isAdminAuthorized}
@@ -451,6 +457,21 @@ export function App() {
         localClientId={localClientId}
         onAuthorize={handleAuthorizeAdmin}
         onClose={() => setAdminMonitorOpen(false)}
+        roomCode={roomCode}
+        sceneMode={sceneMode}
+        totalPlayersInRoom={lobbyPlayers.length}
+        devBotCount={devBotCount}
+        devForcedRole={devForcedRole}
+        isSpectator={isSpectator}
+        onSetDevForcedRole={setDevForcedRole}
+        onCreateTestRoom={() => {
+          setIsPublicRoom(false);
+          createRoom(currentLocalNickname === 'Guest' ? 'Dev' : currentLocalNickname);
+        }}
+        onAddBots={devAddBots}
+        onClearBots={devClearBots}
+        onStartProtocol={startProtocol}
+        onTriggerScenario={devTriggerScenario}
       />
       {/* Touch-Only Mobile Controls for Lobby Free-Roam & Eliminated Ghost Free-Roam */}
       <MobileLobbyControls
