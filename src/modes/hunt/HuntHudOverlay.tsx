@@ -5,16 +5,27 @@ import {
   DoorOpen,
   Eye,
   EyeOff,
+  Flame,
   Map as MapIcon,
+  Megaphone,
+  Skull,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { audioEngine } from '../../lib/audioEngine';
 import { PlayerRole, SubjectId } from '../../types/game';
-import { HUNT_MAP_BOUNDS, HUNT_ROOMS, HUNT_TASK_STATIONS } from './mapConfig';
+import {
+  HUNT_MAP_BOUNDS,
+  HUNT_ROOMS,
+  HUNT_SABOTAGE_STATIONS,
+  HUNT_TASK_STATIONS,
+} from './mapConfig';
 import { HuntRoomId, HuntTaskStation } from './types';
+import { HuntActiveSabotage, HuntBody } from './useHuntGame';
 
 interface HuntHudOverlayProps {
   localRole: PlayerRole;
+  isLocalDead: boolean;
   fellowSaboteurs: SubjectId[];
   getDisplayName: (id: SubjectId) => string;
   isHost: boolean;
@@ -22,13 +33,30 @@ interface HuntHudOverlayProps {
   playerZ: number;
   currentRoomId: HuntRoomId;
   currentRoomName: string;
+  completedTaskIds: string[];
+  taskProgressPercent: number;
   nearbyTask: HuntTaskStation | null;
   nearEmergency: boolean;
+  emergencyUsed: boolean;
+  nearbyBody: HuntBody | null;
+  nearbyKillTarget: { subjectId: SubjectId; nickname: string; x: number; z: number } | null;
+  killCooldown: number;
+  sabotageCooldown: number;
+  activeSabotage: HuntActiveSabotage | null;
+  nearSabotageFix: boolean;
+  bannerText: string | null;
+  onOpenTask: (task: HuntTaskStation) => void;
+  onReportBody: (victimId: SubjectId) => void;
+  onCallEmergency: () => void;
+  onKillTarget: (victimId: SubjectId, x: number, z: number) => void;
+  onTriggerSabotage: (type: 'lights' | 'reactor') => void;
+  onFixSabotage: () => void;
   onReturnToLobby: () => void;
 }
 
 export function HuntHudOverlay({
   localRole,
+  isLocalDead,
   fellowSaboteurs,
   getDisplayName,
   isHost,
@@ -36,21 +64,29 @@ export function HuntHudOverlay({
   playerZ,
   currentRoomId,
   currentRoomName,
+  completedTaskIds,
+  taskProgressPercent,
   nearbyTask,
   nearEmergency,
+  emergencyUsed,
+  nearbyBody,
+  nearbyKillTarget,
+  killCooldown,
+  sabotageCooldown,
+  activeSabotage,
+  nearSabotageFix,
+  bannerText,
+  onOpenTask,
+  onReportBody,
+  onCallEmergency,
+  onKillTarget,
+  onTriggerSabotage,
+  onFixSabotage,
   onReturnToLobby,
 }: HuntHudOverlayProps) {
   const [peekingRole, setPeekingRole] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-
-  const showQuickToast = (msg: string) => {
-    audioEngine.playUiClick();
-    setToast(msg);
-    window.setTimeout(() => {
-      setToast((prev) => (prev === msg ? null : prev));
-    }, 2200);
-  };
+  const [sabotageMenuOpen, setSabotageMenuOpen] = useState(false);
 
   const toMapPercentX = (x: number) =>
     ((x - HUNT_MAP_BOUNDS.minX) / (HUNT_MAP_BOUNDS.maxX - HUNT_MAP_BOUNDS.minX)) * 100;
@@ -61,9 +97,9 @@ export function HuntHudOverlay({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 font-sans select-none">
-      {/* Top-Left: Mode Badge + Current Room + Hold-to-Peek Role */}
-      <div className="pointer-events-auto fixed top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-2 max-w-[230px]">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-neutral-950/70 border border-white/12 backdrop-blur-xl shadow-lg">
+      {/* Top-Left: Room Badge, Task Progress Bar & Anti-Peek Role */}
+      <div className="pointer-events-auto fixed top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5 w-[185px] sm:w-[235px]">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-950/75 border border-white/12 backdrop-blur-xl shadow-lg">
           <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />
           <span className="text-[10px] font-bold tracking-wider uppercase text-amber-200">
             HUNT
@@ -74,7 +110,21 @@ export function HuntHudOverlay({
           </span>
         </div>
 
-        {/* Anti-peek Role Pill */}
+        {/* Global Crew Task Progress Bar */}
+        <div className="rounded-xl bg-neutral-950/75 border border-white/10 backdrop-blur-xl px-2.5 py-1.5 shadow-lg space-y-1">
+          <div className="flex items-center justify-between text-[9px] font-bold tracking-wider uppercase">
+            <span className="text-emerald-300">TASK PROGRESS</span>
+            <span className="text-white tabular-nums">{taskProgressPercent}%</span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+            <div
+              style={{ width: `${taskProgressPercent}%` }}
+              className="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300"
+            />
+          </div>
+        </div>
+
+        {/* Hold-to-Peek Role Pill */}
         <button
           type="button"
           onPointerDown={(e) => {
@@ -85,7 +135,7 @@ export function HuntHudOverlay({
           onPointerUp={() => setPeekingRole(false)}
           onPointerCancel={() => setPeekingRole(false)}
           onPointerLeave={() => setPeekingRole(false)}
-          className="touch-none inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-950/65 border border-white/10 backdrop-blur-xl text-left shadow-lg cursor-pointer"
+          className="touch-none inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-950/70 border border-white/10 backdrop-blur-xl text-left shadow-lg cursor-pointer"
         >
           {peekingRole ? (
             <>
@@ -93,10 +143,14 @@ export function HuntHudOverlay({
               <div className="min-w-0">
                 <span
                   className={`block text-[11px] font-bold tracking-wider uppercase ${
-                    isImpostor ? 'text-red-300' : 'text-emerald-300'
+                    isLocalDead
+                      ? 'text-sky-300'
+                      : isImpostor
+                        ? 'text-red-300'
+                        : 'text-emerald-300'
                   }`}
                 >
-                  {isImpostor ? 'IMPOSTOR' : 'CREW'}
+                  {isLocalDead ? 'GHOST (LANJUT TASK)' : isImpostor ? 'IMPOSTOR' : 'CREW'}
                 </span>
                 {isImpostor && fellowSaboteurs.length > 0 && (
                   <span className="block text-[9px] text-red-200/80 truncate">
@@ -116,6 +170,24 @@ export function HuntHudOverlay({
         </button>
       </div>
 
+      {/* Top-Center: Active Sabotage Critical Alert Banner */}
+      {activeSabotage && (
+        <div className="fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-red-950/90 border border-red-400/75 text-center shadow-[0_0_28px_rgba(239,68,68,0.45)] backdrop-blur-xl animate-pulse">
+          <span className="block text-[10px] sm:text-xs font-extrabold tracking-wider text-red-200 uppercase">
+            {activeSabotage.type === 'lights'
+              ? '⚡ LISTRIK MATI — PERBAIKI DI POWER CORE'
+              : `☢️ SERVER MELTDOWN (${activeSabotage.timeLeft}s) — PERBAIKI DI SERVER ROOM`}
+          </span>
+        </div>
+      )}
+
+      {/* Center Status Toast */}
+      {bannerText && (
+        <div className="fixed top-28 sm:top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-neutral-950/90 border border-amber-400/45 text-xs font-semibold text-amber-100 shadow-2xl backdrop-blur-xl text-center max-w-[85vw]">
+          {bannerText}
+        </div>
+      )}
+
       {/* Top-Right: Live 2D Radar Mini-Map + Return to Lobby */}
       <div className="pointer-events-auto fixed top-3 right-3 sm:top-4 sm:right-4 flex flex-col items-end gap-2">
         <div className="flex items-center gap-1.5">
@@ -125,7 +197,7 @@ export function HuntHudOverlay({
               audioEngine.playUiClick();
               setMapExpanded((v) => !v);
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-neutral-950/70 border border-white/12 text-[10px] font-semibold text-neutral-200 hover:bg-white/10 backdrop-blur-xl cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-neutral-950/75 border border-white/12 text-[10px] font-semibold text-neutral-200 hover:bg-white/10 backdrop-blur-xl cursor-pointer"
           >
             <MapIcon className="w-3.5 h-3.5 text-sky-300" />
             <span>{mapExpanded ? 'Kecilkan' : 'Peta'}</span>
@@ -138,7 +210,7 @@ export function HuntHudOverlay({
               onReturnToLobby();
             }}
             title={isHost ? 'Kembali ke Lobby' : 'Keluar Room'}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-neutral-950/70 border border-white/12 text-[10px] font-semibold text-neutral-200 hover:bg-red-500/20 hover:text-red-200 backdrop-blur-xl cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-neutral-950/75 border border-white/12 text-[10px] font-semibold text-neutral-200 hover:bg-red-500/20 hover:text-red-200 backdrop-blur-xl cursor-pointer"
           >
             <DoorOpen className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{isHost ? 'Lobby' : 'Keluar'}</span>
@@ -148,10 +220,10 @@ export function HuntHudOverlay({
         {/* Live 6-Room Radar Mini-Map */}
         <div
           onClick={() => setMapExpanded((v) => !v)}
-          className={`relative rounded-2xl border border-white/14 bg-neutral-950/80 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
+          className={`relative rounded-2xl border border-white/14 bg-neutral-950/82 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
             mapExpanded
               ? 'w-[210px] h-[210px] sm:w-[250px] sm:h-[250px]'
-              : 'w-[116px] h-[116px] sm:w-[144px] sm:h-[144px]'
+              : 'w-[108px] h-[108px] sm:w-[144px] sm:h-[144px]'
           }`}
         >
           {HUNT_ROOMS.map((room) => {
@@ -180,17 +252,38 @@ export function HuntHudOverlay({
             );
           })}
 
-          {/* Task Station Yellow Dots */}
-          {HUNT_TASK_STATIONS.map((task) => (
-            <span
-              key={task.id}
-              style={{
-                left: `${toMapPercentX(task.x)}%`,
-                top: `${toMapPercentZ(task.z)}%`,
-              }}
-              className="absolute w-1.5 h-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-300 shadow-[0_0_6px_rgba(251,191,36,0.9)]"
-            />
-          ))}
+          {/* Task Station Dots (Amber = pending, Green = completed) */}
+          {!isImpostor &&
+            HUNT_TASK_STATIONS.map((task) => {
+              const done = completedTaskIds.includes(task.id);
+              return (
+                <span
+                  key={task.id}
+                  style={{
+                    left: `${toMapPercentX(task.x)}%`,
+                    top: `${toMapPercentZ(task.z)}%`,
+                  }}
+                  className={`absolute w-1.5 h-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                    done
+                      ? 'bg-emerald-400'
+                      : 'bg-amber-300 shadow-[0_0_6px_rgba(251,191,36,0.9)]'
+                  }`}
+                />
+              );
+            })}
+
+          {/* Active Sabotage Blinking Red Beacon on Radar */}
+          {activeSabotage &&
+            HUNT_SABOTAGE_STATIONS.filter((s) => s.type === activeSabotage.type).map((s) => (
+              <span
+                key={s.id}
+                style={{
+                  left: `${toMapPercentX(s.x)}%`,
+                  top: `${toMapPercentZ(s.z)}%`,
+                }}
+                className="absolute w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 animate-ping"
+              />
+            ))}
 
           {/* Live Local Player Dot */}
           <span
@@ -203,40 +296,131 @@ export function HuntHudOverlay({
         </div>
       </div>
 
-      {/* Center Toast Feedback */}
-      {toast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-neutral-950/90 border border-amber-400/45 text-xs font-semibold text-amber-100 shadow-2xl backdrop-blur-xl">
-          {toast}
+      {/* Bottom-Right: Among Us-Style Circular Action Dock */}
+      <div className="pointer-events-auto fixed bottom-24 right-4 sm:bottom-8 sm:right-6 flex flex-col items-end gap-2.5">
+        {/* Impostor Sabotage Popover */}
+        {isImpostor && !isLocalDead && sabotageMenuOpen && (
+          <div className="rounded-2xl border border-red-400/40 bg-neutral-950/92 backdrop-blur-2xl p-2.5 shadow-2xl space-y-1.5 w-48">
+            <button
+              type="button"
+              disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
+              onClick={() => {
+                setSabotageMenuOpen(false);
+                onTriggerSabotage('lights');
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 hover:bg-amber-500/25 text-xs font-bold disabled:opacity-35 cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Matikan Lampu</span>
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
+              onClick={() => {
+                setSabotageMenuOpen(false);
+                onTriggerSabotage('reactor');
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 hover:bg-red-500/25 text-xs font-bold disabled:opacity-35 cursor-pointer"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>Meltdown Server (35s)</span>
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-end gap-2.5">
+          {/* FIX SABOTAGE */}
+          {nearSabotageFix && activeSabotage && !isLocalDead && (
+            <button
+              type="button"
+              onClick={onFixSabotage}
+              className="w-16 h-16 rounded-full bg-gradient-to-br from-amber-500 to-red-500 border-2 border-white/40 text-white font-extrabold text-[10px] flex flex-col items-center justify-center gap-0.5 shadow-[0_0_24px_rgba(239,68,68,0.65)] animate-pulse cursor-pointer"
+            >
+              <Wrench className="w-5 h-5" />
+              <span>PERBAIKI</span>
+            </button>
+          )}
+
+          {/* TASK USE (Crew & Ghost) */}
+          {nearbyTask && !isImpostor && (
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.playUiClick();
+                onOpenTask(nearbyTask);
+              }}
+              className="w-16 h-16 rounded-full bg-amber-400 hover:bg-amber-300 border-2 border-amber-200/70 text-neutral-950 font-extrabold text-[10px] flex flex-col items-center justify-center gap-0.5 shadow-[0_10px_28px_rgba(245,158,11,0.45)] cursor-pointer"
+            >
+              <Wrench className="w-5 h-5" />
+              <span>TASK</span>
+            </button>
+          )}
+
+          {/* REPORT BODY */}
+          {nearbyBody && !isLocalDead && (
+            <button
+              type="button"
+              onClick={() => onReportBody(nearbyBody.victimId)}
+              className="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 border-2 border-rose-300/70 text-white font-extrabold text-[10px] flex flex-col items-center justify-center gap-0.5 shadow-[0_0_28px_rgba(225,29,72,0.65)] animate-pulse cursor-pointer"
+            >
+              <Megaphone className="w-5 h-5" />
+              <span>REPORT</span>
+            </button>
+          )}
+
+          {/* EMERGENCY BUTTON */}
+          {nearEmergency && !isLocalDead && !emergencyUsed && !activeSabotage && (
+            <button
+              type="button"
+              onClick={onCallEmergency}
+              className="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 border-2 border-red-300/60 text-white font-extrabold text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-[0_10px_28px_rgba(220,38,38,0.5)] cursor-pointer"
+            >
+              <AlertTriangle className="w-5 h-5" />
+              <span>MEETING</span>
+            </button>
+          )}
+
+          {/* IMPOSTOR: SABOTAGE */}
+          {isImpostor && !isLocalDead && (
+            <button
+              type="button"
+              disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
+              onClick={() => {
+                audioEngine.playUiClick();
+                setSabotageMenuOpen((v) => !v);
+              }}
+              className="w-14 h-14 rounded-full bg-neutral-900/90 border-2 border-amber-400/50 text-amber-200 font-bold text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-xl disabled:opacity-40 cursor-pointer"
+            >
+              <Zap className="w-4 h-4" />
+              <span>{sabotageCooldown > 0 ? `${sabotageCooldown}s` : 'SABOT'}</span>
+            </button>
+          )}
+
+          {/* IMPOSTOR: KILL */}
+          {isImpostor && !isLocalDead && (
+            <button
+              type="button"
+              disabled={!nearbyKillTarget || killCooldown > 0}
+              onClick={() => {
+                if (nearbyKillTarget) {
+                  onKillTarget(
+                    nearbyKillTarget.subjectId,
+                    nearbyKillTarget.x,
+                    nearbyKillTarget.z
+                  );
+                }
+              }}
+              className={`w-16 h-16 rounded-full border-2 font-extrabold text-[10px] flex flex-col items-center justify-center gap-0.5 shadow-2xl transition-all ${
+                nearbyKillTarget && killCooldown === 0
+                  ? 'bg-red-600 hover:bg-red-500 border-red-300 text-white shadow-[0_0_28px_rgba(220,38,38,0.75)] scale-105 cursor-pointer'
+                  : 'bg-neutral-900/85 border-white/15 text-neutral-400 opacity-55 cursor-not-allowed'
+              }`}
+            >
+              <Skull className="w-5 h-5" />
+              <span>{killCooldown > 0 ? `${killCooldown}s` : 'KILL'}</span>
+            </button>
+          )}
         </div>
-      )}
-
-      {/* Bottom-Right Context Action Button (Primed for Tahap 2 Tasks & Tahap 4 Meeting) */}
-      <div className="pointer-events-auto fixed bottom-24 right-4 sm:bottom-8 sm:right-6 flex items-center gap-2.5">
-        {nearbyTask && (
-          <button
-            type="button"
-            onClick={() =>
-              showQuickToast(`Task "${nearbyTask.title}" siap di Tahap 2!`)
-            }
-            className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-amber-500/90 hover:bg-amber-400 text-neutral-950 font-bold text-xs shadow-[0_10px_28px_rgba(245,158,11,0.45)] transition-transform active:scale-95 cursor-pointer"
-          >
-            <Wrench className="w-4 h-4" />
-            <span>USE · {nearbyTask.title}</span>
-          </button>
-        )}
-
-        {nearEmergency && (
-          <button
-            type="button"
-            onClick={() =>
-              showQuickToast('Tombol Emergency Meeting siap di Tahap 4!')
-            }
-            className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-red-600/90 hover:bg-red-500 text-white font-bold text-xs shadow-[0_10px_28px_rgba(220,38,38,0.45)] transition-transform active:scale-95 cursor-pointer"
-          >
-            <AlertTriangle className="w-4 h-4" />
-            <span>EMERGENCY</span>
-          </button>
-        )}
       </div>
     </div>
   );

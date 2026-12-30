@@ -5,9 +5,20 @@ import * as THREE from 'three';
 import {
   HUNT_EMERGENCY_BUTTON,
   HUNT_ROOMS,
+  HUNT_SABOTAGE_STATIONS,
   HUNT_TASK_STATIONS,
   HUNT_WALLS,
 } from './mapConfig';
+import { HuntActiveSabotage, HuntBody } from './useHuntGame';
+import { getCharacterColorPreset } from '../../config/characterColors';
+import { LobbyPlayer } from '../../types/game';
+
+interface HuntMap3DProps {
+  completedTaskIds: string[];
+  bodies: HuntBody[];
+  players: LobbyPlayer[];
+  activeSabotage: HuntActiveSabotage | null;
+}
 
 const WALL_HEIGHT = 2.65;
 
@@ -55,7 +66,12 @@ const TERMINAL_SCREEN_MAT = new THREE.MeshStandardMaterial({
  * Uses shared materials and emissive accents (zero excessive dynamic pointLights)
  * so it runs smoothly at 60 FPS on both mobile & desktop.
  */
-export function HuntMap3D() {
+export function HuntMap3D({
+  completedTaskIds,
+  bodies,
+  players,
+  activeSabotage,
+}: HuntMap3DProps) {
   const emergencyMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const coreRingRef = useRef<THREE.Mesh>(null);
 
@@ -236,28 +252,91 @@ export function HuntMap3D() {
       </group>
 
       {/* ================= 5 INTERACTIVE TASK TERMINALS ================= */}
-      {HUNT_TASK_STATIONS.map((task) => (
-        <group key={task.id} position={[task.x, 0, task.z]} rotation={[0, task.rotY, 0]}>
-          {/* Pedestal Console */}
-          <mesh position={[0, 0.62, 0]} material={METAL_PROP_MAT}>
-            <boxGeometry args={[0.68, 1.24, 0.46]} />
-          </mesh>
-          {/* Glowing Screen */}
-          <mesh position={[0, 1.05, 0.24]} material={TERMINAL_SCREEN_MAT}>
-            <boxGeometry args={[0.52, 0.34, 0.04]} />
-          </mesh>
-          {/* Floor Interaction Ring */}
-          <mesh position={[0, 0.02, 0.65]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.38, 0.46, 24]} />
-            <meshBasicMaterial color="#fbbf24" transparent opacity={0.75} side={THREE.DoubleSide} />
-          </mesh>
-          <Html position={[0, 1.68, 0]} center distanceFactor={8.5} zIndexRange={[5, 0]}>
-            <div className="pointer-events-none px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/60 text-[8px] font-bold tracking-wider text-amber-200 uppercase whitespace-nowrap">
-              TASK · {task.title}
-            </div>
-          </Html>
-        </group>
-      ))}
+      {HUNT_TASK_STATIONS.map((task) => {
+        const isDone = completedTaskIds.includes(task.id);
+        return (
+          <group key={task.id} position={[task.x, 0, task.z]} rotation={[0, task.rotY, 0]}>
+            {/* Pedestal Console */}
+            <mesh position={[0, 0.62, 0]} material={METAL_PROP_MAT}>
+              <boxGeometry args={[0.68, 1.24, 0.46]} />
+            </mesh>
+            {/* Glowing Screen */}
+            <mesh position={[0, 1.05, 0.24]} material={TERMINAL_SCREEN_MAT}>
+              <boxGeometry args={[0.52, 0.34, 0.04]} />
+            </mesh>
+            {/* Floor Interaction Ring (green when done, amber when pending) */}
+            <mesh position={[0, 0.02, 0.65]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.38, 0.46, 24]} />
+              <meshBasicMaterial
+                color={isDone ? '#34d399' : '#fbbf24'}
+                transparent
+                opacity={isDone ? 0.5 : 0.85}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            <Html position={[0, 1.68, 0]} center distanceFactor={8.5} zIndexRange={[5, 0]}>
+              <div
+                className={`pointer-events-none px-2 py-0.5 rounded-full border text-[8px] font-bold tracking-wider uppercase whitespace-nowrap ${
+                  isDone
+                    ? 'bg-emerald-950/85 border-emerald-400/50 text-emerald-300'
+                    : 'bg-amber-950/90 border-amber-400/60 text-amber-200'
+                }`}
+              >
+                {isDone ? '✓ SELESAI' : `TASK · ${task.title}`}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+
+      {/* ================= ACTIVE SABOTAGE REPAIR BEACON ================= */}
+      {activeSabotage &&
+        HUNT_SABOTAGE_STATIONS.filter((s) => s.type === activeSabotage.type).map((station) => (
+          <group key={station.id} position={[station.x, 0, station.z]}>
+            <mesh position={[0, 0.75, 0]}>
+              <boxGeometry args={[0.6, 1.5, 0.4]} />
+              <meshStandardMaterial
+                color="#7f1d1d"
+                emissive="#ef4444"
+                emissiveIntensity={1.6}
+              />
+            </mesh>
+            <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.55, 0.72, 28]} />
+              <meshBasicMaterial color="#ef4444" transparent opacity={0.9} side={THREE.DoubleSide} />
+            </mesh>
+            <Html position={[0, 1.85, 0]} center distanceFactor={8} zIndexRange={[8, 0]}>
+              <div className="pointer-events-none px-2.5 py-0.5 rounded-full bg-red-950/95 border border-red-400 text-[9px] font-extrabold tracking-widest text-red-200 uppercase whitespace-nowrap animate-pulse">
+                ⚠ PERBAIKI {station.label}
+              </div>
+            </Html>
+          </group>
+        ))}
+
+      {/* ================= FALLEN BODIES (REPORTABLE) ================= */}
+      {bodies.map((body) => {
+        const victim = players.find((p) => p.subjectId === body.victimId);
+        const color = getCharacterColorPreset(victim?.colorId, body.victimId);
+        return (
+          <group key={body.id} position={[body.x, 0, body.z]}>
+            {/* Fallen cloak silhouette */}
+            <mesh position={[0, 0.14, 0]} rotation={[Math.PI / 2, 0, 0.4]}>
+              <capsuleGeometry args={[0.24, 0.55, 6, 12]} />
+              <meshStandardMaterial color={color.hood} roughness={0.6} />
+            </mesh>
+            {/* Crimson danger ring */}
+            <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.52, 0.65, 28]} />
+              <meshBasicMaterial color="#ef4444" transparent opacity={0.85} side={THREE.DoubleSide} />
+            </mesh>
+            <Html position={[0, 0.85, 0]} center distanceFactor={7.5} zIndexRange={[9, 0]}>
+              <div className="pointer-events-none px-2 py-0.5 rounded-full bg-red-950/90 border border-red-400/70 text-[8px] font-bold tracking-wider text-red-200 uppercase whitespace-nowrap">
+                ☠ {victim?.nickname ?? body.victimId}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
     </group>
   );
 }

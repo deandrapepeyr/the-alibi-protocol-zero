@@ -10,33 +10,50 @@ import {
   LobbyPlayer,
   LobbyTransform,
   LobbyTransformMap,
+  PlayerRole,
   SubjectId,
 } from '../../types/game';
 import { HuntMap3D } from './HuntMap3D';
 import {
   HUNT_EMERGENCY_BUTTON,
+  HUNT_SABOTAGE_STATIONS,
   HUNT_TASK_STATIONS,
   getHuntSpawnPoint,
   getRoomAtPosition,
   resolveHuntCollision,
 } from './mapConfig';
 import { HuntRoomId, HuntTaskStation } from './types';
+import { HuntActiveSabotage, HuntBody } from './useHuntGame';
+
+export interface HuntHudTickInfo {
+  x: number;
+  z: number;
+  roomId: HuntRoomId;
+  roomName: string;
+  nearbyTask: HuntTaskStation | null;
+  nearEmergency: boolean;
+  nearbyBody: HuntBody | null;
+  nearbyKillTarget: { subjectId: SubjectId; nickname: string; x: number; z: number } | null;
+  nearSabotageFix: boolean;
+}
 
 interface HuntSceneProps {
   players: LobbyPlayer[];
+  deadIds: SubjectId[];
+  saboteurIds: SubjectId[];
+  bodies: HuntBody[];
+  completedTaskIds: string[];
+  activeSabotage: HuntActiveSabotage | null;
   localSubjectId: SubjectId;
+  localRole: PlayerRole;
+  isLocalDead: boolean;
+  controlsLocked: boolean;
+  teleportResetNonce: number;
   localTransformRef: MutableRefObject<LobbyTransform>;
   remoteTransformsRef: MutableRefObject<LobbyTransformMap>;
   mobileInputRef: MutableRefObject<MobileLobbyInput>;
   onUpdateLocalTransform: (transform: LobbyTransform, forceBroadcast?: boolean) => void;
-  onHudTick: (info: {
-    x: number;
-    z: number;
-    roomId: HuntRoomId;
-    roomName: string;
-    nearbyTask: HuntTaskStation | null;
-    nearEmergency: boolean;
-  }) => void;
+  onHudTick: (info: HuntHudTickInfo) => void;
 }
 
 const HUNT_MOVE_SPEED = 4.4;
@@ -51,6 +68,7 @@ function lerpAngle(current: number, target: number, alpha: number): number {
 interface HuntAvatarProps {
   player: LobbyPlayer;
   isLocal: boolean;
+  isGhost: boolean;
   spawnIndex: number;
   totalPlayers: number;
   localTransformRef: MutableRefObject<LobbyTransform>;
@@ -60,6 +78,7 @@ interface HuntAvatarProps {
 function HuntAvatar({
   player,
   isLocal,
+  isGhost,
   spawnIndex,
   totalPlayers,
   localTransformRef,
@@ -120,7 +139,7 @@ function HuntAvatar({
     if (groupRef.current) {
       groupRef.current.position.set(
         smoothState.current.x,
-        smoothState.current.y,
+        smoothState.current.y + (isGhost ? 0.22 : 0),
         smoothState.current.z
       );
       groupRef.current.rotation.y = smoothState.current.rotY;
@@ -130,32 +149,37 @@ function HuntAvatar({
   return (
     <group ref={groupRef} position={[spawnX, 0, spawnZ]}>
       <OperativeCharacter
-        accentColor={colorPreset.swatch}
-        colorId={colorPreset.id}
+        accentColor={isGhost ? '#7dd3fc' : colorPreset.swatch}
+        colorId={isGhost ? 'frost' : colorPreset.id}
         pose="standing"
         isMoving={animFlags.isMoving}
         isJumping={animFlags.isJumping}
+        isEliminated={isGhost}
         seedOffset={spawnIndex * 1.1}
       />
 
       {/* Lightweight floor accent ring */}
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.28, 0.34, 24]} />
-        <meshBasicMaterial color={colorPreset.swatch} transparent opacity={0.55} />
+        <meshBasicMaterial
+          color={isGhost ? '#7dd3fc' : colorPreset.swatch}
+          transparent
+          opacity={isGhost ? 0.35 : 0.55}
+        />
       </mesh>
 
       <Html position={[0, 1.9, 0]} center distanceFactor={6.5} zIndexRange={[10, 0]}>
         <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/65 backdrop-blur-sm whitespace-nowrap">
           <span
             className="inline-block w-1.5 h-1.5 rounded-full"
-            style={{ backgroundColor: colorPreset.swatch }}
+            style={{ backgroundColor: isGhost ? '#7dd3fc' : colorPreset.swatch }}
           />
           <span
             className={`text-[9px] font-sans font-semibold ${
-              isLocal ? 'text-amber-200' : 'text-neutral-100'
+              isGhost ? 'text-sky-200' : isLocal ? 'text-amber-200' : 'text-neutral-100'
             }`}
           >
-            {player.nickname}
+            {player.nickname} {isGhost ? '· GHOST' : ''}
           </span>
         </div>
       </Html>
@@ -165,7 +189,16 @@ function HuntAvatar({
 
 function HuntWorldController({
   players,
+  deadIds,
+  saboteurIds,
+  bodies,
+  completedTaskIds,
+  activeSabotage,
   localSubjectId,
+  localRole,
+  isLocalDead,
+  controlsLocked,
+  teleportResetNonce,
   localTransformRef,
   remoteTransformsRef,
   mobileInputRef,
@@ -179,7 +212,7 @@ function HuntWorldController({
   const camTargetVec = useMemo(() => new THREE.Vector3(), []);
   const camLookVec = useMemo(() => new THREE.Vector3(), []);
 
-  // Spawn around Central Meeting Table on entering Hunt Mode
+  // Spawn around Central Meeting Table on entering Hunt Mode or after a Meeting
   useEffect(() => {
     const myIdx = Math.max(
       0,
@@ -198,7 +231,7 @@ function HuntWorldController({
     localTransformRef.current = init;
     onUpdateLocalTransform(init, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localSubjectId]);
+  }, [localSubjectId, teleportResetNonce]);
 
   useEffect(() => {
     const isInput = (target: EventTarget | null) => {
@@ -238,12 +271,14 @@ function HuntWorldController({
       }
     }
 
-    let moveX = Math.abs(mobile.joyX) > 0.04 ? mobile.joyX : 0;
-    let moveZ = Math.abs(mobile.joyY) > 0.04 ? mobile.joyY : 0;
-    if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
-    if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
-    if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
-    if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+    let moveX = !controlsLocked && Math.abs(mobile.joyX) > 0.04 ? mobile.joyX : 0;
+    let moveZ = !controlsLocked && Math.abs(mobile.joyY) > 0.04 ? mobile.joyY : 0;
+    if (!controlsLocked) {
+      if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+    }
 
     const mag = Math.hypot(moveX, moveZ);
     const isMoving = mag > 0.04;
@@ -301,21 +336,70 @@ function HuntWorldController({
     camLookVec.set(nextX, 0.65 + nextY * 0.3, nextZ - 0.3);
     camera.lookAt(camLookVec);
 
-    // Throttled HUD & Mini-Map update (~10 Hz to avoid React re-render overhead)
+    // Throttled HUD & proximity detection (~10 Hz to avoid React re-render overhead)
     const now = performance.now();
     if (now - lastHudSyncRef.current > 100) {
       lastHudSyncRef.current = now;
       const room = getRoomAtPosition(nextX, nextZ);
+
       let nearbyTask: HuntTaskStation | null = null;
-      for (const task of HUNT_TASK_STATIONS) {
-        if (Math.hypot(nextX - task.x, nextZ - task.z) <= 1.9) {
-          nearbyTask = task;
-          break;
+      if (localRole !== 'SABOTEUR') {
+        for (const task of HUNT_TASK_STATIONS) {
+          if (completedTaskIds.includes(task.id)) continue;
+          if (Math.hypot(nextX - task.x, nextZ - task.z) <= 2.0) {
+            nearbyTask = task;
+            break;
+          }
         }
       }
+
       const nearEmergency =
+        !isLocalDead &&
         Math.hypot(nextX - HUNT_EMERGENCY_BUTTON.x, nextZ - HUNT_EMERGENCY_BUTTON.z) <=
-        HUNT_EMERGENCY_BUTTON.interactRadius;
+          HUNT_EMERGENCY_BUTTON.interactRadius;
+
+      let nearbyBody: HuntBody | null = null;
+      if (!isLocalDead) {
+        for (const body of bodies) {
+          if (Math.hypot(nextX - body.x, nextZ - body.z) <= 2.8) {
+            nearbyBody = body;
+            break;
+          }
+        }
+      }
+
+      let nearSabotageFix = false;
+      if (!isLocalDead && activeSabotage) {
+        const station = HUNT_SABOTAGE_STATIONS.find((s) => s.type === activeSabotage.type);
+        if (station && Math.hypot(nextX - station.x, nextZ - station.z) <= 2.4) {
+          nearSabotageFix = true;
+        }
+      }
+
+      let nearbyKillTarget: { subjectId: SubjectId; nickname: string; x: number; z: number } | null =
+        null;
+      if (localRole === 'SABOTEUR' && !isLocalDead) {
+        let bestDist = 2.4;
+        for (let i = 0; i < players.length; i++) {
+          const p = players[i];
+          if (
+            p.subjectId === localSubjectId ||
+            deadIds.includes(p.subjectId) ||
+            saboteurIds.includes(p.subjectId)
+          ) {
+            continue;
+          }
+          const remote = remoteTransformsRef.current[p.subjectId];
+          const [fallbackX, fallbackZ] = getHuntSpawnPoint(i, players.length);
+          const px = remote ? remote.x : fallbackX;
+          const pz = remote ? remote.z : fallbackZ;
+          const d = Math.hypot(nextX - px, nextZ - pz);
+          if (d <= bestDist) {
+            bestDist = d;
+            nearbyKillTarget = { subjectId: p.subjectId, nickname: p.nickname, x: px, z: pz };
+          }
+        }
+      }
 
       onHudTick({
         x: nextX,
@@ -324,18 +408,34 @@ function HuntWorldController({
         roomName: room.name,
         nearbyTask,
         nearEmergency,
+        nearbyBody,
+        nearbyKillTarget,
+        nearSabotageFix,
       });
     }
   });
 
+  // Alive players NEVER see dead Ghosts; Ghosts see everyone!
+  const visiblePlayers = players.filter((p) => {
+    const isPlayerDead = deadIds.includes(p.subjectId);
+    if (!isPlayerDead) return true;
+    return isLocalDead;
+  });
+
   return (
     <>
-      <HuntMap3D />
-      {players.map((p, idx) => (
+      <HuntMap3D
+        completedTaskIds={completedTaskIds}
+        bodies={bodies}
+        players={players}
+        activeSabotage={activeSabotage}
+      />
+      {visiblePlayers.map((p, idx) => (
         <HuntAvatar
           key={p.subjectId}
           player={p}
           isLocal={p.subjectId === localSubjectId}
+          isGhost={deadIds.includes(p.subjectId)}
           spawnIndex={idx}
           totalPlayers={players.length}
           localTransformRef={localTransformRef}
@@ -352,6 +452,12 @@ export function HuntScene(props: HuntSceneProps) {
     return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
   }, []);
 
+  const isLightsOutForMe =
+    props.activeSabotage?.type === 'lights' &&
+    props.localRole !== 'SABOTEUR' &&
+    !props.isLocalDead;
+  const isReactorAlert = props.activeSabotage?.type === 'reactor';
+
   return (
     <div className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#060911]">
       <Canvas
@@ -359,13 +465,32 @@ export function HuntScene(props: HuntSceneProps) {
         camera={{ fov: 50, near: 0.1, far: 80, position: [0, 7.2, 8.8] }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
-        <color attach="background" args={['#060911']} />
-        <fog attach="fog" args={['#060911', 16, 42]} />
+        <color
+          attach="background"
+          args={[isLightsOutForMe ? '#020306' : isReactorAlert ? '#140407' : '#060911']}
+        />
+        <fog
+          attach="fog"
+          args={[
+            isLightsOutForMe ? '#020306' : isReactorAlert ? '#1c050a' : '#060911',
+            isLightsOutForMe ? 4.5 : 16,
+            isLightsOutForMe ? 11.5 : 42,
+          ]}
+        />
 
-        {/* Clean, lightweight 3-light rig for crisp visibility across all 6 rooms */}
-        <ambientLight intensity={0.75} color="#b8c9e8" />
-        <hemisphereLight args={['#a5b4fc', '#1e2433', 0.65]} />
-        <directionalLight position={[8, 18, 10]} intensity={1.1} color="#fff4df" />
+        {/* Clean, lightweight 3-light rig (dims dramatically for Crew during Lights Out sabotage!) */}
+        <ambientLight
+          intensity={isLightsOutForMe ? 0.14 : 0.75}
+          color={isReactorAlert ? '#fca5a5' : '#b8c9e8'}
+        />
+        <hemisphereLight
+          args={[isReactorAlert ? '#f87171' : '#a5b4fc', '#1e2433', isLightsOutForMe ? 0.12 : 0.65]}
+        />
+        <directionalLight
+          position={[8, 18, 10]}
+          intensity={isLightsOutForMe ? 0.25 : 1.1}
+          color={isReactorAlert ? '#fecaca' : '#fff4df'}
+        />
 
         <Suspense fallback={null}>
           <HuntWorldController {...props} />

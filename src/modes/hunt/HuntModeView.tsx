@@ -9,11 +9,16 @@ import {
   SubjectId,
 } from '../../types/game';
 import { HuntHudOverlay } from './HuntHudOverlay';
-import { HuntScene } from './HuntScene';
-import { HuntRoomId, HuntTaskStation } from './types';
+import { HuntGameOverModal, HuntMeetingModal } from './HuntMeetingModal';
+import { HuntHudTickInfo, HuntScene } from './HuntScene';
+import { TaskMiniGameModal } from './TaskMiniGameModal';
+import { HuntTaskStation } from './types';
+import { useHuntGame } from './useHuntGame';
 
 interface HuntModeViewProps {
+  roomCode: string | null;
   players: LobbyPlayer[];
+  saboteurIds: SubjectId[];
   localSubjectId: SubjectId;
   localRole: PlayerRole;
   fellowSaboteurs: SubjectId[];
@@ -27,11 +32,13 @@ interface HuntModeViewProps {
 }
 
 /**
- * Self-contained entry point for Protocol Hunt (Free-Roam 3D Mode).
- * Completely isolated from the Alibi discussion mode so both modes stay modular & bug-free.
+ * Complete Self-Contained Protocol Hunt Mode (Tasks, Kill, Bodies, Report, Sabotage, Meeting & Voting).
+ * Completely isolated from Alibi mode via its own `alibi-hunt-<roomCode>` Supabase channel.
  */
 export function HuntModeView({
+  roomCode,
   players,
+  saboteurIds,
   localSubjectId,
   localRole,
   fellowSaboteurs,
@@ -43,41 +50,50 @@ export function HuntModeView({
   onUpdateLocalTransform,
   onReturnToLobby,
 }: HuntModeViewProps) {
-  const [hudState, setHudState] = useState<{
-    x: number;
-    z: number;
-    roomId: HuntRoomId;
-    roomName: string;
-    nearbyTask: HuntTaskStation | null;
-    nearEmergency: boolean;
-  }>({
+  const hunt = useHuntGame({
+    roomCode,
+    players,
+    localSubjectId,
+    localRole,
+    saboteurIds,
+    isHost,
+    getDisplayName,
+  });
+
+  const [openTask, setOpenTask] = useState<HuntTaskStation | null>(null);
+
+  const [hudState, setHudState] = useState<HuntHudTickInfo>({
     x: 0,
     z: 2.6,
     roomId: 'meeting',
     roomName: 'Meeting Hall',
     nearbyTask: null,
     nearEmergency: false,
+    nearbyBody: null,
+    nearbyKillTarget: null,
+    nearSabotageFix: false,
   });
 
-  const handleHudTick = useCallback(
-    (info: {
-      x: number;
-      z: number;
-      roomId: HuntRoomId;
-      roomName: string;
-      nearbyTask: HuntTaskStation | null;
-      nearEmergency: boolean;
-    }) => {
-      setHudState(info);
-    },
-    []
-  );
+  const handleHudTick = useCallback((info: HuntHudTickInfo) => {
+    setHudState(info);
+  }, []);
+
+  const controlsLocked = Boolean(openTask || hunt.meeting || hunt.gameOver);
 
   return (
     <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#060911]">
       <HuntScene
         players={players}
+        deadIds={hunt.deadIds}
+        saboteurIds={saboteurIds}
+        bodies={hunt.bodies}
+        completedTaskIds={hunt.localCompletedTaskIds}
+        activeSabotage={hunt.activeSabotage}
         localSubjectId={localSubjectId}
+        localRole={localRole}
+        isLocalDead={hunt.isLocalDead}
+        controlsLocked={controlsLocked}
+        teleportResetNonce={hunt.teleportResetNonce}
         localTransformRef={localTransformRef}
         remoteTransformsRef={remoteTransformsRef}
         mobileInputRef={mobileInputRef}
@@ -87,6 +103,7 @@ export function HuntModeView({
 
       <HuntHudOverlay
         localRole={localRole}
+        isLocalDead={hunt.isLocalDead}
         fellowSaboteurs={fellowSaboteurs}
         getDisplayName={getDisplayName}
         isHost={isHost}
@@ -94,13 +111,60 @@ export function HuntModeView({
         playerZ={hudState.z}
         currentRoomId={hudState.roomId}
         currentRoomName={hudState.roomName}
+        completedTaskIds={hunt.localCompletedTaskIds}
+        taskProgressPercent={hunt.taskProgressPercent}
         nearbyTask={hudState.nearbyTask}
         nearEmergency={hudState.nearEmergency}
+        emergencyUsed={hunt.emergencyUsed}
+        nearbyBody={hudState.nearbyBody}
+        nearbyKillTarget={hudState.nearbyKillTarget}
+        killCooldown={hunt.killCooldown}
+        sabotageCooldown={hunt.sabotageCooldown}
+        activeSabotage={hunt.activeSabotage}
+        nearSabotageFix={hudState.nearSabotageFix}
+        bannerText={hunt.bannerText}
+        onOpenTask={(task) => setOpenTask(task)}
+        onReportBody={(victimId) => hunt.callMeeting('body', victimId)}
+        onCallEmergency={() => hunt.callMeeting('emergency')}
+        onKillTarget={(victimId, x, z) => hunt.performKill(victimId, x, z)}
+        onTriggerSabotage={(type) => hunt.triggerSabotage(type)}
+        onFixSabotage={hunt.fixActiveSabotage}
         onReturnToLobby={onReturnToLobby}
       />
 
-      {/* Reuses the existing dynamic floating mobile joystick + Jump button */}
-      <MobileLobbyControls visible mobileInputRef={mobileInputRef} />
+      {/* Interactive Crew Task Mini-Game Modal */}
+      <TaskMiniGameModal
+        task={openTask}
+        onComplete={(taskId) => {
+          hunt.completeTask(taskId);
+          setOpenTask(null);
+        }}
+        onClose={() => setOpenTask(null)}
+      />
+
+      {/* Emergency / Dead Body Meeting Chat & Voting Modal */}
+      <HuntMeetingModal
+        meeting={hunt.meeting}
+        messages={hunt.meetingMessages}
+        players={players}
+        deadIds={hunt.deadIds}
+        localSubjectId={localSubjectId}
+        isLocalDead={hunt.isLocalDead}
+        getDisplayName={getDisplayName}
+        onSendChat={hunt.sendMeetingChat}
+        onCastVote={hunt.castMeetingVote}
+      />
+
+      {/* Crew / Impostor Victory Overlay */}
+      <HuntGameOverModal
+        gameOver={hunt.gameOver}
+        isHost={isHost}
+        getDisplayName={getDisplayName}
+        onReturnToLobby={onReturnToLobby}
+      />
+
+      {/* Mobile Floating Joystick (hidden while modal/meeting is open) */}
+      <MobileLobbyControls visible={!controlsLocked} mobileInputRef={mobileInputRef} />
     </main>
   );
 }

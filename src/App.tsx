@@ -338,7 +338,9 @@ export function App() {
   if (gameMode === 'hunt' && sceneMode !== 'lobby') {
     return (
       <HuntModeView
+        roomCode={roomCode}
         players={lobbyPlayers}
+        saboteurIds={saboteurSubjectIds}
         localSubjectId={localSubjectId}
         localRole={localRole}
         fellowSaboteurs={fellowSaboteurs}
