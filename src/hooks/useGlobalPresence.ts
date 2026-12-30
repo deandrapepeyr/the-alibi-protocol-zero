@@ -72,9 +72,14 @@ export function useGlobalPresence({
     }
   }, [isAdminAuthorized]);
 
-  // Connect once to global presence channel
+  // Connect once to global presence channel (or expose local session when offline)
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
+    if (!isSupabaseConfigured || !supabase) {
+      if (isAdminAuthorized) {
+        setOnlinePlayers([latestPayloadRef.current]);
+      }
+      return;
+    }
 
     const channel = supabase.channel(GLOBAL_PRESENCE_CHANNEL, {
       config: {
@@ -106,7 +111,7 @@ export function useGlobalPresence({
       channelRef.current = null;
       void supabase?.removeChannel(channel);
     };
-  }, []);
+  }, [isAdminAuthorized]);
 
   // Re-track whenever player's nickname, roomCode, or status changes
   useEffect(() => {
@@ -119,6 +124,13 @@ export function useGlobalPresence({
       joinedAt: joinedAtRef.current,
     };
     latestPayloadRef.current = nextPayload;
+
+    if (!isSupabaseConfigured || !supabase) {
+      if (isAdminRef.current) {
+        setOnlinePlayers([nextPayload]);
+      }
+      return;
+    }
 
     if (channelRef.current) {
       void channelRef.current.track(nextPayload);

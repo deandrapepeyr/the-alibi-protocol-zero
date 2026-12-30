@@ -35,6 +35,7 @@ interface LobbyOverlayProps {
   lobbyPlayers: LobbyPlayer[];
   localSubjectId: SubjectId;
   isHost: boolean;
+  canCreateRoom: boolean;
   onKickPlayer: (clientId: string) => void;
   selectedCategory: WordCategory;
   onSelectCategory: (cat: WordCategory) => void;
@@ -90,6 +91,7 @@ export function LobbyOverlay({
   lobbyPlayers,
   localSubjectId,
   isHost,
+  canCreateRoom,
   onKickPlayer,
   selectedCategory,
   onSelectCategory,
@@ -251,40 +253,57 @@ export function LobbyOverlay({
               </div>
             )}
 
-            {/* Primary CREATE ROOM CTA + Public/Private Quick Pill */}
-            <div className="flex items-stretch gap-2">
-              <button
-                type="button"
-                disabled={isJoining}
-                onClick={() => {
-                  audioEngine.playUiConfirm();
-                  if (nickname.trim().length > 0) setIsEditingNickname(false);
-                  onCreateRoom(nickname);
-                }}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.32)] transition-all disabled:opacity-50 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{isJoining ? 'Creating...' : 'CREATE ROOM'}</span>
-              </button>
+            {/* Primary CREATE ROOM CTA (Locked to Dev/Owner request for now) */}
+            {canCreateRoom ? (
+              <div className="flex items-stretch gap-2">
+                <button
+                  type="button"
+                  disabled={isJoining}
+                  onClick={() => {
+                    audioEngine.playUiConfirm();
+                    if (nickname.trim().length > 0) setIsEditingNickname(false);
+                    onCreateRoom(nickname);
+                  }}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.32)] transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{isJoining ? 'Creating...' : 'CREATE ROOM'}</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !isPublicRoom;
-                  audioEngine.playUiToggle(next);
-                  onTogglePublicRoom(next);
-                }}
-                title={isPublicRoom ? 'Room Public (muncul di daftar)' : 'Room Private (hanya via kode)'}
-                className={`shrink-0 px-3 rounded-xl border text-[10px] font-bold tracking-wider uppercase flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
-                  isPublicRoom
-                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
-                    : 'border-white/12 bg-white/[0.05] text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                {isPublicRoom ? <Globe className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                <span>{isPublicRoom ? 'PUBLIC' : 'PRIVATE'}</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !isPublicRoom;
+                    audioEngine.playUiToggle(next);
+                    onTogglePublicRoom(next);
+                  }}
+                  title={isPublicRoom ? 'Room Public (muncul di daftar)' : 'Room Private (hanya via kode)'}
+                  className={`shrink-0 px-3 rounded-xl border text-[10px] font-bold tracking-wider uppercase flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                    isPublicRoom
+                      ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                      : 'border-white/12 bg-white/[0.05] text-neutral-400 hover:text-neutral-200'
+                  }`}
+                >
+                  {isPublicRoom ? <Globe className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                  <span>{isPublicRoom ? 'PUBLIC' : 'PRIVATE'}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  disabled
+                  title="Pembuatan room saat ini dikunci — request ke Dev untuk membuka room."
+                  className="w-full flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold tracking-wide bg-white/[0.05] border border-white/12 text-neutral-400 cursor-not-allowed"
+                >
+                  <Lock className="w-3.5 h-3.5 text-amber-400/80" />
+                  <span>CREATE ROOM (LOCKED)</span>
+                </button>
+                <p className="text-[10px] text-center text-amber-200/80 leading-snug px-1">
+                  Untuk buat room saat ini harus request ke Dev dulu. Silakan Join via kode 4-digit atau Public Rooms.
+                </p>
+              </div>
+            )}
 
             {/* Compact 1-Row Join Form */}
             <form onSubmit={handleJoinSubmit} className="flex items-stretch gap-2 pt-0.5">
@@ -399,24 +418,33 @@ export function LobbyOverlay({
                         Belum Ada Public Room Aktif
                       </h3>
                       <p className="text-xs sm:text-sm text-neutral-400">
-                        Jadilah yang pertama membuka room public supaya pemain lain bisa langsung ikut!
+                        {canCreateRoom
+                          ? 'Jadilah yang pertama membuka room public supaya pemain lain bisa langsung ikut!'
+                          : 'Pembuatan room sedang dikunci sementara. Hubungi Dev untuk meminta room baru!'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={isJoining}
-                      onClick={() => {
-                        audioEngine.playUiConfirm();
-                        onTogglePublicRoom(true);
-                        if (nickname.trim().length > 0) setIsEditingNickname(false);
-                        setPublicListOpen(false);
-                        onCreateRoom(nickname);
-                      }}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs sm:text-sm font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.35)] transition-all cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>CREATE PUBLIC ROOM</span>
-                    </button>
+                    {canCreateRoom ? (
+                      <button
+                        type="button"
+                        disabled={isJoining}
+                        onClick={() => {
+                          audioEngine.playUiConfirm();
+                          onTogglePublicRoom(true);
+                          if (nickname.trim().length > 0) setIsEditingNickname(false);
+                          setPublicListOpen(false);
+                          onCreateRoom(nickname);
+                        }}
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs sm:text-sm font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.35)] transition-all cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>CREATE PUBLIC ROOM</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-white/[0.06] border border-white/12 text-amber-200">
+                        <Lock className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Request ke Dev untuk Buat Room</span>
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-white/10 bg-white/[0.03] divide-y divide-white/[0.08] overflow-hidden">

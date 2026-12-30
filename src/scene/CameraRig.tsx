@@ -140,14 +140,16 @@ export function CameraRig({
         desiredLookAt.current.set(0, 1.15, role === 'CREW' ? 0 : 0.9);
       }
     } else if (sceneMode === 'lobby' && isInLobbyFreeRoam) {
-      // Third-person elevated oblique follow camera on the Outdoor Rooftop Terrace!
+      // Third-person elevated oblique follow camera on the Rooftop Terrace & Side Sky-Parkour Wing
+      // Smoothly follows out over the right railing and climbs up to the Y=12.6m Sky Summit!
       const p = localLobbyTransformRef.current;
+      const onParkourWing = p.x > 4.6 || p.y > 0.6;
       desiredPos.current.set(
-        THREE.MathUtils.clamp(p.x + 0.85, -5.6, 5.6),
-        2.65 + p.y * 0.35,
-        THREE.MathUtils.clamp(p.z + 3.6, 9.4, 15.4)
+        THREE.MathUtils.clamp(p.x + (onParkourWing ? 0.55 : 0.85), -5.8, 16.8),
+        2.55 + p.y * 0.96,
+        THREE.MathUtils.clamp(p.z + (onParkourWing ? 4.4 : 3.85), 8.5, 19.2)
       );
-      desiredLookAt.current.set(p.x, p.y + 1.15, p.z - 0.6);
+      desiredLookAt.current.set(p.x, p.y + 1.05, p.z - 0.45);
     } else if (
       isGhostFreeRoam &&
       (sceneMode === 'main' || sceneMode === 'emergency' || sceneMode === 'midnight_kill')

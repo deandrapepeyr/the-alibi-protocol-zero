@@ -2556,7 +2556,7 @@ export function useMultiplayerGame() {
     };
   }, [clearSoloTimers]);
 
-  const startProtocol = useCallback(() => {
+  const startProtocol = useCallback((skipIntro = false) => {
     if (!isHost) return;
     const currentPlayers = lobbyPlayersRef.current;
     if (currentPlayers.length < MIN_PLAYERS) {
@@ -2614,12 +2614,12 @@ export function useMultiplayerGame() {
       chosenSaboteurs,
       chosenJoker,
       rosterNicknames,
-      false,
+      skipIntro,
       seatByClientId,
       turnTimerPreset,
       rosterColors
     );
-    broadcastEvent('game:start', {
+    broadcastEvent(skipIntro ? 'game:next_round' : 'game:start', {
       caseId: chosenCase.id,
       caseData: chosenCase,
       seats,
@@ -2631,7 +2631,18 @@ export function useMultiplayerGame() {
       seatByClientId,
       turnTimerPreset,
     });
-  }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory, turnTimerPreset]);
+  }, [
+    applyStartMatch,
+    broadcastEvent,
+    clientId,
+    devForcedRole,
+    enableJokerRole,
+    isHost,
+    localSubjectId,
+    pickNextSessionCase,
+    selectedCategory,
+    turnTimerPreset,
+  ]);
 
   // Host starts a brand-new round directly from Ending Reveal without returning to Lobby
   const startNextRound = useCallback(() => {
@@ -3614,6 +3625,9 @@ export function useMultiplayerGame() {
     (
       action:
         | 'open_voting'
+        | 'auto_vote_bots'
+        | 'dismiss_reveal'
+        | 'sabotage_glitch'
         | 'midnight_kill'
         | 'wrong_vote'
         | 'crew_win'
@@ -3621,12 +3635,59 @@ export function useMultiplayerGame() {
         | 'joker_win'
         | 'skip_turn'
         | 'toggle_ghost'
+        | 'next_round'
+        | 'return_lobby'
     ) => {
       audioEngine.unlock();
       const scenario = activeCaseRef.current;
       const alive = activeSeatsRef.current.filter(
         (id) => !eliminatedRef.current.includes(id)
       );
+
+      if (action === 'dismiss_reveal') {
+        dismissRoleReveal();
+        return;
+      }
+
+      if (action === 'sabotage_glitch') {
+        const fakeText = `[DEV GLITCH] Anomali jaringan disimulasikan oleh Owner Dev Console.`;
+        applySabotageGlitch(fakeText);
+        broadcastEvent('saboteur:sabotage', { fakeLogText: fakeText });
+        return;
+      }
+
+      if (action === 'next_round') {
+        startNextRound();
+        return;
+      }
+
+      if (action === 'return_lobby') {
+        newProtocolPlayAgain();
+        return;
+      }
+
+      if (action === 'auto_vote_bots') {
+        setVotingReady(true);
+        toggleVotingPanel(true);
+        const simAlive = alive.filter((id) =>
+          lobbyPlayersRef.current.find((p) => p.subjectId === id)?.isSimulated
+        );
+        if (simAlive.length === 0) return;
+        setVotes((prev) => {
+          const next = { ...prev };
+          for (const voter of simAlive) {
+            if (next[voter]) continue;
+            const candidates = alive.filter((id) => id !== voter);
+            if (candidates.length === 0) continue;
+            const picked = candidates[Math.floor(Math.random() * candidates.length)];
+            next[voter] = picked;
+            broadcastEvent('vote:cast', { voterId: voter, targetId: picked });
+          }
+          votesRef.current = next;
+          return next;
+        });
+        return;
+      }
 
       if (action === 'open_voting') {
         setVotingReady(true);
@@ -3708,9 +3769,13 @@ export function useMultiplayerGame() {
       advanceTurnAndBroadcast,
       applyEndingReveal,
       applyEnterMidnightKill,
+      applySabotageGlitch,
       applyWrongVoteCutscene,
       broadcastEvent,
+      dismissRoleReveal,
       localSubjectId,
+      newProtocolPlayAgain,
+      startNextRound,
       toggleVotingPanel,
     ]
   );
@@ -3763,6 +3828,7 @@ export function useMultiplayerGame() {
     activeCase,
     localRole,
     saboteurSubjectIds,
+    jokerSubjectId,
     fellowSaboteurs,
     localSecretWord,
     currentPrompt,

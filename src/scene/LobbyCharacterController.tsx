@@ -3,6 +3,14 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { getCharacterColorPreset } from '../config/characterColors';
+import {
+  COIN_RESPAWN_MS,
+  PARKOUR_COINS,
+  PARKOUR_PLATFORMS,
+  ParkourCoin,
+  ParkourPlatform,
+  getPlatformWorldPos,
+} from '../config/lobbyParkour';
 import { audioEngine } from '../lib/audioEngine';
 import {
   LobbyBubbleMap,
@@ -30,18 +38,127 @@ interface LobbyCharacterControllerProps {
   remoteLobbyTransformsRef: MutableRefObject<LobbyTransformMap>;
   mobileInputRef: MutableRefObject<MobileLobbyInput>;
   onUpdateLocalTransform: (transform: LobbyTransform, forceBroadcast?: boolean) => void;
+  parkourCollectedUntilRef?: MutableRefObject<Record<string, number>>;
+  onCollectParkourCoin?: (coin: ParkourCoin) => void;
 }
 
 const MOVE_SPEED = 3.6;
 const JUMP_VELOCITY = 5.4;
 const EMOTE_HOP_VELOCITY = 3.1;
 const GRAVITY = -16.5;
+const COYOTE_TIME_SEC = 0.11;
+const JUMP_BUFFER_SEC = 0.11;
+
+// Side Sky-Parkour Wing bounds (to the RIGHT of the Rooftop Terrace glass railing at X=6.35)
+const PARKOUR_WING_MAX_X = 15.2;
+const PARKOUR_WING_MIN_Z = 6.2;
+const PARKOUR_WING_MAX_Z = 15.8;
+const SKY_VOID_RESPAWN_Y = -1.8;
+
+/**
+ * Returns the highest walkable surface Y and optional platform directly beneath `(x, z)`
+ * at or below `feetY + stepTolerance`. Outside the main terrace (X > 5.85), there is NO
+ * floor at Y=0 so missing a jump drops you into the night sky and respawns you back in Lobby!
+ */
+function getSupportSurface(
+  x: number,
+  z: number,
+  feetY: number,
+  tSec: number,
+  stepTolerance = 0.15
+): { surfaceY: number; platform: ParkourPlatform | null } {
+  const onTerraceFloor =
+    x >= TERRACE_MIN_X - 0.3 &&
+    x <= TERRACE_MAX_X + 0.2 &&
+    z >= TERRACE_MIN_Z - 0.3 &&
+    z <= TERRACE_MAX_Z + 0.3;
+
+  let highest = onTerraceFloor ? 0 : -99;
+  let landedPlat: ParkourPlatform | null = null;
+
+  for (const plat of PARKOUR_PLATFORMS) {
+    const pos = getPlatformWorldPos(plat, tSec);
+    const halfW = plat.width / 2 + 0.22;
+    const halfD = plat.depth / 2 + 0.22;
+    if (
+      Math.abs(x - pos.x) <= halfW &&
+      Math.abs(z - pos.z) <= halfD &&
+      plat.topY <= feetY + stepTolerance
+    ) {
+      if (plat.topY > highest) {
+        highest = plat.topY;
+        landedPlat = plat;
+      }
+    }
+  }
+  return { surfaceY: highest, platform: landedPlat };
+}
 
 // Outdoor Rooftop Terrace / VIP Foyer free-roam bounds (outside the z=6.0 VIP glass doors!)
-const TERRACE_MIN_X = -5.45;
-const TERRACE_MAX_X = 5.45;
+const TERRACE_MIN_X = -5.65;
+const TERRACE_MAX_X = 5.65;
 const TERRACE_MIN_Z = 7.05;
-const TERRACE_MAX_Z = 14.75;
+const TERRACE_MAX_Z = 15.05;
+
+const PLAYER_COLLIDER_RADIUS = 0.36;
+
+// Exact AABB obstacles on the Rooftop Terrace (2 lounge sofas + 4 corner planters from BunkerRoom.tsx)
+const TERRACE_OBSTACLES: ReadonlyArray<{
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}> = [
+  // Left lounge sofa (center -4.75, 11.0; size 1.05 x 3.0)
+  { minX: -5.32, maxX: -4.22, minZ: 9.48, maxZ: 12.52 },
+  // Right lounge sofa (center +4.75, 11.0; size 1.05 x 3.0)
+  { minX: 4.22, maxX: 5.32, minZ: 9.48, maxZ: 12.52 },
+  // 4 corner planters (centers ±5.25, 7.45 / 14.55; size 0.85 x 0.85)
+  { minX: -5.68, maxX: -4.82, minZ: 7.02, maxZ: 7.88 },
+  { minX: 4.82, maxX: 5.68, minZ: 7.02, maxZ: 7.88 },
+  { minX: -5.68, maxX: -4.82, minZ: 14.12, maxZ: 14.98 },
+  { minX: 4.82, maxX: 5.68, minZ: 14.12, maxZ: 14.98 },
+];
+
+/**
+ * Smooth Circle-vs-AABB collision push-out: resolves penetration along the nearest
+ * surface normal (or minimum-penetration axis) so walking past/around sofas slides
+ * smoothly with ZERO sudden teleporting!
+ */
+function resolveCircleAabb(
+  x: number,
+  z: number,
+  radius: number,
+  box: { minX: number; maxX: number; minZ: number; maxZ: number }
+): [number, number] {
+  const closestX = THREE.MathUtils.clamp(x, box.minX, box.maxX);
+  const closestZ = THREE.MathUtils.clamp(z, box.minZ, box.maxZ);
+  const dx = x - closestX;
+  const dz = z - closestZ;
+  const distSq = dx * dx + dz * dz;
+
+  if (distSq >= radius * radius) {
+    return [x, z];
+  }
+
+  if (distSq > 1e-6) {
+    const dist = Math.sqrt(distSq);
+    const push = radius - dist;
+    return [x + (dx / dist) * push, z + (dz / dist) * push];
+  }
+
+  // Center is inside the box: push out along whichever edge is closest (minimum penetration)
+  const penLeft = x - box.minX + radius;
+  const penRight = box.maxX - x + radius;
+  const penFront = z - box.minZ + radius;
+  const penBack = box.maxZ - z + radius;
+  const minPen = Math.min(penLeft, penRight, penFront, penBack);
+
+  if (minPen === penLeft) return [box.minX - radius, z];
+  if (minPen === penRight) return [box.maxX + radius, z];
+  if (minPen === penFront) return [x, box.minZ - radius];
+  return [x, box.maxZ + radius];
+}
 
 // Interior Midnight Penthouse free-roam bounds for eliminated Ghost players
 const PENTHOUSE_MIN_X = -5.3;
@@ -198,10 +315,18 @@ function RoamingAvatarMesh({
       groupRef.current.rotation.y = smoothState.current.rotY;
     }
 
-    // Subtle floating hover on base floor ring
+    // Project glowing ring onto the exact surface (floor or parkour platform) directly under feet!
+    const supportInfo =
+      mode === 'lobby'
+        ? getSupportSurface(smoothState.current.x, smoothState.current.z, smoothState.current.y, t, 0.18)
+        : { surfaceY: 0, platform: null };
+    const hasSupportBelow = supportInfo.surfaceY > -50;
+    const supportY = hasSupportBelow ? supportInfo.surfaceY : smoothState.current.y;
+
     if (floorRingRef.current) {
+      floorRingRef.current.visible = hasSupportBelow;
       floorRingRef.current.position.y =
-        0.02 + Math.sin(t * 2.4 + spawnIndex) * 0.008 - smoothState.current.y;
+        0.02 + Math.sin(t * 2.4 + spawnIndex) * 0.008 + supportY - smoothState.current.y;
     }
 
     // Trigger neon floor ring pulse when emoteAt changes
@@ -211,7 +336,7 @@ function RoamingAvatarMesh({
     }
 
     if (emoteRingRef.current) {
-      emoteRingRef.current.position.y = 0.03 - smoothState.current.y;
+      emoteRingRef.current.position.y = 0.03 + supportY - smoothState.current.y;
       if (emoteProgressRef.current < 1) {
         emoteProgressRef.current = Math.min(1, emoteProgressRef.current + dt * 1.4);
         const p = emoteProgressRef.current;
@@ -303,11 +428,16 @@ export function LobbyCharacterController({
   remoteLobbyTransformsRef,
   mobileInputRef,
   onUpdateLocalTransform,
+  parkourCollectedUntilRef,
+  onCollectParkourCoin,
 }: LobbyCharacterControllerProps) {
   const keysRef = useRef<Record<string, boolean>>({});
   const velocityYRef = useRef<number>(0);
   const groundedRef = useRef<boolean>(true);
+  const coyoteTimerRef = useRef<number>(0);
+  const jumpBufferTimerRef = useRef<number>(0);
   const emoteCooldownRef = useRef<number>(0);
+  const standingPlatRef = useRef<{ id: string; x: number; z: number } | null>(null);
 
   useEffect(() => {
     const myIndex = Math.max(
@@ -348,10 +478,7 @@ export function LobbyCharacterController({
 
       if (code === 'Space') {
         e.preventDefault();
-        if (groundedRef.current) {
-          velocityYRef.current = JUMP_VELOCITY;
-          groundedRef.current = false;
-        }
+        jumpBufferTimerRef.current = JUMP_BUFFER_SEC;
       } else if (code === 'KeyE') {
         const now = performance.now();
         if (now - emoteCooldownRef.current > 650) {
@@ -379,16 +506,31 @@ export function LobbyCharacterController({
     };
   }, [localLobbyTransformRef, onUpdateLocalTransform]);
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.08);
+    const tSec = clock.getElapsedTime();
     const keys = keysRef.current;
     const mobile = mobileInputRef.current;
 
     if (mobile.jumpRequested) {
       mobile.jumpRequested = false;
-      if (groundedRef.current) {
+      jumpBufferTimerRef.current = JUMP_BUFFER_SEC;
+    }
+
+    // Track coyote time & jump buffer for crisp, forgiving 3D platformer jumps!
+    if (groundedRef.current) {
+      coyoteTimerRef.current = COYOTE_TIME_SEC;
+    } else {
+      coyoteTimerRef.current = Math.max(0, coyoteTimerRef.current - dt);
+    }
+
+    if (jumpBufferTimerRef.current > 0) {
+      jumpBufferTimerRef.current = Math.max(0, jumpBufferTimerRef.current - dt);
+      if (coyoteTimerRef.current > 0) {
         velocityYRef.current = JUMP_VELOCITY;
         groundedRef.current = false;
+        coyoteTimerRef.current = 0;
+        jumpBufferTimerRef.current = 0;
       }
     }
 
@@ -425,6 +567,17 @@ export function LobbyCharacterController({
     let nextZ = cur.z;
     let nextRotY = cur.rotY;
 
+    // Carry player smoothly with moving Sky Parkour platforms while standing on them!
+    if (mode === 'lobby' && groundedRef.current && standingPlatRef.current) {
+      const prevPlat = PARKOUR_PLATFORMS.find((p) => p.id === standingPlatRef.current?.id);
+      if (prevPlat && prevPlat.moveAxis) {
+        const nowPos = getPlatformWorldPos(prevPlat, tSec);
+        nextX += nowPos.x - standingPlatRef.current.x;
+        nextZ += nowPos.z - standingPlatRef.current.z;
+        standingPlatRef.current = { id: prevPlat.id, x: nowPos.x, z: nowPos.z };
+      }
+    }
+
     if (isMoving) {
       const clampedMag = Math.min(1, mag);
       const nx = moveX / mag;
@@ -450,29 +603,115 @@ export function LobbyCharacterController({
         nextZ *= push;
       }
     } else {
-      // Outdoor Rooftop Terrace wall & glass railing bounds (stay outside the z=6.0 VIP doors!)
-      nextX = THREE.MathUtils.clamp(nextX, TERRACE_MIN_X, TERRACE_MAX_X);
-      nextZ = THREE.MathUtils.clamp(nextZ, TERRACE_MIN_Z, TERRACE_MAX_Z);
+      // Allow crossing out over the RIGHT railing (X > 5.65) onto the Side Sky-Parkour Wing
+      // when elevated (jumping off the Start Pad) or already out on the parkour course!
+      const canAccessParkourWing = cur.y >= 0.35 || cur.x > TERRACE_MAX_X;
+      nextX = THREE.MathUtils.clamp(
+        nextX,
+        TERRACE_MIN_X,
+        canAccessParkourWing ? PARKOUR_WING_MAX_X : TERRACE_MAX_X
+      );
+      nextZ = THREE.MathUtils.clamp(
+        nextZ,
+        canAccessParkourWing ? PARKOUR_WING_MIN_Z : TERRACE_MIN_Z,
+        canAccessParkourWing ? PARKOUR_WING_MAX_Z : TERRACE_MAX_Z
+      );
 
-      // Keep players from walking through the 2 side lounge sofas (|x| > 3.85, z in [9.2, 12.8])
-      if (nextZ > 9.15 && nextZ < 12.85) {
-        if (nextX < -3.85) nextX = -3.85;
-        if (nextX > 3.85) nextX = 3.85;
+      // Smooth Circle-vs-AABB collision against the 2 lounge sofas & 4 corner planters (ground level inside terrace!)
+      if (cur.y < 0.72 && nextX <= TERRACE_MAX_X + 0.15) {
+        for (let pass = 0; pass < 2; pass++) {
+          for (const obstacle of TERRACE_OBSTACLES) {
+            [nextX, nextZ] = resolveCircleAabb(nextX, nextZ, PLAYER_COLLIDER_RADIUS, obstacle);
+          }
+          nextX = THREE.MathUtils.clamp(
+            nextX,
+            TERRACE_MIN_X,
+            canAccessParkourWing ? PARKOUR_WING_MAX_X : TERRACE_MAX_X
+          );
+          nextZ = THREE.MathUtils.clamp(
+            nextZ,
+            canAccessParkourWing ? PARKOUR_WING_MIN_Z : TERRACE_MIN_Z,
+            canAccessParkourWing ? PARKOUR_WING_MAX_Z : TERRACE_MAX_Z
+          );
+        }
       }
     }
 
     let nextY = cur.y;
     const wasGrounded = groundedRef.current;
+    const support =
+      mode === 'lobby'
+        ? getSupportSurface(nextX, nextZ, cur.y, tSec, 0.15)
+        : { surfaceY: 0, platform: null };
+    const supportY = support.surfaceY;
+
+    // Walked off a parkour platform edge -> begin falling smoothly!
+    if (groundedRef.current && cur.y > supportY + 0.02) {
+      groundedRef.current = false;
+      standingPlatRef.current = null;
+    }
+
     if (!groundedRef.current || velocityYRef.current !== 0) {
       nextY += velocityYRef.current * dt;
       velocityYRef.current += GRAVITY * dt;
-      if (nextY <= 0) {
-        nextY = 0;
+
+      if (velocityYRef.current <= 0 && nextY <= supportY) {
+        nextY = supportY;
         velocityYRef.current = 0;
         groundedRef.current = true;
+        if (support.platform) {
+          const pPos = getPlatformWorldPos(support.platform, tSec);
+          standingPlatRef.current = { id: support.platform.id, x: pPos.x, z: pPos.z };
+        } else {
+          standingPlatRef.current = null;
+        }
         if (!wasGrounded) {
           audioEngine.playSoftLanding();
           forcedBroadcast = true;
+        }
+      }
+    } else {
+      nextY = supportY;
+      if (support.platform) {
+        const pPos = getPlatformWorldPos(support.platform, tSec);
+        standingPlatRef.current = { id: support.platform.id, x: pPos.x, z: pPos.z };
+      } else {
+        standingPlatRef.current = null;
+      }
+    }
+
+    // Fell off the Side Sky-Parkour into the night sky -> smoothly respawn back on the Lobby Terrace!
+    if (mode === 'lobby' && nextY < SKY_VOID_RESPAWN_Y) {
+      nextX = 3.5;
+      nextY = 0.25;
+      nextZ = 13.5;
+      velocityYRef.current = 0;
+      groundedRef.current = false;
+      standingPlatRef.current = null;
+      forcedBroadcast = true;
+      audioEngine.playSoftLanding();
+    }
+
+    // Real-time 3D Parkour Coin pickup detection (Lobby only!)
+    if (mode === 'lobby' && parkourCollectedUntilRef && onCollectParkourCoin) {
+      const nowMs = Date.now();
+      const playerCenterY = nextY + 0.72;
+      for (const coin of PARKOUR_COINS) {
+        const expiry = parkourCollectedUntilRef.current[coin.id] ?? 0;
+        if (expiry > nowMs) continue;
+
+        const pickupRadius = coin.isSummitCrown ? 0.85 : 0.68;
+        const dx = nextX - coin.x;
+        const dy = playerCenterY - coin.y;
+        const dz = nextZ - coin.z;
+        if (dx * dx + dy * dy + dz * dz <= pickupRadius * pickupRadius) {
+          parkourCollectedUntilRef.current[coin.id] = nowMs + COIN_RESPAWN_MS;
+          if (coin.isSummitCrown) {
+            audioEngine.playParkourSummitWin();
+          } else {
+            audioEngine.playCoinCollect();
+          }
+          onCollectParkourCoin(coin);
         }
       }
     }

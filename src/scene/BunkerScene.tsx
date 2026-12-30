@@ -1,6 +1,7 @@
 import { MutableRefObject, Suspense, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { CharacterColorId } from '../config/characterColors';
+import { ParkourCoin } from '../config/lobbyParkour';
 import { buildSubjectConfigs, getTableMetrics } from '../config/subjects';
 import {
   EndingOutcome,
@@ -22,6 +23,7 @@ import {
   LobbyCharacterController,
   MobileLobbyInput,
 } from './LobbyCharacterController';
+import { LobbyParkourCourse } from './LobbyParkourCourse';
 import { OverheadLamp } from './OverheadLamp';
 import { SceneEffects } from './SceneEffects';
 import { SubjectAvatar } from './SubjectAvatar';
@@ -36,6 +38,9 @@ interface BunkerSceneProps {
   remoteLobbyTransformsRef: MutableRefObject<LobbyTransformMap>;
   mobileInputRef: MutableRefObject<MobileLobbyInput>;
   onUpdateLocalLobbyTransform: (transform: LobbyTransform, forceBroadcast?: boolean) => void;
+  parkourCollectedUntil: Record<string, number>;
+  parkourCollectedUntilRef: MutableRefObject<Record<string, number>>;
+  onCollectParkourCoin: (coin: ParkourCoin) => void;
   introTimeline: IntroTimelineState;
   subjects: Record<SubjectId, SubjectRuntimeState>;
   activeSeats: SubjectId[];
@@ -75,6 +80,9 @@ export function BunkerScene({
   remoteLobbyTransformsRef,
   mobileInputRef,
   onUpdateLocalLobbyTransform,
+  parkourCollectedUntil,
+  parkourCollectedUntilRef,
+  onCollectParkourCoin,
   introTimeline,
   subjects,
   activeSeats,
@@ -257,6 +265,12 @@ export function BunkerScene({
             />
           ))}
 
+          {/* Rooftop Sky Parkour Mini-Game Platforms & Spinning Gold Coins */}
+          <LobbyParkourCourse
+            visible={effectiveSceneMode === 'lobby' && !isTutorialLive}
+            collectedUntil={parkourCollectedUntil}
+          />
+
           {/* Interactive 3D Free-Roam Lobby Characters */}
           {isInLobbyFreeRoam && !isTutorialLive && (
             <LobbyCharacterController
@@ -269,6 +283,8 @@ export function BunkerScene({
               remoteLobbyTransformsRef={remoteLobbyTransformsRef}
               mobileInputRef={mobileInputRef}
               onUpdateLocalTransform={onUpdateLocalLobbyTransform}
+              parkourCollectedUntilRef={parkourCollectedUntilRef}
+              onCollectParkourCoin={onCollectParkourCoin}
             />
           )}
 

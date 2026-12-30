@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Eye } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Coins, Crown, Terminal } from 'lucide-react';
 import { AdminMonitorModal } from './components/ui/AdminMonitorModal';
 import { CinematicEventOverlay } from './components/ui/CinematicEventOverlay';
 import { CinematicSubtitle } from './components/ui/CinematicSubtitle';
@@ -19,6 +19,7 @@ import { SkillDock } from './components/ui/SkillDock';
 import { TerminalChat } from './components/ui/TerminalChat';
 import { VotingPanel } from './components/ui/VotingPanel';
 import { isSceneCase } from './config/cases';
+import { COIN_RESPAWN_MS, ParkourCoin } from './config/lobbyParkour';
 import { useGlobalPresence } from './hooks/useGlobalPresence';
 import { useMultiplayerGame } from './hooks/useMultiplayerGame';
 import { usePublicRooms } from './hooks/usePublicRooms';
@@ -30,6 +31,8 @@ const OWNER_ADMIN_PIN =
   (import.meta.env.VITE_ADMIN_PIN as string | undefined)?.trim() || 'pepe00';
 
 const TUTORIAL_SEEN_KEY = 'alibi_tutorial_seen_v1';
+const PARKOUR_COINS_KEY = 'alibi_parkour_coins_v1';
+const PARKOUR_SUMMITS_KEY = 'alibi_parkour_summits_v1';
 
 export function App() {
   const [tutorialOpen, setTutorialOpen] = useState<boolean>(() => {
@@ -117,6 +120,26 @@ export function App() {
     jumpRequested: false,
     emoteRequested: false,
   });
+
+  // Rooftop Sky Parkour Mini-Game state (persisted locally + live coin respawn)
+  const [parkourCoins, setParkourCoins] = useState<number>(() => {
+    try {
+      return Math.max(0, parseInt(localStorage.getItem(PARKOUR_COINS_KEY) ?? '0', 10) || 0);
+    } catch {
+      return 0;
+    }
+  });
+  const [parkourSummits, setParkourSummits] = useState<number>(() => {
+    try {
+      return Math.max(0, parseInt(localStorage.getItem(PARKOUR_SUMMITS_KEY) ?? '0', 10) || 0);
+    } catch {
+      return 0;
+    }
+  });
+  const [parkourCollectedUntil, setParkourCollectedUntil] = useState<Record<string, number>>({});
+  const parkourCollectedUntilRef = useRef<Record<string, number>>({});
+  const [parkourToast, setParkourToast] = useState<string | null>(null);
+  const parkourToastTimerRef = useRef<number | null>(null);
   const {
     isAudioMuted,
     toggleAudioMute,
@@ -157,6 +180,7 @@ export function App() {
     activeCase,
     localRole,
     saboteurSubjectIds,
+    jokerSubjectId,
     fellowSaboteurs,
     localSecretWord,
     currentPrompt,
@@ -214,6 +238,76 @@ export function App() {
 
   const currentLocalNickname = roomCode ? getDisplayName(localSubjectId) : 'Guest';
 
+  // Periodically refresh respawned parkour coins so coins pop back in smoothly after 10s
+  useEffect(() => {
+    if (!isInLobbyFreeRoam) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setParkourCollectedUntil((prev) => {
+        let changed = false;
+        const next: Record<string, number> = {};
+        for (const [k, exp] of Object.entries(prev)) {
+          if (exp > now) {
+            next[k] = exp;
+          } else {
+            changed = true;
+          }
+        }
+        if (changed) {
+          parkourCollectedUntilRef.current = next;
+          return next;
+        }
+        return prev;
+      });
+    }, 600);
+    return () => window.clearInterval(id);
+  }, [isInLobbyFreeRoam]);
+
+  const handleCollectParkourCoin = useCallback(
+    (coin: ParkourCoin) => {
+      const expiry = Date.now() + COIN_RESPAWN_MS;
+      parkourCollectedUntilRef.current = {
+        ...parkourCollectedUntilRef.current,
+        [coin.id]: expiry,
+      };
+      setParkourCollectedUntil({ ...parkourCollectedUntilRef.current });
+
+      setParkourCoins((prev) => {
+        const next = prev + coin.value;
+        try {
+          localStorage.setItem(PARKOUR_COINS_KEY, String(next));
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
+
+      if (coin.isSummitCrown) {
+        setParkourSummits((prev) => {
+          const next = prev + 1;
+          try {
+            localStorage.setItem(PARKOUR_SUMMITS_KEY, String(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+        sendLobbyEmote(`👑 Parkour Clear! +${coin.value} Koin`);
+        setParkourToast(`👑 SKY SUMMIT CLEAR! +${coin.value} KOIN`);
+      } else {
+        setParkourToast(`+${coin.value} KOIN`);
+      }
+
+      if (parkourToastTimerRef.current) {
+        window.clearTimeout(parkourToastTimerRef.current);
+      }
+      parkourToastTimerRef.current = window.setTimeout(() => {
+        setParkourToast(null);
+      }, coin.isSummitCrown ? 3200 : 1400);
+    },
+    [sendLobbyEmote]
+  );
+
   const publicRooms = usePublicRooms({
     roomCode,
     sceneMode,
@@ -250,6 +344,9 @@ export function App() {
         remoteLobbyTransformsRef={remoteLobbyTransformsRef}
         mobileInputRef={mobileInputRef}
         onUpdateLocalLobbyTransform={updateLocalLobbyTransform}
+        parkourCollectedUntil={parkourCollectedUntil}
+        parkourCollectedUntilRef={parkourCollectedUntilRef}
+        onCollectParkourCoin={handleCollectParkourCoin}
         introTimeline={introTimeline}
         subjects={subjects}
         activeSeats={activeSeats}
@@ -320,6 +417,7 @@ export function App() {
           lobbyPlayers={lobbyPlayers}
           localSubjectId={localSubjectId}
           isHost={isHost}
+          canCreateRoom={isAdminAuthorized}
           onKickPlayer={kickPlayer}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
@@ -330,7 +428,10 @@ export function App() {
           isPublicRoom={isPublicRoom}
           onTogglePublicRoom={setIsPublicRoom}
           publicRooms={publicRooms}
-          onCreateRoom={createRoom}
+          onCreateRoom={(nick) => {
+            if (!isAdminAuthorized) return;
+            createRoom(nick);
+          }}
           onJoinRoom={joinRoom}
           onLeaveRoom={leaveRoom}
           onStartProtocol={startProtocol}
@@ -442,29 +543,50 @@ export function App() {
         onPreviewChange={setTutorialPreview}
       />
 
-      {/* Discrete Owner-Only Live Monitor Pill (ONLY visible after PIN unlock) */}
+      {/* High-Contrast Solid Owner Dev Console Pill (ONLY visible after PIN unlock) */}
       {isAdminAuthorized && !adminMonitorOpen && (
         <button
           type="button"
           onClick={() => setAdminMonitorOpen(true)}
-          title="Open Owner Live Monitor"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/75 border border-emerald-400/40 text-[10px] font-semibold text-emerald-200 backdrop-blur-xl shadow-lg hover:bg-emerald-900/80 transition-colors cursor-pointer"
+          title="Open Owner Dev Console & Live Monitor"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0d121c] border border-emerald-500/80 text-[11px] font-bold text-emerald-200 shadow-[0_6px_24px_rgba(0,0,0,0.9)] hover:bg-[#151e2e] hover:border-emerald-400 hover:text-white transition-all cursor-pointer"
         >
-          <Eye className="w-3 h-3 text-emerald-400" />
-          <span className="tabular-nums">{onlinePlayers.length} ONLINE</span>
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <Terminal className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="tracking-wide">DEV</span>
+          <span className="h-3 w-px bg-slate-600" />
+          <span className="tabular-nums text-white">{onlinePlayers.length} ONLINE</span>
+          {roomCode && (
+            <>
+              <span className="h-3 w-px bg-slate-600" />
+              <span className="font-mono text-amber-300">#{roomCode}</span>
+            </>
+          )}
         </button>
       )}
 
-      {/* Private PIN-Locked Owner Live Monitor & Dev Sandbox Modal */}
+      {/* Private PIN-Locked Owner Live Monitor & Dev Sandbox Console */}
       <AdminMonitorModal
         open={adminMonitorOpen}
         isAuthorized={isAdminAuthorized}
+        connectionMode={connectionMode}
         onlinePlayers={onlinePlayers}
         localClientId={localClientId}
         onAuthorize={handleAuthorizeAdmin}
         onClose={() => setAdminMonitorOpen(false)}
         roomCode={roomCode}
         sceneMode={sceneMode}
+        lobbyPlayers={lobbyPlayers}
+        localSubjectId={localSubjectId}
+        activeCase={activeCase}
+        saboteurSubjectIds={saboteurSubjectIds}
+        jokerSubjectId={jokerSubjectId}
+        eliminatedSubjectIds={eliminatedSubjectIds}
+        activeTurnSubjectId={activeTurnSubjectId}
+        turnTimer={turnTimer}
+        turnRound={turnRound}
+        cycle={cycle}
+        roleRevealVisible={roleRevealVisible}
         totalPlayersInRoom={lobbyPlayers.length}
         devBotCount={devBotCount}
         devForcedRole={devForcedRole}
@@ -474,8 +596,12 @@ export function App() {
           setIsPublicRoom(false);
           createRoom(currentLocalNickname === 'Guest' ? 'Dev' : currentLocalNickname);
         }}
+        onJoinRoomByCode={(code) => {
+          joinRoom(code, currentLocalNickname === 'Guest' ? 'Dev' : currentLocalNickname);
+        }}
         onAddBots={devAddBots}
         onClearBots={devClearBots}
+        onKickPlayer={kickPlayer}
         onStartProtocol={startProtocol}
         onTriggerScenario={devTriggerScenario}
       />
@@ -484,6 +610,34 @@ export function App() {
         visible={isInLobbyFreeRoam || isGhostFreeRoam}
         mobileInputRef={mobileInputRef}
       />
+
+      {/* Rooftop Sky Parkour Coin & Summit Counter HUD (Lobby Free-Roam only) */}
+      {isInLobbyFreeRoam && !tutorialPreview && (
+        <>
+          <div className="pointer-events-none fixed top-14 left-3 sm:top-16 sm:left-4 z-30 flex items-center gap-2 font-sans">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0c1018]/90 border border-amber-400/50 shadow-lg text-xs font-bold">
+              <Coins className="w-3.5 h-3.5 text-amber-400" />
+              <span className="text-amber-200 tabular-nums">{parkourCoins}</span>
+              <span className="text-[10px] text-slate-400 font-semibold">KOIN</span>
+              {parkourSummits > 0 && (
+                <>
+                  <span className="h-3 w-px bg-slate-700" />
+                  <Crown className="w-3.5 h-3.5 text-yellow-300" />
+                  <span className="text-yellow-200 tabular-nums">{parkourSummits}</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {parkourToast && (
+            <div className="pointer-events-none fixed top-24 inset-x-0 z-40 flex justify-center font-sans">
+              <div className="px-4 py-1.5 rounded-full bg-amber-500 text-slate-950 font-extrabold text-xs tracking-wide shadow-[0_8px_30px_rgba(245,158,11,0.55)] border border-yellow-200 animate-bounce">
+                {parkourToast}
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       {/* Waiting Room Color Picker, Quick Emote & Collapsible Lobby Chat Dock */}
       <LobbyWaitingDock

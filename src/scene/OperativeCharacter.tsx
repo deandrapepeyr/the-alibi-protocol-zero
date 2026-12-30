@@ -85,6 +85,7 @@ function GlbAgentModel({
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const seedOffsetRef = useRef(seedOffset);
   const wasJumpingRef = useRef(false);
+  const jumpElapsedRef = useRef(0);
   const landingSquashTimerRef = useRef(0);
   const walkBlendRef = useRef(0);
   const jumpBlendRef = useRef(0);
@@ -117,6 +118,11 @@ function GlbAgentModel({
       lElbow: RigBoneEntry | null;
       rElbow: RigBoneEntry | null;
       spine: RigBoneEntry | null;
+      head: RigBoneEntry | null;
+      capeL1: RigBoneEntry | null;
+      capeL2: RigBoneEntry | null;
+      capeR1: RigBoneEntry | null;
+      capeR2: RigBoneEntry | null;
     } = {
       cog: null,
       lThigh: null,
@@ -130,6 +136,11 @@ function GlbAgentModel({
       lElbow: null,
       rElbow: null,
       spine: null,
+      head: null,
+      capeL1: null,
+      capeL2: null,
+      capeR1: null,
+      capeR2: null,
     };
 
     const slots: {
@@ -228,6 +239,16 @@ function GlbAgentModel({
         foundBones.rElbow = { bone: child, restQuat: child.quaternion.clone() };
       } else if (n === 'spine1_JNT_015' || /^spine1/i.test(n)) {
         foundBones.spine = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (/^head$/i.test(n)) {
+        foundBones.head = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'CapeL1') {
+        foundBones.capeL1 = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'CapeL2') {
+        foundBones.capeL2 = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'CapeR1') {
+        foundBones.capeR1 = { bone: child, restQuat: child.quaternion.clone() };
+      } else if (n === 'CapeR2') {
+        foundBones.capeR2 = { bone: child, restQuat: child.quaternion.clone() };
       }
     });
 
@@ -358,11 +379,13 @@ function GlbAgentModel({
       1 - Math.exp(-dt * 12)
     );
 
-    // Coordinate-system-independent pitch rotation around character's horizontal Right axis (+X)
-    // ALWAYS resets from restQuat (or mixer frame) without accumulating across frames,
-    // and accounts for negative-determinant mirrored Maya parent joints!
-    const applyPitchFromRest = (
+    // Coordinate-system-independent rotation around any character-local axis (e.g. +X pitch or +Z arm raise/roll)
+    // ALWAYS resets from restQuat when resetToRest=true so rotations never accumulate across frames.
+    const applyAxisRotation = (
       entry: { bone: THREE.Object3D; restQuat: THREE.Quaternion } | null,
+      axX: number,
+      axY: number,
+      axZ: number,
       angleRad: number,
       resetToRest = true
     ) => {
@@ -375,7 +398,7 @@ function GlbAgentModel({
         entry.bone.parent.getWorldQuaternion(scratchParentQuat);
         const mirroredSign = entry.bone.parent.matrixWorld.determinant() < 0 ? -1 : 1;
         scratchAxis
-          .set(1, 0, 0)
+          .set(axX, axY, axZ)
           .applyQuaternion(scratchRootQuat)
           .applyQuaternion(scratchParentQuat.invert())
           .normalize();
@@ -384,6 +407,12 @@ function GlbAgentModel({
       }
       entry.bone.updateMatrixWorld(true);
     };
+
+    const applyPitchFromRest = (
+      entry: { bone: THREE.Object3D; restQuat: THREE.Quaternion } | null,
+      angleRad: number,
+      resetToRest = true
+    ) => applyAxisRotation(entry, 1, 0, 0, angleRad, resetToRest);
 
     groupRef.current.updateMatrixWorld(true);
 
@@ -424,30 +453,62 @@ function GlbAgentModel({
     }
 
     // ================= STANDING / WALK / JUMP SKELETAL + PROCEDURAL MOTION =================
+    if (isJumping) {
+      jumpElapsedRef.current += dt;
+    } else {
+      jumpElapsedRef.current = 0;
+    }
+
     const wb = walkBlendRef.current;
     const jb = jumpBlendRef.current;
     const walkPhase = t * 10 + seedOffset;
+    const jumpArc = Math.sin(Math.min(1, jumpElapsedRef.current * 3.8) * Math.PI);
+    const airFlutter = Math.sin(jumpElapsedRef.current * 14) * 0.08 * jb;
 
     // ALWAYS evaluate from restQuat (resetToRest=true) every frame — even when idle (wb=0, jb=0) —
     // so Three.js constant-track optimization NEVER causes leg/arm rotations to accumulate or freeze twisted!
     const stride = Math.sin(walkPhase);
-    const lThighPitch = stride * 0.46 * wb - 0.34 * jb;
-    const rThighPitch = -stride * 0.46 * wb - 0.22 * jb;
-    const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.42 * wb + 0.48 * jb;
-    const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.42 * wb + 0.34 * jb;
+    const lThighPitch = stride * 0.46 * wb - (0.52 + 0.14 * jumpArc) * jb;
+    const rThighPitch = -stride * 0.46 * wb - (0.32 + 0.10 * jumpArc) * jb;
+    const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.42 * wb + (0.72 + 0.16 * jumpArc) * jb;
+    const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.42 * wb + (0.52 + 0.12 * jumpArc) * jb;
 
-    const lArmPitch = -stride * 0.32 * wb - 0.22 * jb;
-    const rArmPitch = stride * 0.32 * wb - 0.22 * jb;
-    const spinePitch = 0.06 * wb - 0.04 * jb;
+    // Dynamic arms: natural counter-swing when walking + expressive upward/outward raise & elbow tuck when jumping!
+    const lArmPitch = -stride * 0.34 * wb - (0.42 + 0.16 * jumpArc) * jb;
+    const rArmPitch = stride * 0.34 * wb - (0.34 + 0.14 * jumpArc) * jb;
+    const armRaiseRoll = (0.88 + 0.22 * jumpArc) * jb + airFlutter;
+    const lElbowPitch = -Math.max(0, stride) * 0.24 * wb - (0.58 + 0.15 * jumpArc) * jb;
+    const rElbowPitch = -Math.max(0, -stride) * 0.24 * wb - (0.52 + 0.15 * jumpArc) * jb;
+    const spinePitch = 0.06 * wb - (0.09 + 0.05 * jumpArc) * jb;
 
     applyPitchFromRest(rigBones.lThigh, lThighPitch, true);
     applyPitchFromRest(rigBones.rThigh, rThighPitch, true);
     applyPitchFromRest(rigBones.lKnee, lKneePitch, true);
     applyPitchFromRest(rigBones.rKnee, rKneePitch, true);
+
     if (wb > 0.005 || jb > 0.005) {
       applyPitchFromRest(rigBones.spine, spinePitch, true);
-      applyPitchFromRest(rigBones.lShoulder, lArmPitch, true);
-      applyPitchFromRest(rigBones.rShoulder, rArmPitch, true);
+
+      // Shoulders: first lift outward/upward around +Z (roll), then pitch forward around +X
+      applyAxisRotation(rigBones.lShoulder, 0, 0, 1, armRaiseRoll, true);
+      applyPitchFromRest(rigBones.lShoulder, lArmPitch, false);
+      applyAxisRotation(rigBones.rShoulder, 0, 0, 1, -armRaiseRoll, true);
+      applyPitchFromRest(rigBones.rShoulder, rArmPitch, false);
+
+      // Elbows bend naturally in mid-air & during arm swing
+      applyPitchFromRest(rigBones.lElbow, lElbowPitch, true);
+      applyPitchFromRest(rigBones.rElbow, rElbowPitch, true);
+
+      // Subtle head lift & billowing twin cape wings during jump / run
+      if (jb > 0.005) {
+        applyPitchFromRest(rigBones.head, -0.10 * jb, true);
+      }
+      const capeBillow1 = 0.22 * wb + (0.52 + 0.18 * jumpArc) * jb;
+      const capeBillow2 = 0.18 * wb + (0.40 + 0.20 * jumpArc) * jb;
+      applyPitchFromRest(rigBones.capeL1, capeBillow1, true);
+      applyPitchFromRest(rigBones.capeL2, capeBillow2, true);
+      applyPitchFromRest(rigBones.capeR1, capeBillow1, true);
+      applyPitchFromRest(rigBones.capeR2, capeBillow2, true);
     }
 
     // Detect jump landing for responsive brief squash

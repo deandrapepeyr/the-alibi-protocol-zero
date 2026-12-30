@@ -10,15 +10,18 @@ class BunkerAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private pinkBrownBuffer: AudioBuffer | null = null;
   private isMuted = false;
 
-  // Dual-bed Procedural Room Ambience (Rooftop vs Penthouse) with smooth 1.5s crossfade
+  // Dual-bed Procedural Musical Ambience (Rooftop Lo-Fi Chill <-> Penthouse Noir Mystery)
   private ambienceRunning = false;
   private desiredAmbientMode: AmbientMode | null = null;
   private rooftopGain: GainNode | null = null;
   private penthouseGain: GainNode | null = null;
+  private rooftopDelayInput: GainNode | null = null;
+  private penthouseDelayInput: GainNode | null = null;
   private ambientSources: Array<AudioScheduledSourceNode> = [];
+  private ambientMusicTimer: number | null = null;
+  private ambientChordStep = 0;
 
   // Looping Emergency Alarm & Accelerating Heartbeat
   private emergencyActive = false;
@@ -76,31 +79,6 @@ class BunkerAudioEngine {
     return buffer;
   }
 
-  private getPinkBrownNoiseBuffer(ctx: AudioContext): AudioBuffer {
-    if (this.pinkBrownBuffer && this.pinkBrownBuffer.sampleRate === ctx.sampleRate) {
-      return this.pinkBrownBuffer;
-    }
-    const length = ctx.sampleRate * 5;
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    // Warm pink/brown hybrid noise for smooth night wind (no harsh hiss)
-    let b0 = 0;
-    let b1 = 0;
-    let b2 = 0;
-    let lastBrown = 0;
-    for (let i = 0; i < length; i++) {
-      const white = Math.random() * 2 - 1;
-      b0 = 0.99765 * b0 + white * 0.099046;
-      b1 = 0.963 * b1 + white * 0.2965164;
-      b2 = 0.57 * b2 + white * 1.0526913;
-      const pink = (b0 + b1 + b2 + white * 0.1848) * 0.12;
-      lastBrown = (lastBrown + 0.02 * white) / 1.02;
-      data[i] = Math.max(-1, Math.min(1, pink * 0.55 + lastBrown * 1.8));
-    }
-    this.pinkBrownBuffer = buffer;
-    return buffer;
-  }
-
   /** Call on first user gesture (e.g. clicking CREATE ROOM / JOIN ROOM / START PROTOCOL) */
   public unlock(): void {
     const ctx = this.ensureContext();
@@ -152,9 +130,165 @@ class BunkerAudioEngine {
   }
 
   /* =====================================================================
-   * 1. DUAL-BED PROCEDURAL AMBIENCE (Rooftop Night Wind <-> Penthouse Noir Pad)
-   *    Smooth ~1.5s crossfade, unified with global mute/unmute masterGain.
+   * 1. DUAL-BED MUSICAL AMBIENCE
+   *    - Rooftop Lobby: Warm Lo-Fi Midnight Lounge (mellow Rhodes chords & soft chimes)
+   *    - Penthouse Match: Atmospheric Noir Mystery Synth Pad & subtle dark piano echoes
+   *    Smooth ~1.5s crossfade, 100% Web Audio synthesized, zero wind noise!
    * ===================================================================== */
+  private scheduleWarmPadChord(
+    ctx: AudioContext,
+    dest: AudioNode,
+    freqs: number[],
+    startTime: number,
+    duration: number,
+    peakGain: number,
+    cutoffHz: number
+  ): void {
+    const chordFilter = ctx.createBiquadFilter();
+    chordFilter.type = 'lowpass';
+    chordFilter.frequency.setValueAtTime(cutoffHz * 0.65, startTime);
+    chordFilter.frequency.linearRampToValueAtTime(cutoffHz, startTime + duration * 0.45);
+    chordFilter.frequency.linearRampToValueAtTime(cutoffHz * 0.72, startTime + duration);
+    chordFilter.Q.value = 0.7;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(peakGain, startTime + 1.35);
+    env.gain.setValueAtTime(peakGain * 0.92, startTime + duration - 1.55);
+    env.gain.linearRampToValueAtTime(0.0001, startTime + duration + 0.3);
+
+    chordFilter.connect(env);
+    env.connect(dest);
+
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(f, startTime);
+      // Gentle chorus detune for lush warm analog pad feel
+      osc.detune.setValueAtTime((idx % 2 === 0 ? -1 : 1) * (3 + idx * 1.4), startTime);
+
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.value = idx === 0 ? 0.34 : 0.16;
+
+      osc.connect(voiceGain);
+      voiceGain.connect(chordFilter);
+      osc.start(startTime);
+      osc.stop(startTime + duration + 0.35);
+    });
+  }
+
+  private scheduleRhodesNote(
+    ctx: AudioContext,
+    dest: AudioNode,
+    echoDest: AudioNode | null,
+    freq: number,
+    startTime: number,
+    gainPeak: number,
+    decaySec: number
+  ): void {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, startTime);
+
+    // Subtle bell-like 2nd harmonic tine (electric piano warmth)
+    const tine = ctx.createOscillator();
+    tine.type = 'sine';
+    tine.frequency.setValueAtTime(freq * 2, startTime);
+
+    const tineGain = ctx.createGain();
+    tineGain.gain.setValueAtTime(0.18, startTime);
+    tineGain.gain.exponentialRampToValueAtTime(0.001, startTime + Math.min(0.45, decaySec * 0.35));
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(gainPeak, startTime + 0.025);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + decaySec);
+
+    osc.connect(env);
+    tine.connect(tineGain);
+    tineGain.connect(env);
+
+    env.connect(dest);
+    if (echoDest) {
+      env.connect(echoDest);
+    }
+
+    osc.start(startTime);
+    tine.start(startTime);
+    osc.stop(startTime + decaySec + 0.05);
+    tine.stop(startTime + decaySec + 0.05);
+  }
+
+  private startAmbientMusicScheduler(): void {
+    if (this.ambientMusicTimer !== null) return;
+
+    // Lush nocturnal chord progressions (Hz)
+    // Rooftop: Warm Midnight Chill Lo-Fi (Cmaj9 -> Am9 -> Fmaj9 -> G6sus4)
+    const rooftopChords: Array<{ pad: number[]; melody: number[] }> = [
+      { pad: [130.81, 196.0, 246.94, 293.66, 329.63], melody: [523.25, 659.25, 587.33, 493.88] },
+      { pad: [110.0, 164.81, 246.94, 261.63, 329.63], melody: [493.88, 523.25, 659.25, 440.0] },
+      { pad: [87.31, 174.61, 220.0, 261.63, 329.63], melody: [523.25, 440.0, 659.25, 587.33] },
+      { pad: [98.0, 196.0, 246.94, 293.66, 329.63], melody: [587.33, 493.88, 440.0, 392.0] },
+    ];
+
+    // Penthouse: Moody Detective Noir (Dm9 -> Bbmaj7 -> Gm9 -> A7sus4)
+    const penthouseChords: Array<{ pad: number[]; melody: number[] }> = [
+      { pad: [73.42, 146.83, 174.61, 220.0, 261.63], melody: [440.0, 523.25, 349.23] },
+      { pad: [58.27, 116.54, 174.61, 220.0, 293.66], melody: [440.0, 349.23, 293.66] },
+      { pad: [98.0, 146.83, 174.61, 233.08, 293.66], melody: [392.0, 440.0, 349.23] },
+      { pad: [55.0, 110.0, 164.81, 196.0, 293.66], melody: [329.63, 392.0, 440.0] },
+    ];
+
+    const BAR_SECONDS = 5.4;
+
+    const triggerBar = () => {
+      if (!this.ambienceRunning || !this.ctx || !this.rooftopGain || !this.penthouseGain) return;
+      if (this.ctx.state !== 'running') return;
+
+      const ctx = this.ctx;
+      const now = ctx.currentTime + 0.05;
+      const idx = this.ambientChordStep % rooftopChords.length;
+      this.ambientChordStep += 1;
+
+      // 1) Schedule Rooftop Lo-Fi Lounge chord + delicate Rhodes notes
+      const rc = rooftopChords[idx];
+      this.scheduleWarmPadChord(ctx, this.rooftopGain, rc.pad, now, BAR_SECONDS + 0.4, 0.30, 680);
+      const rOffsets = [0.35, 1.65, 2.95, 4.15];
+      rc.melody.forEach((freq, i) => {
+        if (i === 2 && this.ambientChordStep % 2 === 0) return; // gentle breathing space
+        this.scheduleRhodesNote(
+          ctx,
+          this.rooftopGain!,
+          this.rooftopDelayInput,
+          freq,
+          now + rOffsets[i],
+          0.11,
+          2.2
+        );
+      });
+
+      // 2) Schedule Penthouse Noir Mystery chord + sparse moody Rhodes echoes
+      const pc = penthouseChords[idx];
+      this.scheduleWarmPadChord(ctx, this.penthouseGain, pc.pad, now, BAR_SECONDS + 0.5, 0.32, 460);
+      const pOffsets = [0.8, 2.55, 4.0];
+      pc.melody.forEach((freq, i) => {
+        if (i === 1 && this.ambientChordStep % 3 === 0) return;
+        this.scheduleRhodesNote(
+          ctx,
+          this.penthouseGain!,
+          this.penthouseDelayInput,
+          freq,
+          now + pOffsets[i],
+          0.085,
+          2.6
+        );
+      });
+    };
+
+    triggerBar();
+    this.ambientMusicTimer = window.setInterval(triggerBar, BAR_SECONDS * 1000);
+  }
+
   private ensureAmbientBeds(): boolean {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return false;
@@ -163,113 +297,52 @@ class BunkerAudioEngine {
     const now = ctx.currentTime;
     const sources: AudioScheduledSourceNode[] = [];
 
-    // --- BED A: ROOFTOP (Soft night wind via filtered pink/brown noise + slow LFO + distant city hum) ---
+    // --- BED A: ROOFTOP LO-FI LOUNGE BUS ---
     const rooftopGain = ctx.createGain();
     rooftopGain.gain.setValueAtTime(0.0001, now);
     rooftopGain.connect(this.masterGain);
 
-    const windNoise = ctx.createBufferSource();
-    windNoise.buffer = this.getPinkBrownNoiseBuffer(ctx);
-    windNoise.loop = true;
-
-    const windFilter = ctx.createBiquadFilter();
-    windFilter.type = 'bandpass';
-    windFilter.frequency.setValueAtTime(310, now);
-    windFilter.Q.value = 0.85;
-
-    // Very slow LFO modulating wind sweep gently (12.5s cycle)
-    const windLfo = ctx.createOscillator();
-    windLfo.type = 'sine';
-    windLfo.frequency.value = 0.08;
-    const windLfoDepth = ctx.createGain();
-    windLfoDepth.gain.value = 125;
-    windLfo.connect(windLfoDepth);
-    windLfoDepth.connect(windFilter.frequency);
-
-    const windVol = ctx.createGain();
-    windVol.gain.value = 0.42;
-
-    windNoise.connect(windFilter);
-    windFilter.connect(windVol);
-    windVol.connect(rooftopGain);
-
-    // Distant city hum (subtle low-frequency urban warmth)
-    const cityFilter = ctx.createBiquadFilter();
-    cityFilter.type = 'lowpass';
-    cityFilter.frequency.value = 120;
-    cityFilter.connect(rooftopGain);
-
-    const cityHumA = ctx.createOscillator();
-    cityHumA.type = 'sine';
-    cityHumA.frequency.value = 55;
-    const cityHumAGain = ctx.createGain();
-    cityHumAGain.gain.value = 0.14;
-    cityHumA.connect(cityHumAGain);
-    cityHumAGain.connect(cityFilter);
-
-    const cityHumB = ctx.createOscillator();
-    cityHumB.type = 'triangle';
-    cityHumB.frequency.value = 82.4;
-    const cityHumBGain = ctx.createGain();
-    cityHumBGain.gain.value = 0.05;
-    cityHumB.connect(cityHumBGain);
-    cityHumBGain.connect(cityFilter);
-
-    // --- BED B: PENTHOUSE (Warm dark noir drone/pad: 2 detuned sine/triangle oscillators + LPF) ---
+    // --- BED B: PENTHOUSE NOIR MYSTERY BUS ---
     const penthouseGain = ctx.createGain();
     penthouseGain.gain.setValueAtTime(0.0001, now);
     penthouseGain.connect(this.masterGain);
 
-    const padFilter = ctx.createBiquadFilter();
-    padFilter.type = 'lowpass';
-    padFilter.frequency.setValueAtTime(175, now);
-    padFilter.Q.value = 1.1;
-    padFilter.connect(penthouseGain);
+    const createBusDelay = (targetBus: AudioNode, delaySec: number, feedbackAmt: number): GainNode => {
+      const input = ctx.createGain();
+      input.gain.value = 0.28;
+      const delay = ctx.createDelay(1.0);
+      delay.delayTime.value = delaySec;
+      const feedback = ctx.createGain();
+      feedback.gain.value = feedbackAmt;
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.frequency.value = 1450;
 
-    // Subtle breathing filter LFO (~16s cycle)
-    const padLfo = ctx.createOscillator();
-    padLfo.type = 'sine';
-    padLfo.frequency.value = 0.06;
-    const padLfoDepth = ctx.createGain();
-    padLfoDepth.gain.value = 32;
-    padLfo.connect(padLfoDepth);
-    padLfoDepth.connect(padFilter.frequency);
+      input.connect(delay);
+      delay.connect(tone);
+      tone.connect(feedback);
+      feedback.connect(delay);
+      tone.connect(targetBus);
+      return input;
+    };
 
-    // Detuned sine + triangle warm dark noir chord
-    const padOscA = ctx.createOscillator();
-    padOscA.type = 'sine';
-    padOscA.frequency.value = 65.41; // C2
-    const padOscAGain = ctx.createGain();
-    padOscAGain.gain.value = 0.48;
-    padOscA.connect(padOscAGain);
-    padOscAGain.connect(padFilter);
+    const rooftopDelayInput = createBusDelay(rooftopGain, 0.42, 0.32);
+    const penthouseDelayInput = createBusDelay(penthouseGain, 0.54, 0.36);
 
-    const padOscB = ctx.createOscillator();
-    padOscB.type = 'triangle';
-    padOscB.frequency.value = 65.74; // Slight warm detune
-    const padOscBGain = ctx.createGain();
-    padOscBGain.gain.value = 0.24;
-    padOscB.connect(padOscBGain);
-    padOscBGain.connect(padFilter);
+    // Ultra-soft warm sub-foundation drone for Penthouse depth (no wind hiss!)
+    const subFilter = ctx.createBiquadFilter();
+    subFilter.type = 'lowpass';
+    subFilter.frequency.value = 130;
+    subFilter.connect(penthouseGain);
 
-    const padOscFifth = ctx.createOscillator();
-    padOscFifth.type = 'sine';
-    padOscFifth.frequency.value = 98.0; // G2 subtle noir tension fifth
-    const padFifthGain = ctx.createGain();
-    padFifthGain.gain.value = 0.14;
-    padOscFifth.connect(padFifthGain);
-    padFifthGain.connect(padFilter);
-
-    sources.push(
-      windNoise,
-      windLfo,
-      cityHumA,
-      cityHumB,
-      padLfo,
-      padOscA,
-      padOscB,
-      padOscFifth
-    );
+    const subOsc = ctx.createOscillator();
+    subOsc.type = 'sine';
+    subOsc.frequency.value = 55.0; // Warm A1 sub-bass
+    const subGain = ctx.createGain();
+    subGain.gain.value = 0.14;
+    subOsc.connect(subGain);
+    subGain.connect(subFilter);
+    sources.push(subOsc);
 
     for (const src of sources) {
       src.start(now);
@@ -277,8 +350,11 @@ class BunkerAudioEngine {
 
     this.rooftopGain = rooftopGain;
     this.penthouseGain = penthouseGain;
+    this.rooftopDelayInput = rooftopDelayInput;
+    this.penthouseDelayInput = penthouseDelayInput;
     this.ambientSources = sources;
     this.ambienceRunning = true;
+    this.startAmbientMusicScheduler();
     return true;
   }
 
@@ -289,8 +365,8 @@ class BunkerAudioEngine {
     const now = this.ctx.currentTime;
     const crossfadeSeconds = 1.5;
 
-    const rooftopTarget = mode === 'rooftop' ? 0.22 : 0.0001;
-    const penthouseTarget = mode === 'penthouse' ? 0.22 : 0.0001;
+    const rooftopTarget = mode === 'rooftop' ? 0.36 : 0.0001;
+    const penthouseTarget = mode === 'penthouse' ? 0.34 : 0.0001;
 
     this.rooftopGain.gain.cancelScheduledValues(now);
     this.rooftopGain.gain.setValueAtTime(
@@ -316,8 +392,6 @@ class BunkerAudioEngine {
   public setAmbientMode(mode: AmbientMode): void {
     this.desiredAmbientMode = mode;
     const ctx = this.ctx;
-    // If AudioContext hasn't been created/unlocked by user interaction yet,
-    // wait until unlock() fires on first click/tap so we never trigger autoplay warnings.
     if (!ctx) return;
     if (ctx.state === 'suspended') {
       void ctx
@@ -339,6 +413,10 @@ class BunkerAudioEngine {
 
   public stopAmbience(): void {
     this.desiredAmbientMode = null;
+    if (this.ambientMusicTimer !== null) {
+      window.clearInterval(this.ambientMusicTimer);
+      this.ambientMusicTimer = null;
+    }
     if (!this.ambienceRunning || !this.ctx || !this.rooftopGain || !this.penthouseGain) return;
     const now = this.ctx.currentTime;
     try {
@@ -356,6 +434,8 @@ class BunkerAudioEngine {
     this.ambienceRunning = false;
     this.rooftopGain = null;
     this.penthouseGain = null;
+    this.rooftopDelayInput = null;
+    this.penthouseDelayInput = null;
     this.ambientSources = [];
   }
 
@@ -1049,6 +1129,93 @@ class BunkerAudioEngine {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.06);
+  }
+
+  /** Crisp sparkling gold coin pickup chime (B5 -> E6) */
+  public playCoinCollect(): void {
+    this.unlock();
+    const ctx = this.getReadyContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 987.77, offset: 0, dur: 0.11 },   // B5
+      { freq: 1318.51, offset: 0.075, dur: 0.24 }, // E6
+    ];
+
+    for (const n of notes) {
+      const t = now + n.offset;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, t);
+
+      const overtone = ctx.createOscillator();
+      overtone.type = 'triangle';
+      overtone.frequency.setValueAtTime(n.freq * 2, t);
+
+      const overGain = ctx.createGain();
+      overGain.gain.setValueAtTime(0.22, t);
+      overGain.gain.exponentialRampToValueAtTime(0.001, t + n.dur * 0.6);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.16, t + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + n.dur);
+
+      osc.connect(gain);
+      overtone.connect(overGain);
+      overGain.connect(gain);
+      gain.connect(this.masterGain);
+
+      osc.start(t);
+      overtone.start(t);
+      osc.stop(t + n.dur + 0.02);
+      overtone.stop(t + n.dur + 0.02);
+    }
+  }
+
+  /** Triumphant golden arpeggio fanfare when grabbing the Sky Summit Crown Coin! */
+  public playParkourSummitWin(): void {
+    this.unlock();
+    const ctx = this.getReadyContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 523.25, offset: 0.0, dur: 0.18 },   // C5
+      { freq: 659.25, offset: 0.08, dur: 0.18 },  // E5
+      { freq: 783.99, offset: 0.16, dur: 0.22 },  // G5
+      { freq: 1046.5, offset: 0.24, dur: 0.55 },  // C6
+    ];
+
+    for (const n of notes) {
+      const t = now + n.offset;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(n.freq, t);
+
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      shimmer.frequency.setValueAtTime(n.freq * 2, t);
+      const shimmerGain = ctx.createGain();
+      shimmerGain.gain.setValueAtTime(0.25, t);
+      shimmerGain.gain.exponentialRampToValueAtTime(0.001, t + n.dur * 0.75);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + n.dur);
+
+      osc.connect(gain);
+      shimmer.connect(shimmerGain);
+      shimmerGain.connect(gain);
+      gain.connect(this.masterGain);
+
+      osc.start(t);
+      shimmer.start(t);
+      osc.stop(t + n.dur + 0.03);
+      shimmer.stop(t + n.dur + 0.03);
+    }
   }
 }
 
