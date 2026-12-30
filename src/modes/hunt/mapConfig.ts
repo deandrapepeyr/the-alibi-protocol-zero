@@ -105,8 +105,6 @@ export const HUNT_CORRIDORS: ReadonlyArray<{
   { id: 'cor-east', minX: 10.5, maxX: 15.5, minZ: -9.5, maxZ: 16.5, color: '#9aa6b5' },
   // West-Side Connector alcove between Server & Workshop
   { id: 'cor-west-mid', minX: -22.5, maxX: -15.5, minZ: -4.5, maxZ: 3.5, color: '#8f9cab' },
-  // East-Side Connector between Owner & Main Office
-  { id: 'cor-east-mid', minX: 15.5, maxX: 22.5, minZ: -6.5, maxZ: -3.5, color: '#8f9cab' },
 ];
 
 const W = 0.3; // Wall half-thickness (0.6m crisp office walls)
@@ -130,12 +128,10 @@ export const HUNT_WALLS: HuntWallAabb[] = [
   { id: 'out-ws-s', minX: -26 - W, maxX: -15.5 + W, minZ: 16.5 - W, maxZ: 16.5 + W },
   // South bottom wall (West Corridor + Pantry + East Corridor: -15.5..15.5, z=16.5)
   { id: 'out-s-main', minX: -15.5, maxX: 15.5, minZ: 16.5 - W, maxZ: 16.5 + W },
-  // Ruang Owner outer walls (15.5..26, -17.5..-6.5)
+  // Ruang Owner outer walls (15.5..26, -17.5..-6.5 — single dead-end doorway!)
   { id: 'out-ow-n', minX: 15.5 - W, maxX: 26 + W, minZ: -17.5 - W, maxZ: -17.5 + W },
   { id: 'out-ow-e', minX: 26 - W, maxX: 26 + W, minZ: -17.5, maxZ: -6.5 + W },
   { id: 'out-ow-w-top', minX: 15.5 - W, maxX: 15.5 + W, minZ: -17.5, maxZ: -14.5 },
-  // East alcove outer wall (22.5, -6.5..-3.5)
-  { id: 'out-em-e', minX: 22.5 - W, maxX: 22.5 + W, minZ: -6.5, maxZ: -3.5 },
   // Main Office outer walls (15.5..26, -3.5..16.5)
   { id: 'out-of-e', minX: 26 - W, maxX: 26 + W, minZ: -3.5 - W, maxZ: 16.5 + W },
   { id: 'out-of-s', minX: 15.5 - W, maxX: 26 + W, minZ: 16.5 - W, maxZ: 16.5 + W },
@@ -175,17 +171,15 @@ export const HUNT_WALLS: HuntWallAabb[] = [
   { id: 'pt-e-t', minX: 10.5 - W, maxX: 10.5 + W, minZ: 8.5, maxZ: 10.2 },
   { id: 'pt-e-b', minX: 10.5 - W, maxX: 10.5 + W, minZ: 14.6, maxZ: 16.5 },
 
-  // ================= RUANG OWNER DIVIDERS (15.5..26, -17.5..-6.5) =================
-  // West divider facing North/East Corridor (wide doorway z: -13.8..-9.8)
+  // ================= RUANG OWNER DIVIDERS (15.5..26, -17.5..-6.5 — Dead-End Single Doorway!) =================
+  // West divider facing North/East Corridor (single doorway z: -13.8..-9.8)
   { id: 'ow-w-bot', minX: 15.5 - W, maxX: 15.5 + W, minZ: -9.8, maxZ: -6.5 },
-  // South divider into East Mid Alcove (wide doorway x: 17.0..21.0)
-  { id: 'ow-s-l', minX: 15.5, maxX: 17.0, minZ: -6.5 - W, maxZ: -6.5 + W },
-  { id: 'ow-s-r', minX: 21.0, maxX: 26, minZ: -6.5 - W, maxZ: -6.5 + W },
+  // Solid south wall (dead-end executive office!)
+  { id: 'ow-s-solid', minX: 15.5, maxX: 26, minZ: -6.5 - W, maxZ: -6.5 + W },
 
   // ================= MAIN OFFICE DIVIDERS (15.5..26, -3.5..16.5) =================
-  // North divider into East Mid Alcove (wide doorway x: 17.0..21.0)
-  { id: 'of-n-l', minX: 15.5, maxX: 17.0, minZ: -3.5 - W, maxZ: -3.5 + W },
-  { id: 'of-n-r', minX: 21.0, maxX: 26, minZ: -3.5 - W, maxZ: -3.5 + W },
+  // Solid north wall
+  { id: 'of-n-solid', minX: 15.5, maxX: 26, minZ: -3.5 - W, maxZ: -3.5 + W },
   // West divider facing East Corridor (wide doorway z: 4.5..9.5)
   { id: 'of-w-t', minX: 15.5 - W, maxX: 15.5 + W, minZ: -3.5, maxZ: 4.5 },
   { id: 'of-w-b', minX: 15.5 - W, maxX: 15.5 + W, minZ: 9.5, maxZ: 16.5 },
