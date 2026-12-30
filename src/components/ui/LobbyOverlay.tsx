@@ -12,10 +12,12 @@ import {
   Plus,
   Radio,
   Settings2,
+  UserX,
   Users,
   X,
 } from 'lucide-react';
 import { CATEGORY_LABELS, WordCategory } from '../../config/cases';
+import { getCharacterColorPreset } from '../../config/characterColors';
 import {
   TurnTimerPreset,
   getSaboteurCount,
@@ -33,6 +35,7 @@ interface LobbyOverlayProps {
   lobbyPlayers: LobbyPlayer[];
   localSubjectId: SubjectId;
   isHost: boolean;
+  onKickPlayer: (clientId: string) => void;
   selectedCategory: WordCategory;
   onSelectCategory: (cat: WordCategory) => void;
   turnTimerPreset: TurnTimerPreset;
@@ -87,6 +90,7 @@ export function LobbyOverlay({
   lobbyPlayers,
   localSubjectId,
   isHost,
+  onKickPlayer,
   selectedCategory,
   onSelectCategory,
   turnTimerPreset,
@@ -629,21 +633,49 @@ export function LobbyOverlay({
                 <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto terminal-scroll pr-0.5">
                   {lobbyPlayers.map((occupant) => {
                     const isMe = occupant.subjectId === localSubjectId;
+                    const occColor = getCharacterColorPreset(occupant.colorId, occupant.subjectId);
                     return (
                       <div
-                        key={occupant.subjectId}
-                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border text-xs ${
+                        key={occupant.clientId}
+                        className={`flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl border text-xs ${
                           isMe
                             ? 'border-amber-400/50 bg-amber-500/15 text-amber-100'
                             : 'border-white/10 bg-white/[0.04] text-neutral-200'
                         }`}
                       >
-                        <span className="truncate font-medium">{occupant.nickname}</span>
-                        {occupant.isHost && (
-                          <span className="text-[9px] font-bold text-red-400 ml-1 shrink-0">
-                            HOST
-                          </span>
-                        )}
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/25"
+                            style={{ backgroundColor: occColor.swatch }}
+                          />
+                          <span className="truncate font-medium">{occupant.nickname}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          {occupant.isHost && (
+                            <span className="text-[9px] font-bold text-red-400">
+                              HOST
+                            </span>
+                          )}
+                          {occupant.isSimulated && (
+                            <span className="text-[8px] font-bold text-neutral-400">
+                              BOT
+                            </span>
+                          )}
+                          {isHost && !isMe && (
+                            <button
+                              type="button"
+                              title={`Kick ${occupant.nickname}`}
+                              aria-label={`Kick ${occupant.nickname}`}
+                              onClick={() => {
+                                audioEngine.playUiClick();
+                                onKickPlayer(occupant.clientId);
+                              }}
+                              className="w-5 h-5 rounded-md flex items-center justify-center bg-red-500/15 border border-red-500/35 text-red-300 hover:bg-red-500/30 hover:text-white transition-colors cursor-pointer"
+                            >
+                              <UserX className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
                       </div>
                     );
                   })}

@@ -2,7 +2,7 @@ import { MutableRefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { getSubjectAccentColor } from '../config/subjects';
+import { getCharacterColorPreset } from '../config/characterColors';
 import { audioEngine } from '../lib/audioEngine';
 import {
   LobbyBubbleMap,
@@ -123,8 +123,9 @@ function RoamingAvatarMesh({
     rotY: Math.PI, // Facing the VIP glass entrance doors (-Z)
   });
 
-  // Canonical per-subject color (or spectral icy-cyan for Ghost mode)
-  const accentColor = isGhost ? '#7dd3fc' : getSubjectAccentColor(player.subjectId);
+  // Player's chosen 16-color suit palette (or spectral icy-cyan for Ghost mode)
+  const colorPreset = getCharacterColorPreset(player.colorId, player.subjectId);
+  const accentColor = isGhost ? '#7dd3fc' : colorPreset.swatch;
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -231,9 +232,10 @@ function RoamingAvatarMesh({
       position={[spawnX, 0, spawnZ]}
       name={`lobby-avatar-${player.subjectId}`}
     >
-      {/* Sleek Cyberpunk / Noir Operative Character (spectral ghost aura when eliminated) */}
+      {/* Stylized Sabotager Character with player's chosen suit color */}
       <OperativeCharacter
         accentColor={accentColor}
+        colorId={isGhost ? 'frost' : colorPreset.id}
         pose="standing"
         isMoving={animFlags.isMoving}
         isJumping={animFlags.isJumping}
@@ -262,7 +264,7 @@ function RoamingAvatarMesh({
       </mesh>
 
       {/* Compact Sleek Floating Nameplate Pill + Optional Live Speech/Emote Bubble */}
-      <Html position={[0, 2.15, 0]} center distanceFactor={5.2} zIndexRange={[10, 0]}>
+      <Html position={[0, 1.92, 0]} center distanceFactor={5.2} zIndexRange={[10, 0]}>
         <div className="pointer-events-none flex flex-col items-center gap-1">
           {bubbleText && (
             <div className="max-w-[155px] px-2.5 py-1 rounded-2xl bg-neutral-950/85 border border-amber-300/40 text-[10px] font-sans font-medium text-white text-center leading-tight shadow-xl backdrop-blur-md break-words">

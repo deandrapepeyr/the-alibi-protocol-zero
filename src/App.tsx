@@ -126,6 +126,9 @@ export function App() {
     lobbyError,
     lobbyPlayers,
     localSubjectId,
+    localColorId,
+    selectColor,
+    getSubjectColorId,
     isHost,
     selectedCategory,
     setSelectedCategory,
@@ -138,6 +141,7 @@ export function App() {
     createRoom,
     joinRoom,
     leaveRoom,
+    kickPlayer,
     startProtocol,
     startNextRound,
     newProtocolPlayAgain,
@@ -258,6 +262,7 @@ export function App() {
         endingOutcome={endingOutcome}
         tutorialPreview={tutorialPreview}
         getDisplayName={getDisplayName}
+        getSubjectColorId={getSubjectColorId}
       />
 
       {/* Minimal Frosted Glass Top-Left HUD & Ending Reveal Overlay */}
@@ -315,6 +320,7 @@ export function App() {
           lobbyPlayers={lobbyPlayers}
           localSubjectId={localSubjectId}
           isHost={isHost}
+          onKickPlayer={kickPlayer}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           turnTimerPreset={turnTimerPreset}
@@ -479,10 +485,14 @@ export function App() {
         mobileInputRef={mobileInputRef}
       />
 
-      {/* Waiting Room Quick Emote & Collapsible Lobby Chat Dock */}
+      {/* Waiting Room Color Picker, Quick Emote & Collapsible Lobby Chat Dock */}
       <LobbyWaitingDock
         visible={isInLobbyFreeRoam}
         localSubjectId={localSubjectId}
+        localColorId={localColorId}
+        lobbyPlayers={lobbyPlayers}
+        getSubjectColorId={getSubjectColorId}
+        onSelectColor={selectColor}
         messages={lobbyChatMessages}
         onSendChat={sendLobbyChat}
         onSendEmote={sendLobbyEmote}

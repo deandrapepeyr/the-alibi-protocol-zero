@@ -11,9 +11,14 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { SkeletonUtils } from 'three-stdlib';
+import {
+  CharacterColorId,
+  getCharacterColorPreset,
+} from '../config/characterColors';
 
 export interface OperativeCharacterProps {
   accentColor: string;
+  colorId?: CharacterColorId;
   pose: 'standing' | 'seated';
   isMoving?: boolean;
   isJumping?: boolean;
@@ -24,7 +29,7 @@ export interface OperativeCharacterProps {
   seedOffset?: number;
 }
 
-const OPTIONAL_GLB_URL = '/models/agent.glb';
+const OPTIONAL_GLB_URL = '/models/sabotager.glb';
 
 // Start preloading the 3D character model immediately
 useGLTF.preload(OPTIONAL_GLB_URL);
@@ -65,6 +70,7 @@ class GlbErrorBoundary extends Component<GlbErrorBoundaryProps, GlbErrorBoundary
  * - Preserves all original embedded textures & materials.
  */
 function GlbAgentModel({
+  colorId,
   pose,
   isMoving = false,
   isJumping = false,
@@ -89,8 +95,8 @@ function GlbAgentModel({
   const scratchDeltaQuat = useMemo(() => new THREE.Quaternion(), []);
   const scratchAxis = useMemo(() => new THREE.Vector3(), []);
 
-  // Independent skinned clone + automatic bounding-box normalization + humanoid bone lookup
-  const { clonedScene, normScale, centerOffset, rigBones } = useMemo(() => {
+  // Independent skinned clone + per-instance recolorable materials + bounding-box normalization + humanoid bone lookup
+  const { clonedScene, normScale, centerOffset, rigBones, tintSlots, clonedMaterials } = useMemo(() => {
     const clone = SkeletonUtils.clone(scene) as THREE.Group;
 
     interface RigBoneEntry {
@@ -126,14 +132,75 @@ function GlbAgentModel({
       spine: null,
     };
 
-    // Preserve all original textures/materials; enable shadows & locate main rig bones + save rest quaternions
+    const slots: {
+      hood: THREE.MeshStandardMaterial[];
+      cape: THREE.MeshStandardMaterial[];
+      trim: THREE.MeshStandardMaterial[];
+      chest: THREE.MeshStandardMaterial[];
+      coatBack: THREE.MeshStandardMaterial[];
+      eyes: THREE.MeshStandardMaterial[];
+    } = {
+      hood: [],
+      cape: [],
+      trim: [],
+      chest: [],
+      coatBack: [],
+      eyes: [],
+    };
+
+    const materialCache = new Map<THREE.Material, THREE.Material>();
+    const createdClones: THREE.Material[] = [];
+
+    const cloneIfRecolorable = (mat: THREE.Material): THREE.Material => {
+      const name = mat.name || '';
+      const isRecolorable =
+        name.startsWith('Mat_Hood_Crimson') ||
+        name.startsWith('Mat_Cape_Crimson') ||
+        name.startsWith('Mat_Trim_Crimson') ||
+        name.startsWith('Mat_Chest_Crimson') ||
+        name.startsWith('Mat_Coat_BackBrown') ||
+        name.startsWith('Mat_Eye_Glow');
+
+      if (!isRecolorable) return mat;
+
+      const existing = materialCache.get(mat);
+      if (existing) return existing;
+
+      const clonedMat = mat.clone();
+      materialCache.set(mat, clonedMat);
+      createdClones.push(clonedMat);
+
+      if ((clonedMat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+        const std = clonedMat as THREE.MeshStandardMaterial;
+        if (name.startsWith('Mat_Hood_Crimson')) slots.hood.push(std);
+        else if (name.startsWith('Mat_Cape_Crimson')) slots.cape.push(std);
+        else if (name.startsWith('Mat_Trim_Crimson')) slots.trim.push(std);
+        else if (name.startsWith('Mat_Chest_Crimson')) slots.chest.push(std);
+        else if (name.startsWith('Mat_Coat_BackBrown')) slots.coatBack.push(std);
+        else if (name.startsWith('Mat_Eye_Glow')) {
+          std.toneMapped = false;
+          slots.eyes.push(std);
+        }
+      }
+      return clonedMat;
+    };
+
+    // Clone recolorable materials per player, enable shadows & locate main rig bones + save rest quaternions
     clone.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
+        const isOutlineOnly =
+          !Array.isArray(mesh.material) &&
+          (mesh.material?.name || '').startsWith('Mat_Comic_Outline');
+        mesh.castShadow = !isOutlineOnly;
+        mesh.receiveShadow = !isOutlineOnly;
         if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
           mesh.frustumCulled = false;
+        }
+        if (Array.isArray(mesh.material)) {
+          mesh.material = mesh.material.map(cloneIfRecolorable);
+        } else if (mesh.material) {
+          mesh.material = cloneIfRecolorable(mesh.material);
         }
       }
       const n = child.name;
@@ -171,23 +238,23 @@ function GlbAgentModel({
     box.getSize(size);
     box.getCenter(center);
 
-    const safeHeight = size.y > 0.001 ? size.y : 1.7;
-    const targetHeight = pose === 'seated' ? 1.56 : 1.68;
+    const safeHeight = size.y > 0.001 ? size.y : 1.62;
+    const targetHeight = pose === 'seated' ? 1.46 : 1.54;
     const scale = targetHeight / safeHeight;
 
     // For seated pose, measure exact pelvis (COG) position so hips rest flush ON TOP of the 0.495m chair cushion!
     let seatedOffset: [number, number, number] = [
       -center.x * scale,
-      -box.min.y * scale - 0.14,
+      -box.min.y * scale - 0.08,
       -center.z * scale,
     ];
     if (pose === 'seated' && foundBones.cog) {
       const cogPos = new THREE.Vector3();
       foundBones.cog.getWorldPosition(cogPos);
-      // Place COG pelvis at (x=0, y=0.60m cleanly above 0.495m cushion, z=0.05m so knees clear +0.27m seat front)
+      // Place chibi pelvis at y=0.56m cleanly above 0.495m chair cushion, z=0.05m so boots clear seat front
       seatedOffset = [
         -cogPos.x * scale,
-        0.6 - cogPos.y * scale,
+        0.56 - cogPos.y * scale,
         0.05 - cogPos.z * scale,
       ];
     }
@@ -204,8 +271,37 @@ function GlbAgentModel({
               -center.z * scale,
             ] as [number, number, number]),
       rigBones: foundBones,
+      tintSlots: slots,
+      clonedMaterials: createdClones,
     };
   }, [pose, scene]);
+
+  // Dispose cloned per-player materials on unmount
+  useEffect(() => {
+    return () => {
+      for (const m of clonedMaterials) {
+        m.dispose();
+      }
+    };
+  }, [clonedMaterials]);
+
+  // Dynamically apply the player's chosen 16-color suit palette instantaneously!
+  useEffect(() => {
+    const preset = getCharacterColorPreset(colorId);
+    for (const m of tintSlots.hood) m.color.set(preset.hood);
+    for (const m of tintSlots.cape) m.color.set(preset.cape);
+    for (const m of tintSlots.trim) m.color.set(preset.trim);
+    for (const m of tintSlots.chest) m.color.set(preset.chest);
+    for (const m of tintSlots.coatBack) m.color.set(preset.coatBack);
+
+    const eyeHex = isEliminated ? '#475569' : isGlitching ? '#ff1e38' : preset.eyes;
+    const eyeIntensity = isEliminated ? 0.35 : isGlitching ? 3.2 : isActiveSpeaker || isTyping ? 2.6 : 1.9;
+    for (const m of tintSlots.eyes) {
+      m.color.set(eyeHex);
+      m.emissive.set(eyeHex);
+      m.emissiveIntensity = eyeIntensity;
+    }
+  }, [colorId, isActiveSpeaker, isEliminated, isGlitching, isTyping, tintSlots]);
 
   // Direct THREE.AnimationMixer bound directly to clonedScene (zero ref-timing bugs!)
   useEffect(() => {
@@ -292,20 +388,20 @@ function GlbAgentModel({
     groupRef.current.updateMatrixWorld(true);
 
     if (pose === 'seated') {
-      // Apply seated bend directly ON TOP of Take 001's fresh symmetric standing frame (resetToRest=false)!
-      // Both thighs bend identically forward (-1.38 rad) above the cushion; both knees bend 90° down (+1.38 rad) in front of seat!
+      // ALWAYS reset from restQuat (resetToRest=true) so constant Idle tracks never accumulate across frames!
+      // Both thighs bend identically forward (-1.32 rad) above the cushion; both knees bend down (+1.32 rad) in front of seat!
       const typingNod = isTyping ? Math.sin(t * 10) * 0.04 : 0;
       applyPitchFromRest(
         rigBones.spine,
         isEliminated ? 0.14 : isActiveSpeaker ? 0.05 + typingNod : typingNod,
-        false
+        true
       );
-      applyPitchFromRest(rigBones.lThigh, -1.38, false);
-      applyPitchFromRest(rigBones.rThigh, -1.38, false);
-      applyPitchFromRest(rigBones.lKnee, 1.38, false);
-      applyPitchFromRest(rigBones.rKnee, 1.38, false);
-      applyPitchFromRest(rigBones.lShoulder, isTyping ? -0.45 + typingNod : -0.32, false);
-      applyPitchFromRest(rigBones.rShoulder, isTyping ? -0.45 - typingNod : -0.32, false);
+      applyPitchFromRest(rigBones.lThigh, -1.32, true);
+      applyPitchFromRest(rigBones.rThigh, -1.32, true);
+      applyPitchFromRest(rigBones.lKnee, 1.32, true);
+      applyPitchFromRest(rigBones.rKnee, 1.32, true);
+      applyPitchFromRest(rigBones.lShoulder, isTyping ? -0.45 + typingNod : -0.32, true);
+      applyPitchFromRest(rigBones.rShoulder, isTyping ? -0.45 - typingNod : -0.32, true);
 
       const seatedY = isEliminated ? -0.05 : 0;
       groupRef.current.position.x = isGlitching
@@ -332,25 +428,26 @@ function GlbAgentModel({
     const jb = jumpBlendRef.current;
     const walkPhase = t * 10 + seedOffset;
 
-    if (wb > 0.01 || jb > 0.01) {
-      const stride = Math.sin(walkPhase);
-      const lThighPitch = stride * 0.54 * wb - 0.36 * jb;
-      const rThighPitch = -stride * 0.54 * wb - 0.24 * jb;
-      const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.5 * wb + 0.5 * jb;
-      const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.5 * wb + 0.36 * jb;
+    // ALWAYS evaluate from restQuat (resetToRest=true) every frame — even when idle (wb=0, jb=0) —
+    // so Three.js constant-track optimization NEVER causes leg/arm rotations to accumulate or freeze twisted!
+    const stride = Math.sin(walkPhase);
+    const lThighPitch = stride * 0.46 * wb - 0.34 * jb;
+    const rThighPitch = -stride * 0.46 * wb - 0.22 * jb;
+    const lKneePitch = Math.max(0, -Math.cos(walkPhase)) * 0.42 * wb + 0.48 * jb;
+    const rKneePitch = Math.max(0, Math.cos(walkPhase)) * 0.42 * wb + 0.34 * jb;
 
-      // Gentle, natural shoulder counter-swing (leaves Take 001's natural elbow & clavicle bend intact!)
-      const lArmPitch = -stride * 0.34 * wb - 0.22 * jb;
-      const rArmPitch = stride * 0.34 * wb - 0.22 * jb;
-      const spinePitch = 0.06 * wb - 0.04 * jb;
+    const lArmPitch = -stride * 0.32 * wb - 0.22 * jb;
+    const rArmPitch = stride * 0.32 * wb - 0.22 * jb;
+    const spinePitch = 0.06 * wb - 0.04 * jb;
 
-      applyPitchFromRest(rigBones.spine, spinePitch, false);
-      applyPitchFromRest(rigBones.lThigh, lThighPitch, false);
-      applyPitchFromRest(rigBones.rThigh, rThighPitch, false);
-      applyPitchFromRest(rigBones.lKnee, lKneePitch, false);
-      applyPitchFromRest(rigBones.rKnee, rKneePitch, false);
-      applyPitchFromRest(rigBones.lShoulder, lArmPitch, false);
-      applyPitchFromRest(rigBones.rShoulder, rArmPitch, false);
+    applyPitchFromRest(rigBones.lThigh, lThighPitch, true);
+    applyPitchFromRest(rigBones.rThigh, rThighPitch, true);
+    applyPitchFromRest(rigBones.lKnee, lKneePitch, true);
+    applyPitchFromRest(rigBones.rKnee, rKneePitch, true);
+    if (wb > 0.005 || jb > 0.005) {
+      applyPitchFromRest(rigBones.spine, spinePitch, true);
+      applyPitchFromRest(rigBones.lShoulder, lArmPitch, true);
+      applyPitchFromRest(rigBones.rShoulder, rArmPitch, true);
     }
 
     // Detect jump landing for responsive brief squash

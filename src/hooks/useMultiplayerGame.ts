@@ -19,6 +19,14 @@ import {
   savePersistedUsedWords,
 } from '../config/cases';
 import {
+  CharacterColorId,
+  DEFAULT_SLOT_COLORS,
+  isValidCharacterColorId,
+  loadSavedCharacterColor,
+  pickFirstAvailableColor,
+  saveCharacterColor,
+} from '../config/characterColors';
+import {
   INTRO_DURATION_SECONDS,
   MIN_PLAYERS,
   SUBJECT_CONFIGS,
@@ -60,6 +68,7 @@ interface PresencePayload {
   clientId: string;
   nickname: string;
   joinedAt: number;
+  colorId?: CharacterColorId;
 }
 
 interface TurnChangePayload {
@@ -164,6 +173,12 @@ export function useMultiplayerGame() {
   const [lobbyBubbles, setLobbyBubbles] = useState<LobbyBubbleMap>({});
   const [nicknamesBySubject, setNicknamesBySubject] = useState<
     Partial<Record<SubjectId, string>>
+  >({});
+  const [localColorId, setLocalColorId] = useState<CharacterColorId>(() =>
+    loadSavedCharacterColor()
+  );
+  const [colorsBySubject, setColorsBySubject] = useState<
+    Partial<Record<SubjectId, CharacterColorId>>
   >({});
   const [localSubjectId, setLocalSubjectId] = useState<SubjectId>('SUBJECT-A');
   const [isHost, setIsHost] = useState(true);
@@ -352,6 +367,12 @@ export function useMultiplayerGame() {
   const spotlightTargetRef = useRef(spotlightTarget);
   const lobbyPlayersRef = useRef(lobbyPlayers);
   const nicknamesBySubjectRef = useRef(nicknamesBySubject);
+  const localColorIdRef = useRef<CharacterColorId>(localColorId);
+  const colorsBySubjectRef = useRef(colorsBySubject);
+  const presenceTrackMetaRef = useRef<{ nickname: string; joinedAt: number }>({
+    nickname: 'OPERATOR-01',
+    joinedAt: Date.now(),
+  });
   const activeCaseRef = useRef(activeCase);
   const saboteurSubjectIdsRef = useRef(saboteurSubjectIds);
   const jokerSubjectIdRef = useRef(jokerSubjectId);
@@ -401,11 +422,28 @@ export function useMultiplayerGame() {
         }
         return changed ? next : prev;
       });
+      setColorsBySubject((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const p of lobbyPlayers) {
+          if (p.colorId && next[p.subjectId] !== p.colorId) {
+            next[p.subjectId] = p.colorId;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
     }
   }, [lobbyPlayers]);
   useEffect(() => {
     nicknamesBySubjectRef.current = nicknamesBySubject;
   }, [nicknamesBySubject]);
+  useEffect(() => {
+    localColorIdRef.current = localColorId;
+  }, [localColorId]);
+  useEffect(() => {
+    colorsBySubjectRef.current = colorsBySubject;
+  }, [colorsBySubject]);
   useEffect(() => {
     activeCaseRef.current = activeCase;
   }, [activeCase]);
@@ -492,6 +530,18 @@ export function useMultiplayerGame() {
     [lobbyPlayers, nicknamesBySubject]
   );
 
+  /** Reactive character color helper for 3D avatars, floor rings, & UI badges */
+  const getSubjectColorId = useCallback(
+    (id: SubjectId): CharacterColorId => {
+      const live = lobbyPlayers.find((p) => p.subjectId === id)?.colorId;
+      if (live && isValidCharacterColorId(live)) return live;
+      const saved = colorsBySubject[id];
+      if (saved && isValidCharacterColorId(saved)) return saved;
+      return DEFAULT_SLOT_COLORS[id] ?? 'crimson';
+    },
+    [colorsBySubject, lobbyPlayers]
+  );
+
   const dismissRoleReveal = useCallback(() => {
     if (roleRevealTimeoutRef.current) {
       window.clearTimeout(roleRevealTimeoutRef.current);
@@ -571,6 +621,54 @@ export function useMultiplayerGame() {
       payload,
     });
   }, []);
+
+  /** Choose any of the 16 Sabotager suit colors (pre-room or live inside the Waiting Room!) */
+  const selectColor = useCallback(
+    (nextColorId: CharacterColorId) => {
+      if (!isValidCharacterColorId(nextColorId)) return;
+
+      // Inside a room, prevent picking a color already worn by another player
+      if (lobbyPlayersRef.current.length > 0) {
+        const takenByOther = lobbyPlayersRef.current.some(
+          (p) => p.clientId !== clientId && p.colorId === nextColorId
+        );
+        if (takenByOther) return;
+      }
+
+      localColorIdRef.current = nextColorId;
+      setLocalColorId(nextColorId);
+      saveCharacterColor(nextColorId);
+
+      // Immediately update local lobby player & color map for zero-latency 3D preview
+      if (lobbyPlayersRef.current.length > 0) {
+        const mySeat = localSubjectIdRef.current;
+        const updated = lobbyPlayersRef.current.map((p) =>
+          p.clientId === clientId || p.subjectId === mySeat
+            ? { ...p, colorId: nextColorId }
+            : p
+        );
+        lobbyPlayersRef.current = updated;
+        setLobbyPlayers(updated);
+        setColorsBySubject((prev) => ({ ...prev, [mySeat]: nextColorId }));
+
+        broadcastEvent('lobby:color', {
+          clientId,
+          subjectId: mySeat,
+          colorId: nextColorId,
+        });
+
+        if (channelRef.current) {
+          void channelRef.current.track({
+            clientId,
+            nickname: presenceTrackMetaRef.current.nickname,
+            joinedAt: presenceTrackMetaRef.current.joinedAt,
+            colorId: nextColorId,
+          } satisfies PresencePayload);
+        }
+      }
+    },
+    [broadcastEvent, clientId]
+  );
 
   /**
    * Updates local player's free-roam transform at 60fps (via ref) and broadcasts
@@ -692,7 +790,8 @@ export function useMultiplayerGame() {
       rosterNicknames?: Partial<Record<SubjectId, string>>,
       skipIntro = false,
       canonicalSeatByClientId?: Record<string, SubjectId>,
-      overrideTimerPreset?: TurnTimerPreset
+      overrideTimerPreset?: TurnTimerPreset,
+      rosterColors?: Partial<Record<SubjectId, CharacterColorId>>
     ) => {
       clearSoloTimers();
       if (killAnnouncementTimeoutRef.current) {
@@ -729,6 +828,9 @@ export function useMultiplayerGame() {
 
       if (rosterNicknames) {
         setNicknamesBySubject((prev) => ({ ...prev, ...rosterNicknames }));
+      }
+      if (rosterColors) {
+        setColorsBySubject((prev) => ({ ...prev, ...rosterColors }));
       }
       // Lock canonical clientId -> subjectId map from Host so EVERY client agrees on who has which seat/role/chat!
       const seatLock: Record<string, SubjectId> =
@@ -1727,54 +1829,30 @@ export function useMultiplayerGame() {
 
       const displayNick = nickname.trim() || (isCreator ? 'OPERATOR-01' : 'GUEST');
 
-      // OFFLINE / LOCAL SIMULATION FALLBACK (4 seats so Multi-Cycle & Midnight Kill can be tested solo!)
+      // OFFLINE / LOCAL MODE (starts clean with only the local player; use Dev Sandbox to add bots)
       if (!isSupabaseConfigured || !supabase) {
-        const assignedSeat: SubjectId = isCreator ? 'SUBJECT-A' : 'SUBJECT-B';
-        const simulatedPlayers: LobbyPlayer[] = [
-          {
-            clientId: isCreator ? clientId : 'offline-sim-a',
-            nickname: isCreator ? displayNick : 'SOLO-TEST-A',
-            subjectId: 'SUBJECT-A',
-            isHost: true,
-            joinedAt: Date.now() - 300,
-            isSimulated: !isCreator,
-          },
-          {
-            clientId: !isCreator ? clientId : 'offline-sim-b',
-            nickname: !isCreator ? displayNick : 'SOLO-TEST-B',
-            subjectId: 'SUBJECT-B',
-            isHost: !isCreator,
-            joinedAt: Date.now() - 200,
-            isSimulated: isCreator,
-          },
-          {
-            clientId: 'offline-sim-c',
-            nickname: 'SOLO-TEST-C',
-            subjectId: 'SUBJECT-C',
-            isHost: false,
-            joinedAt: Date.now() - 100,
-            isSimulated: true,
-          },
-          {
-            clientId: 'offline-sim-d',
-            nickname: 'SOLO-TEST-D',
-            subjectId: 'SUBJECT-D',
-            isHost: false,
-            joinedAt: Date.now(),
-            isSimulated: true,
-          },
-        ];
+        const localPlayer: LobbyPlayer = {
+          clientId,
+          nickname: displayNick,
+          subjectId: 'SUBJECT-A',
+          colorId: localColorIdRef.current,
+          isHost: true,
+          joinedAt: Date.now(),
+          isSimulated: false,
+        };
 
         setRoomCode(cleanCode);
-        setLocalSubjectId(assignedSeat);
+        setLocalSubjectId('SUBJECT-A');
         setIsHost(true);
-        setLobbyPlayers(simulatedPlayers);
+        setLobbyPlayers([localPlayer]);
+        lobbyPlayersRef.current = [localPlayer];
         setIsJoining(false);
         return;
       }
 
       // SUPABASE REALTIME CHANNEL (BROADCAST & PRESENCE)
       const joinedAt = Date.now();
+      presenceTrackMetaRef.current = { nickname: displayNick, joinedAt };
       const channel = supabase.channel(`alibi-room-${cleanCode}`, {
         config: {
           broadcast: { self: false },
@@ -1855,6 +1933,7 @@ export function useMultiplayerGame() {
         const seenNameCounts = new Map<string, number>();
         const inActiveMatch = sceneModeRef.current !== 'lobby';
         const usedSeats = new Set<SubjectId>();
+        const usedColors = new Set<CharacterColorId>();
 
         const mapped: LobbyPlayer[] = limited.map((p, index) => {
           const baseName = p.nickname.trim() || `PLAYER-${index + 1}`;
@@ -1875,10 +1954,18 @@ export function useMultiplayerGame() {
           }
           usedSeats.add(seatId);
 
+          const preferredColor =
+            p.colorId && isValidCharacterColorId(p.colorId)
+              ? p.colorId
+              : DEFAULT_SLOT_COLORS[seatId];
+          const resolvedColor = pickFirstAvailableColor(usedColors, preferredColor);
+          usedColors.add(resolvedColor);
+
           return {
             clientId: p.clientId,
             nickname: uniqueNick,
             subjectId: seatId,
+            colorId: resolvedColor,
             isHost: index === 0,
             joinedAt: p.joinedAt,
           };
@@ -1898,9 +1985,15 @@ export function useMultiplayerGame() {
                 : SUBJECT_IDS.find((id) => !usedSeats.has(id));
             if (!botSeat) break;
             usedSeats.add(botSeat);
+            const botColor = pickFirstAvailableColor(
+              usedColors,
+              bot.colorId ?? DEFAULT_SLOT_COLORS[botSeat]
+            );
+            usedColors.add(botColor);
             mergedWithBots.push({
               ...bot,
               subjectId: botSeat,
+              colorId: botColor,
               isHost: false,
               isSimulated: true,
             });
@@ -1913,6 +2006,10 @@ export function useMultiplayerGame() {
         if (me) {
           if (!inActiveMatch) {
             setLocalSubjectId(me.subjectId);
+          }
+          if (me.colorId && me.colorId !== localColorIdRef.current) {
+            localColorIdRef.current = me.colorId;
+            setLocalColorId(me.colorId);
           }
           setIsHost(me.isHost);
         }
@@ -2079,6 +2176,35 @@ export function useMultiplayerGame() {
         audioEngine.playEmotePing();
       });
 
+      channel.on('broadcast', { event: 'lobby:color' }, ({ payload }) => {
+        const { clientId: senderClientId, subjectId, colorId } = payload as {
+          clientId?: string;
+          subjectId?: SubjectId;
+          colorId?: CharacterColorId;
+        };
+        if (!colorId || !isValidCharacterColorId(colorId)) return;
+        setLobbyPlayers((prev) =>
+          prev.map((p) =>
+            (senderClientId && p.clientId === senderClientId) ||
+            (subjectId && p.subjectId === subjectId)
+              ? { ...p, colorId }
+              : p
+          )
+        );
+        if (subjectId) {
+          setColorsBySubject((prev) => ({ ...prev, [subjectId]: colorId }));
+        }
+      });
+
+      channel.on('broadcast', { event: 'room:kick' }, ({ payload }) => {
+        const { targetClientId } = payload as { targetClientId?: string };
+        if (!targetClientId) return;
+        if (targetClientId === clientId) {
+          leaveRoom();
+          setLobbyError('Kamu telah dikeluarkan (kick) oleh Host dari room.');
+        }
+      });
+
       channel.on('broadcast', { event: 'game:start' }, ({ payload }) => {
         const {
           caseId,
@@ -2088,6 +2214,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs,
           chosenJoker,
           rosterNicknames,
+          rosterColors,
           seatByClientId,
           turnTimerPreset: syncedTimerPreset,
         } = payload as {
@@ -2098,6 +2225,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs: SubjectId[];
           chosenJoker?: SubjectId | null;
           rosterNicknames?: Partial<Record<SubjectId, string>>;
+          rosterColors?: Partial<Record<SubjectId, CharacterColorId>>;
           seatByClientId?: Record<string, SubjectId>;
           turnTimerPreset?: TurnTimerPreset;
         };
@@ -2114,7 +2242,8 @@ export function useMultiplayerGame() {
           rosterNicknames,
           false,
           seatByClientId,
-          syncedTimerPreset
+          syncedTimerPreset,
+          rosterColors
         );
       });
 
@@ -2127,6 +2256,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs,
           chosenJoker,
           rosterNicknames,
+          rosterColors,
           seatByClientId,
           turnTimerPreset: syncedTimerPreset,
         } = payload as {
@@ -2137,6 +2267,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs: SubjectId[];
           chosenJoker?: SubjectId | null;
           rosterNicknames?: Partial<Record<SubjectId, string>>;
+          rosterColors?: Partial<Record<SubjectId, CharacterColorId>>;
           seatByClientId?: Record<string, SubjectId>;
           turnTimerPreset?: TurnTimerPreset;
         };
@@ -2153,7 +2284,8 @@ export function useMultiplayerGame() {
           rosterNicknames,
           true,
           seatByClientId,
-          syncedTimerPreset
+          syncedTimerPreset,
+          rosterColors
         );
       });
 
@@ -2330,6 +2462,7 @@ export function useMultiplayerGame() {
             clientId,
             nickname: displayNick,
             joinedAt,
+            colorId: localColorIdRef.current,
           } satisfies PresencePayload);
           channelRef.current = channel;
           setRoomCode(cleanCode);
@@ -2356,9 +2489,33 @@ export function useMultiplayerGame() {
       applyVoteTiedCutscene,
       applyWrongVoteCutscene,
       clientId,
+      leaveRoom,
       pushLobbyBubble,
       resolveAndBroadcastEnding,
     ]
+  );
+
+  // Host kicks any non-host player (or Dev bot) out of the room
+  const kickPlayer = useCallback(
+    (targetClientId: string) => {
+      if (!isHostRef.current || !targetClientId || targetClientId === clientId) return;
+      const target = lobbyPlayersRef.current.find((p) => p.clientId === targetClientId);
+      if (!target) return;
+
+      if (target.isSimulated) {
+        devBotsRef.current = devBotsRef.current.filter((b) => b.clientId !== targetClientId);
+        const remaining = lobbyPlayersRef.current.filter((p) => p.clientId !== targetClientId);
+        lobbyPlayersRef.current = remaining;
+        setLobbyPlayers(remaining);
+        return;
+      }
+
+      broadcastEvent('room:kick', { targetClientId });
+      const remaining = lobbyPlayersRef.current.filter((p) => p.clientId !== targetClientId);
+      lobbyPlayersRef.current = remaining;
+      setLobbyPlayers(remaining);
+    },
+    [broadcastEvent, clientId]
   );
 
   const createRoom = useCallback(
@@ -2413,11 +2570,13 @@ export function useMultiplayerGame() {
     const seats: SubjectId[] = currentPlayers.map((p) => p.subjectId);
 
     const rosterNicknames: Partial<Record<SubjectId, string>> = {};
+    const rosterColors: Partial<Record<SubjectId, CharacterColorId>> = {};
     const seatByClientId: Record<string, SubjectId> = {};
     for (const p of currentPlayers) {
       seatByClientId[p.clientId] = p.subjectId;
       const clean = p.nickname.trim();
       if (clean) rosterNicknames[p.subjectId] = clean;
+      if (p.colorId) rosterColors[p.subjectId] = p.colorId;
     }
 
     const chosenCase = pickNextSessionCase(selectedCategory);
@@ -2457,7 +2616,8 @@ export function useMultiplayerGame() {
       rosterNicknames,
       false,
       seatByClientId,
-      turnTimerPreset
+      turnTimerPreset,
+      rosterColors
     );
     broadcastEvent('game:start', {
       caseId: chosenCase.id,
@@ -2467,6 +2627,7 @@ export function useMultiplayerGame() {
       chosenSaboteurs,
       chosenJoker,
       rosterNicknames,
+      rosterColors,
       seatByClientId,
       turnTimerPreset,
     });
@@ -2490,11 +2651,15 @@ export function useMultiplayerGame() {
     const rosterNicknames: Partial<Record<SubjectId, string>> = {
       ...nicknamesBySubjectRef.current,
     };
+    const rosterColors: Partial<Record<SubjectId, CharacterColorId>> = {
+      ...colorsBySubjectRef.current,
+    };
     const seatByClientId: Record<string, SubjectId> = {};
     for (const p of currentPlayers) {
       seatByClientId[p.clientId] = p.subjectId;
       const clean = p.nickname.trim();
       if (clean) rosterNicknames[p.subjectId] = clean;
+      if (p.colorId) rosterColors[p.subjectId] = p.colorId;
     }
 
     const chosenCase = pickNextSessionCase(
@@ -2538,7 +2703,8 @@ export function useMultiplayerGame() {
       rosterNicknames,
       true,
       seatByClientId,
-      turnTimerPreset
+      turnTimerPreset,
+      rosterColors
     );
     broadcastEvent('game:next_round', {
       caseId: chosenCase.id,
@@ -2548,6 +2714,7 @@ export function useMultiplayerGame() {
       chosenSaboteurs,
       chosenJoker,
       rosterNicknames,
+      rosterColors,
       seatByClientId,
       turnTimerPreset,
     });
@@ -2977,9 +3144,17 @@ export function useMultiplayerGame() {
     return () => cancelAnimationFrame(rafId);
   }, [sceneMode, introRunId]);
 
-  // Turn countdown timer (25s per turn, paused briefly while a Signal Jam skip executes)
+  // Turn countdown timer (paused during Role Reveal splash & while a Signal Jam skip executes)
   useEffect(() => {
-    if (sceneMode !== 'main' || votingReady || !activeTurnSubjectId || jammedSubjectId) return;
+    if (
+      sceneMode !== 'main' ||
+      roleRevealVisible ||
+      votingReady ||
+      !activeTurnSubjectId ||
+      jammedSubjectId
+    ) {
+      return;
+    }
 
     const intervalId = window.setInterval(() => {
       setTurnTimer((prev) => {
@@ -2994,7 +3169,14 @@ export function useMultiplayerGame() {
     }, 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [activeTurnSubjectId, advanceTurnAndBroadcast, jammedSubjectId, sceneMode, votingReady]);
+  }, [
+    activeTurnSubjectId,
+    advanceTurnAndBroadcast,
+    jammedSubjectId,
+    roleRevealVisible,
+    sceneMode,
+    votingReady,
+  ]);
 
   // Execute SIGNAL JAM automatically when turnOrder reaches skippedSubjectId in Round 2
   useEffect(() => {
@@ -3228,10 +3410,11 @@ export function useMultiplayerGame() {
     sceneMode,
   ]);
 
-  // Simulated Bots during discussion turns (works in Offline mode AND Dev Sandbox in Realtime rooms!)
+  // Simulated Bots during discussion turns (waits for Role Reveal to finish + natural human pacing)
   useEffect(() => {
     if (
       sceneMode !== 'main' ||
+      roleRevealVisible ||
       votingReady ||
       !activeTurnSubjectId ||
       jammedSubjectId === activeTurnSubjectId ||
@@ -3244,6 +3427,7 @@ export function useMultiplayerGame() {
     const turnOccupant = lobbyPlayers.find((p) => p.subjectId === activeTurnSubjectId);
     if (!turnOccupant?.isSimulated) return;
 
+    const thinkDelayMs = 2600 + Math.floor(Math.random() * 1400);
     const thinkTimer = window.setTimeout(async () => {
       if (sceneModeRef.current !== 'main' || activeTurnRef.current !== activeTurnSubjectId) return;
       const pair = activeCaseRef.current;
@@ -3274,6 +3458,7 @@ export function useMultiplayerGame() {
         },
       }));
 
+      const typeDelayMs = Math.min(3500, Math.max(1400, computeHumanTypingDurationMs(reply)));
       const typeTimer = window.setTimeout(() => {
         if (sceneModeRef.current !== 'main' || activeTurnRef.current !== activeTurnSubjectId) return;
         setSubjects((prev) => ({
@@ -3284,19 +3469,21 @@ export function useMultiplayerGame() {
             status: 'ONLINE',
           },
         }));
-        appendMessage({
+        const botMsg: ChatMessage = {
           id: `solo-sim-${activeTurnSubjectId}-${Date.now()}`,
           sender: activeTurnSubjectId,
           text: reply,
           timestamp: formatElapsedTime(
             (performance.now() - sessionStartRef.current) / 1000
           ),
-        });
+        };
+        appendMessage(botMsg);
+        broadcastEvent('chat:message', botMsg as unknown as Record<string, unknown>);
         advanceTurnAndBroadcast();
-      }, Math.min(2000, computeHumanTypingDurationMs(reply)));
+      }, typeDelayMs);
 
       soloSimTimerRef.current.push(typeTimer);
-    }, 1200);
+    }, thinkDelayMs);
 
     soloSimTimerRef.current.push(thinkTimer);
     return () => clearSoloTimers();
@@ -3304,10 +3491,14 @@ export function useMultiplayerGame() {
     activeTurnSubjectId,
     advanceTurnAndBroadcast,
     appendMessage,
+    broadcastEvent,
     clearSoloTimers,
     connectionMode,
+    jammedSubjectId,
     lobbyPlayers,
+    roleRevealVisible,
     sceneMode,
+    skippedSubjectId,
     votingReady,
   ]);
 
@@ -3358,6 +3549,11 @@ export function useMultiplayerGame() {
   const devAddBots = useCallback((count: number) => {
     const current = lobbyPlayersRef.current;
     const usedSeats = new Set<SubjectId>(current.map((p) => p.subjectId));
+    const usedColors = new Set<CharacterColorId>(
+      current
+        .map((p) => p.colorId)
+        .filter((c): c is CharacterColorId => Boolean(c))
+    );
     const existingBotNumbers = new Set(
       current
         .filter((p) => p.isSimulated)
@@ -3378,10 +3574,14 @@ export function useMultiplayerGame() {
       const botName = `BOT-${String(botNum).padStart(2, '0')}`;
       existingBotNumbers.add(botName);
 
+      const botColor = pickFirstAvailableColor(usedColors, DEFAULT_SLOT_COLORS[freeSeat]);
+      usedColors.add(botColor);
+
       added.push({
         clientId: `dev-bot-${Date.now()}-${botNum}-${Math.random().toString(36).slice(2, 5)}`,
         nickname: botName,
         subjectId: freeSeat,
+        colorId: botColor,
         isHost: false,
         joinedAt: Date.now() + botNum,
         isSimulated: true,
@@ -3527,6 +3727,9 @@ export function useMultiplayerGame() {
     lobbyError,
     lobbyPlayers,
     localSubjectId,
+    localColorId,
+    selectColor,
+    getSubjectColorId,
     getDisplayName,
     isHost,
     selectedCategory,
@@ -3540,6 +3743,7 @@ export function useMultiplayerGame() {
     createRoom,
     joinRoom,
     leaveRoom,
+    kickPlayer,
     startProtocol,
     startNextRound,
     newProtocolPlayAgain,

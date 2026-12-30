@@ -1,5 +1,8 @@
 import { Html } from '@react-three/drei';
-import { getSubjectAccentColor } from '../config/subjects';
+import {
+  CharacterColorId,
+  getCharacterColorPreset,
+} from '../config/characterColors';
 import {
   EndingOutcome,
   SceneMode,
@@ -12,6 +15,7 @@ import { OperativeCharacter } from './OperativeCharacter';
 interface SubjectAvatarProps {
   config: SubjectConfig;
   displayName: string;
+  colorId?: CharacterColorId;
   state: SubjectRuntimeState;
   sceneMode: SceneMode;
   localSubjectId: SubjectId;
@@ -26,6 +30,7 @@ interface SubjectAvatarProps {
 export function SubjectAvatar({
   config,
   displayName,
+  colorId,
   state,
   sceneMode,
   localSubjectId,
@@ -79,6 +84,8 @@ export function SubjectAvatar({
 
   if (!isVisible) return null;
 
+  const colorPreset = getCharacterColorPreset(colorId, config.id);
+
   const accentColor =
     isRevealAnomaly || isJammed || isWrongVoteTarget || isKillRevealTarget
       ? '#ff1e38'
@@ -88,7 +95,7 @@ export function SubjectAvatar({
           ? '#ef4444'
           : isActiveSpeaker || state.isTyping
             ? '#ffd27d'
-            : getSubjectAccentColor(config.id);
+            : colorPreset.swatch;
 
   return (
     <group
@@ -96,9 +103,10 @@ export function SubjectAvatar({
       rotation={[0, config.angleRad + Math.PI, 0]}
       name={`avatar-${config.id}`}
     >
-      {/* 3D Operative Character (GLB Model with Procedural Fallback) Seated at Penthouse Table */}
+      {/* 3D Sabotager Character (GLB Model with 16-color dynamic tinting) Seated at Penthouse Table */}
       <OperativeCharacter
         accentColor={accentColor}
+        colorId={colorPreset.id}
         pose="seated"
         isActiveSpeaker={isActiveSpeaker}
         isTyping={state.isTyping}

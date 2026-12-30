@@ -1,3 +1,5 @@
+import type { CharacterColorId } from '../config/characterColors';
+
 export type SceneMode =
   | 'lobby'
   | 'intro'
@@ -72,6 +74,7 @@ export interface LobbyPlayer {
   clientId: string;
   nickname: string;
   subjectId: SubjectId;
+  colorId?: CharacterColorId;
   isHost: boolean;
   joinedAt: number;
   isSimulated?: boolean;

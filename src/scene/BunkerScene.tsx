@@ -1,5 +1,6 @@
 import { MutableRefObject, Suspense, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { CharacterColorId } from '../config/characterColors';
 import { buildSubjectConfigs, getTableMetrics } from '../config/subjects';
 import {
   EndingOutcome,
@@ -40,6 +41,7 @@ interface BunkerSceneProps {
   activeSeats: SubjectId[];
   localSubjectId: SubjectId;
   getDisplayName: (id: SubjectId) => string;
+  getSubjectColorId: (id: SubjectId) => CharacterColorId;
   spotlightTarget: SubjectId;
   activeTurnSubjectId: SubjectId | null;
   eliminatedSubjectIds: SubjectId[];
@@ -78,6 +80,7 @@ export function BunkerScene({
   activeSeats,
   localSubjectId,
   getDisplayName,
+  getSubjectColorId,
   spotlightTarget,
   activeTurnSubjectId,
   eliminatedSubjectIds,
@@ -241,6 +244,7 @@ export function BunkerScene({
               key={cfg.id}
               config={cfg}
               displayName={effectiveDisplayName(cfg.id)}
+              colorId={getSubjectColorId(cfg.id)}
               state={effectiveSubjects[cfg.id]}
               sceneMode={effectiveSceneMode}
               localSubjectId={effectiveLocalSubjectId}
