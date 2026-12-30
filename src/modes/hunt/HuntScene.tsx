@@ -18,11 +18,12 @@ import {
   HUNT_EMERGENCY_BUTTON,
   HUNT_SABOTAGE_STATIONS,
   HUNT_TASK_STATIONS,
+  HUNT_VENTS,
   getHuntSpawnPoint,
   getRoomAtPosition,
   resolveHuntCollision,
 } from './mapConfig';
-import { HuntRoomId, HuntTaskStation } from './types';
+import { HuntRoomId, HuntTaskStation, HuntVent } from './types';
 import { HuntActiveSabotage, HuntBody } from './useHuntGame';
 
 export interface HuntHudTickInfo {
@@ -36,6 +37,7 @@ export interface HuntHudTickInfo {
   nearbyBody: HuntBody | null;
   nearbyKillTarget: { subjectId: SubjectId; nickname: string; x: number; z: number } | null;
   nearSabotageFix: boolean;
+  nearbyVent: HuntVent | null;
 }
 
 interface HuntSceneProps {
@@ -414,6 +416,16 @@ function HuntFirstPersonController({
         }
       }
 
+      let nearbyVent: HuntVent | null = null;
+      if (localRole === 'SABOTEUR' && !isLocalDead) {
+        for (const vent of HUNT_VENTS) {
+          if (Math.hypot(nextX - vent.x, nextZ - vent.z) <= 2.2) {
+            nearbyVent = vent;
+            break;
+          }
+        }
+      }
+
       onHudTick({
         x: nextX,
         z: nextZ,
@@ -425,6 +437,7 @@ function HuntFirstPersonController({
         nearbyBody,
         nearbyKillTarget,
         nearSabotageFix,
+        nearbyVent,
       });
     }
   });

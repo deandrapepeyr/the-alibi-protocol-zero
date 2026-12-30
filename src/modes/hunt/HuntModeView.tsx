@@ -8,11 +8,13 @@ import {
   PlayerRole,
   SubjectId,
 } from '../../types/game';
+import { audioEngine } from '../../lib/audioEngine';
 import { HuntHudOverlay } from './HuntHudOverlay';
 import { HuntGameOverModal, HuntMeetingModal } from './HuntMeetingModal';
 import { HuntHudTickInfo, HuntScene } from './HuntScene';
 import { TaskMiniGameModal } from './TaskMiniGameModal';
-import { HuntTaskStation } from './types';
+import { HUNT_VENTS } from './mapConfig';
+import { HuntTaskStation, HuntVent } from './types';
 import { useHuntGame } from './useHuntGame';
 
 interface HuntModeViewProps {
@@ -73,11 +75,25 @@ export function HuntModeView({
     nearbyBody: null,
     nearbyKillTarget: null,
     nearSabotageFix: false,
+    nearbyVent: null,
   });
 
   const handleHudTick = useCallback((info: HuntHudTickInfo) => {
     setHudState(info);
   }, []);
+
+  const handleUseVent = useCallback(
+    (vent: HuntVent) => {
+      const target = HUNT_VENTS.find((v) => v.id === vent.targetVentId);
+      if (!target) return;
+      audioEngine.playSoftLanding();
+      const cur = localTransformRef.current;
+      const next = { ...cur, x: target.x, y: 0, z: target.z, isMoving: false, isJumping: false };
+      localTransformRef.current = next;
+      onUpdateLocalTransform(next, true);
+    },
+    [localTransformRef, onUpdateLocalTransform]
+  );
 
   const controlsLocked = Boolean(openTask || hunt.meeting || hunt.gameOver);
 
@@ -124,11 +140,13 @@ export function HuntModeView({
         sabotageCooldown={hunt.sabotageCooldown}
         activeSabotage={hunt.activeSabotage}
         nearSabotageFix={hudState.nearSabotageFix}
+        nearbyVent={hudState.nearbyVent}
         bannerText={hunt.bannerText}
         onOpenTask={(task) => setOpenTask(task)}
         onReportBody={(victimId) => hunt.callMeeting('body', victimId)}
         onCallEmergency={() => hunt.callMeeting('emergency')}
         onKillTarget={(victimId, x, z) => hunt.performKill(victimId, x, z)}
+        onUseVent={handleUseVent}
         onTriggerSabotage={(type) => hunt.triggerSabotage(type)}
         onFixSabotage={hunt.fixActiveSabotage}
         onReturnToLobby={onReturnToLobby}

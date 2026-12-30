@@ -4,92 +4,91 @@ import {
   HuntRoomId,
   HuntSabotageStation,
   HuntTaskStation,
+  HuntVent,
   HuntWallAabb,
 } from './types';
 
 /**
- * Spacious 52m × 52m 6-Room Interconnected Station ("PROTOCOL HUNT")
- * with dedicated hallways, blind corners, and loop escape routes for Impostors:
+ * MAP: CIKUNIR TECH OFFICE (54m × 38m)
+ * Full 360° Ring Corridor surrounding the Central Glass Meeting Room,
+ * connecting all 6 office rooms with wide doorways & Impostor Vents:
  *
- *                   [ SERVER ROOM ]
- *                  (-10..10, -25..-14)
- *                         | |
- * [ POWER CORE ] == [ MEETING HALL ] == [ SECURITY HUB ]
- * (-25..-14,-10..10)  (-8..8,-8..8)      (14..25,-10..10)
- *        |              /       \               |
- *   [ VIP LOUNGE ] ====+         +==== [ SKY OBSERVATORY ]
- *  (-22..-2, 13..24)                    (2..22, 13..24)
+ *  [ SERVER ROOM ] === [ NORTH CORRIDOR ] === [ RUANG OWNER ]
+ *       |                     |                      |
+ *  [ WEST CORRIDOR ] == [ MEETING ROOM ] == [ EAST CORRIDOR ]
+ *       |                     |                      |
+ *  [  WORKSHOP  ] ==== [ PANTRY/KANTIN ] === [  MAIN OFFICE ]
  */
 export const HUNT_ROOMS: HuntRoomDef[] = [
   {
     id: 'meeting',
-    name: 'Meeting Hall',
+    name: 'Meeting Room',
     shortName: 'MEETING',
-    minX: -8,
-    maxX: 8,
-    minZ: -8,
-    maxZ: 8,
-    accentColor: '#fbbf24',
-    floorColor: '#363f54',
+    minX: -9.5,
+    maxX: 9.5,
+    minZ: -8.5,
+    maxZ: 6.5,
+    accentColor: '#38bdf8',
+    floorColor: '#5c728a',
   },
   {
     id: 'server',
     name: 'Server Room',
     shortName: 'SERVER',
-    minX: -10,
-    maxX: 10,
-    minZ: -25,
-    maxZ: -14,
+    minX: -26,
+    maxX: -15.5,
+    minZ: -17.5,
+    maxZ: -4.5,
     accentColor: '#38bdf8',
-    floorColor: '#2a3d56',
+    floorColor: '#3e4756',
   },
   {
-    id: 'power',
-    name: 'Power Core',
-    shortName: 'POWER',
-    minX: -25,
-    maxX: -14,
-    minZ: -10,
-    maxZ: 10,
+    id: 'workshop',
+    name: 'Workshop & CCTV',
+    shortName: 'WORKSHOP',
+    minX: -26,
+    maxX: -15.5,
+    minZ: 3.5,
+    maxZ: 16.5,
     accentColor: '#fb923c',
-    floorColor: '#45352d',
+    floorColor: '#6b7280',
   },
   {
-    id: 'security',
-    name: 'Security Hub',
-    shortName: 'SECURITY',
-    minX: 14,
-    maxX: 25,
-    minZ: -10,
-    maxZ: 10,
-    accentColor: '#34d399',
-    floorColor: '#28423d',
+    id: 'pantry',
+    name: 'Pantry / Kantin',
+    shortName: 'PANTRY',
+    minX: -10.5,
+    maxX: 10.5,
+    minZ: 8.5,
+    maxZ: 16.5,
+    accentColor: '#f59e0b',
+    floorColor: '#a6825c',
   },
   {
-    id: 'lounge',
-    name: 'VIP Lounge',
-    shortName: 'LOUNGE',
-    minX: -22,
-    maxX: -2,
-    minZ: 13,
-    maxZ: 24,
-    accentColor: '#c084fc',
-    floorColor: '#3c304d',
+    id: 'owner',
+    name: 'Ruang Owner',
+    shortName: 'OWNER',
+    minX: 15.5,
+    maxX: 26,
+    minZ: -17.5,
+    maxZ: -6.5,
+    accentColor: '#fbbf24',
+    floorColor: '#926b49',
   },
   {
-    id: 'observatory',
-    name: 'Sky Observatory',
-    shortName: 'SKY DECK',
-    minX: 2,
-    maxX: 22,
-    minZ: 13,
-    maxZ: 24,
+    id: 'office',
+    name: 'Main Office',
+    shortName: 'OFFICE',
+    minX: 15.5,
+    maxX: 26,
+    minZ: -3.5,
+    maxZ: 16.5,
     accentColor: '#60a5fa',
-    floorColor: '#2b3b57',
+    floorColor: '#667c94',
   },
 ];
 
-/** Connecting Corridor Floor Strips rendered between rooms */
+/** Continuous 360° Ring Corridor floors surrounding Meeting Room */
 export const HUNT_CORRIDORS: ReadonlyArray<{
   id: string;
   minX: number;
@@ -98,178 +97,161 @@ export const HUNT_CORRIDORS: ReadonlyArray<{
   maxZ: number;
   color: string;
 }> = [
-  // North Corridor (Meeting <-> Server)
-  { id: 'cor-n', minX: -2.6, maxX: 2.6, minZ: -14, maxZ: -8, color: '#2f384a' },
-  // West Corridor (Meeting <-> Power)
-  { id: 'cor-w', minX: -14, maxX: -8, minZ: -2.6, maxZ: 2.6, color: '#2f384a' },
-  // East Corridor (Meeting <-> Security)
-  { id: 'cor-e', minX: 8, maxX: 14, minZ: -2.6, maxZ: 2.6, color: '#2f384a' },
-  // South-West Corridor (Meeting <-> Lounge)
-  { id: 'cor-sw', minX: -7.2, maxX: -2.8, minZ: 8, maxZ: 13, color: '#2f384a' },
-  // South-East Corridor (Meeting <-> Observatory)
-  { id: 'cor-se', minX: 2.8, maxX: 7.2, minZ: 8, maxZ: 13, color: '#2f384a' },
-  // Outer West Loop (Power <-> Lounge)
-  { id: 'cor-wl', minX: -20.5, maxX: -15.5, minZ: 10, maxZ: 13, color: '#2f384a' },
-  // Outer East Loop (Security <-> Observatory)
-  { id: 'cor-eo', minX: 15.5, maxX: 20.5, minZ: 10, maxZ: 13, color: '#2f384a' },
-  // Bottom Bridge (Lounge <-> Observatory)
-  { id: 'cor-lo', minX: -2, maxX: 2, minZ: 16.5, maxZ: 21.0, color: '#2f384a' },
+  // North Main Corridor (connects West & East wings)
+  { id: 'cor-north', minX: -15.5, maxX: 15.5, minZ: -14.5, maxZ: -9.5, color: '#9aa6b5' },
+  // West Main Corridor (full vertical run from North Corridor down to Pantry & Workshop)
+  { id: 'cor-west', minX: -15.5, maxX: -10.5, minZ: -9.5, maxZ: 16.5, color: '#9aa6b5' },
+  // East Main Corridor (full vertical run from North Corridor down to Pantry & Main Office)
+  { id: 'cor-east', minX: 10.5, maxX: 15.5, minZ: -9.5, maxZ: 16.5, color: '#9aa6b5' },
+  // West-Side Connector alcove between Server & Workshop
+  { id: 'cor-west-mid', minX: -22.5, maxX: -15.5, minZ: -4.5, maxZ: 3.5, color: '#8f9cab' },
+  // East-Side Connector between Owner & Main Office
+  { id: 'cor-east-mid', minX: 15.5, maxX: 22.5, minZ: -6.5, maxZ: -3.5, color: '#8f9cab' },
 ];
 
-const W = 0.35; // Wall half-thickness (0.7m solid architectural walls)
+const W = 0.3; // Wall half-thickness (0.6m crisp office walls)
 
 /**
- * Full-height architectural walls & corridor tunnels with wide 4.4m–5.2m openings
- * so First-Person exploration feels spacious, enclosed, and suspenseful!
+ * Exact Cikunir Tech Office walls with wide 3.8m–4.6m doorways so players roam freely
+ * in a complete 360° loop around Meeting Room!
  */
 export const HUNT_WALLS: HuntWallAabb[] = [
-  // ================= MEETING HALL (-8..8, -8..8) =================
-  // North wall (doorway -2.6..2.6)
-  { id: 'mh-n-l', minX: -8 - W, maxX: -2.6, minZ: -8 - W, maxZ: -8 + W },
-  { id: 'mh-n-r', minX: 2.6, maxX: 8 + W, minZ: -8 - W, maxZ: -8 + W },
-  // West wall (doorway -2.6..2.6)
-  { id: 'mh-w-t', minX: -8 - W, maxX: -8 + W, minZ: -8, maxZ: -2.6 },
-  { id: 'mh-w-b', minX: -8 - W, maxX: -8 + W, minZ: 2.6, maxZ: 8 },
-  // East wall (doorway -2.6..2.6)
-  { id: 'mh-e-t', minX: 8 - W, maxX: 8 + W, minZ: -8, maxZ: -2.6 },
-  { id: 'mh-e-b', minX: 8 - W, maxX: 8 + W, minZ: 2.6, maxZ: 8 },
-  // South wall (2 doorways: -7.2..-2.8 and 2.8..7.2)
-  { id: 'mh-s-l', minX: -8 - W, maxX: -7.2, minZ: 8 - W, maxZ: 8 + W },
-  { id: 'mh-s-m', minX: -2.8, maxX: 2.8, minZ: 8 - W, maxZ: 8 + W },
-  { id: 'mh-s-r', minX: 7.2, maxX: 8 + W, minZ: 8 - W, maxZ: 8 + W },
+  // ================= OUTER PERIMETER =================
+  // North corridor outer wall
+  { id: 'out-n-cor', minX: -15.5, maxX: 15.5, minZ: -14.5 - W, maxZ: -14.5 + W },
+  // Server Room outer walls (-26..-15.5, -17.5..-4.5)
+  { id: 'out-sr-n', minX: -26 - W, maxX: -15.5 + W, minZ: -17.5 - W, maxZ: -17.5 + W },
+  { id: 'out-sr-w', minX: -26 - W, maxX: -26 + W, minZ: -17.5, maxZ: -4.5 + W },
+  { id: 'out-sr-e-top', minX: -15.5 - W, maxX: -15.5 + W, minZ: -17.5, maxZ: -14.5 },
+  // West alcove outer wall (-22.5, -4.5..3.5)
+  { id: 'out-wm-w', minX: -22.5 - W, maxX: -22.5 + W, minZ: -4.5, maxZ: 3.5 },
+  // Workshop outer walls (-26..-15.5, 3.5..16.5)
+  { id: 'out-ws-w', minX: -26 - W, maxX: -26 + W, minZ: 3.5 - W, maxZ: 16.5 + W },
+  { id: 'out-ws-s', minX: -26 - W, maxX: -15.5 + W, minZ: 16.5 - W, maxZ: 16.5 + W },
+  // South bottom wall (West Corridor + Pantry + East Corridor: -15.5..15.5, z=16.5)
+  { id: 'out-s-main', minX: -15.5, maxX: 15.5, minZ: 16.5 - W, maxZ: 16.5 + W },
+  // Ruang Owner outer walls (15.5..26, -17.5..-6.5)
+  { id: 'out-ow-n', minX: 15.5 - W, maxX: 26 + W, minZ: -17.5 - W, maxZ: -17.5 + W },
+  { id: 'out-ow-e', minX: 26 - W, maxX: 26 + W, minZ: -17.5, maxZ: -6.5 + W },
+  { id: 'out-ow-w-top', minX: 15.5 - W, maxX: 15.5 + W, minZ: -17.5, maxZ: -14.5 },
+  // East alcove outer wall (22.5, -6.5..-3.5)
+  { id: 'out-em-e', minX: 22.5 - W, maxX: 22.5 + W, minZ: -6.5, maxZ: -3.5 },
+  // Main Office outer walls (15.5..26, -3.5..16.5)
+  { id: 'out-of-e', minX: 26 - W, maxX: 26 + W, minZ: -3.5 - W, maxZ: 16.5 + W },
+  { id: 'out-of-s', minX: 15.5 - W, maxX: 26 + W, minZ: 16.5 - W, maxZ: 16.5 + W },
 
-  // ================= CORRIDOR WALLS =================
-  // North Corridor (-2.6..2.6, -14..-8)
-  { id: 'cn-l', minX: -2.6 - W, maxX: -2.6 + W, minZ: -14, maxZ: -8 },
-  { id: 'cn-r', minX: 2.6 - W, maxX: 2.6 + W, minZ: -14, maxZ: -8 },
-  // West Corridor (-14..-8, -2.6..2.6)
-  { id: 'cw-t', minX: -14, maxX: -8, minZ: -2.6 - W, maxZ: -2.6 + W },
-  { id: 'cw-b', minX: -14, maxX: -8, minZ: 2.6 - W, maxZ: 2.6 + W },
-  // East Corridor (8..14, -2.6..2.6)
-  { id: 'ce-t', minX: 8, maxX: 14, minZ: -2.6 - W, maxZ: -2.6 + W },
-  { id: 'ce-b', minX: 8, maxX: 14, minZ: 2.6 - W, maxZ: 2.6 + W },
-  // SW Corridor (-7.2..-2.8, 8..13)
-  { id: 'csw-l', minX: -7.2 - W, maxX: -7.2 + W, minZ: 8, maxZ: 13 },
-  { id: 'csw-r', minX: -2.8 - W, maxX: -2.8 + W, minZ: 8, maxZ: 13 },
-  // SE Corridor (2.8..7.2, 8..13)
-  { id: 'cse-l', minX: 2.8 - W, maxX: 2.8 + W, minZ: 8, maxZ: 13 },
-  { id: 'cse-r', minX: 7.2 - W, maxX: 7.2 + W, minZ: 8, maxZ: 13 },
-  // Outer West Loop (-20.5..-15.5, 10..13)
-  { id: 'cwl-l', minX: -20.5 - W, maxX: -20.5 + W, minZ: 10, maxZ: 13 },
-  { id: 'cwl-r', minX: -15.5 - W, maxX: -15.5 + W, minZ: 10, maxZ: 13 },
-  // Outer East Loop (15.5..20.5, 10..13)
-  { id: 'ceo-l', minX: 15.5 - W, maxX: 15.5 + W, minZ: 10, maxZ: 13 },
-  { id: 'ceo-r', minX: 20.5 - W, maxX: 20.5 + W, minZ: 10, maxZ: 13 },
-  // Bottom Bridge (-2..2, 16.5..21.0)
-  { id: 'clo-t', minX: -2, maxX: 2, minZ: 16.5 - W, maxZ: 16.5 + W },
-  { id: 'clo-b', minX: -2, maxX: 2, minZ: 21.0 - W, maxZ: 21.0 + W },
+  // ================= CENTRAL MEETING ROOM (-9.5..9.5, -8.5..6.5) =================
+  // North panoramic glass wall (transparent so corridor sees inside Meeting Room!)
+  { id: 'mr-n-glass', minX: -9.5, maxX: 9.5, minZ: -8.5 - W, maxZ: -8.5 + W, isGlass: true },
+  // South panoramic glass wall (faces Pantry wall)
+  { id: 'mr-s-wall', minX: -10.5, maxX: 10.5, minZ: 6.5 - W, maxZ: 8.5 + W },
+  // West wall of Meeting Room (wide doorway z: -2.5..1.8)
+  { id: 'mr-w-t', minX: -10.5, maxX: -9.5 + W, minZ: -9.5, maxZ: -2.5 },
+  { id: 'mr-w-b', minX: -10.5, maxX: -9.5 + W, minZ: 1.8, maxZ: 6.5 },
+  // East wall of Meeting Room (wide doorway z: -2.5..1.8)
+  { id: 'mr-e-t', minX: 9.5 - W, maxX: 10.5, minZ: -9.5, maxZ: -2.5 },
+  { id: 'mr-e-b', minX: 9.5 - W, maxX: 10.5, minZ: 1.8, maxZ: 6.5 },
 
-  // ================= SERVER ROOM (-10..10, -25..-14) =================
-  { id: 'sr-n', minX: -10 - W, maxX: 10 + W, minZ: -25 - W, maxZ: -25 + W },
-  { id: 'sr-w', minX: -10 - W, maxX: -10 + W, minZ: -25, maxZ: -14 },
-  { id: 'sr-e', minX: 10 - W, maxX: 10 + W, minZ: -25, maxZ: -14 },
-  { id: 'sr-s-l', minX: -10 - W, maxX: -2.6, minZ: -14 - W, maxZ: -14 + W },
-  { id: 'sr-s-r', minX: 2.6, maxX: 10 + W, minZ: -14 - W, maxZ: -14 + W },
+  // ================= SERVER ROOM DIVIDERS =================
+  // East divider facing North/West corridor (wide doorway z: -13.8..-9.8)
+  { id: 'sr-e-bot', minX: -15.5 - W, maxX: -15.5 + W, minZ: -9.8, maxZ: -4.5 },
+  // South divider into West Mid Alcove (wide doorway x: -20.5..-16.8)
+  { id: 'sr-s-l', minX: -26, maxX: -20.5, minZ: -4.5 - W, maxZ: -4.5 + W },
+  { id: 'sr-s-r', minX: -16.8, maxX: -15.5, minZ: -4.5 - W, maxZ: -4.5 + W },
 
-  // ================= POWER CORE (-25..-14, -10..10) =================
-  { id: 'pc-w', minX: -25 - W, maxX: -25 + W, minZ: -10 - W, maxZ: 10 + W },
-  { id: 'pc-n', minX: -25, maxX: -14 + W, minZ: -10 - W, maxZ: -10 + W },
-  { id: 'pc-e-t', minX: -14 - W, maxX: -14 + W, minZ: -10, maxZ: -2.6 },
-  { id: 'pc-e-b', minX: -14 - W, maxX: -14 + W, minZ: 2.6, maxZ: 10 },
-  { id: 'pc-s-l', minX: -25, maxX: -20.5, minZ: 10 - W, maxZ: 10 + W },
-  { id: 'pc-s-r', minX: -15.5, maxX: -14 + W, minZ: 10 - W, maxZ: 10 + W },
+  // ================= WORKSHOP DIVIDERS =================
+  // North divider facing West Mid Alcove (wide doorway x: -20.5..-16.8)
+  { id: 'ws-n-l', minX: -26, maxX: -20.5, minZ: 3.5 - W, maxZ: 3.5 + W },
+  { id: 'ws-n-r', minX: -16.8, maxX: -15.5, minZ: 3.5 - W, maxZ: 3.5 + W },
+  // East divider facing West Corridor (wide doorway z: 8.2..12.6)
+  { id: 'ws-e-t', minX: -15.5 - W, maxX: -15.5 + W, minZ: 3.5, maxZ: 8.2 },
+  { id: 'ws-e-b', minX: -15.5 - W, maxX: -15.5 + W, minZ: 12.6, maxZ: 16.5 },
 
-  // ================= SECURITY HUB (14..25, -10..10) =================
-  { id: 'sh-e', minX: 25 - W, maxX: 25 + W, minZ: -10 - W, maxZ: 10 + W },
-  { id: 'sh-n', minX: 14 - W, maxX: 25, minZ: -10 - W, maxZ: -10 + W },
-  { id: 'sh-w-t', minX: 14 - W, maxX: 14 + W, minZ: -10, maxZ: -2.6 },
-  { id: 'sh-w-b', minX: 14 - W, maxX: 14 + W, minZ: 2.6, maxZ: 10 },
-  { id: 'sh-s-l', minX: 14 - W, maxX: 15.5, minZ: 10 - W, maxZ: 10 + W },
-  { id: 'sh-s-r', minX: 20.5, maxX: 25, minZ: 10 - W, maxZ: 10 + W },
+  // ================= PANTRY / KANTIN DIVIDERS (-10.5..10.5, 8.5..16.5) =================
+  // West doorway into West Corridor (wide doorway z: 10.2..14.6)
+  { id: 'pt-w-t', minX: -10.5 - W, maxX: -10.5 + W, minZ: 8.5, maxZ: 10.2 },
+  { id: 'pt-w-b', minX: -10.5 - W, maxX: -10.5 + W, minZ: 14.6, maxZ: 16.5 },
+  // East doorway into East Corridor (wide doorway z: 10.2..14.6)
+  { id: 'pt-e-t', minX: 10.5 - W, maxX: 10.5 + W, minZ: 8.5, maxZ: 10.2 },
+  { id: 'pt-e-b', minX: 10.5 - W, maxX: 10.5 + W, minZ: 14.6, maxZ: 16.5 },
 
-  // ================= VIP LOUNGE (-22..-2, 13..24) =================
-  { id: 'vl-w', minX: -22 - W, maxX: -22 + W, minZ: 13 - W, maxZ: 24 + W },
-  { id: 'vl-s', minX: -22 - W, maxX: -2 + W, minZ: 24 - W, maxZ: 24 + W },
-  { id: 'vl-n-1', minX: -22, maxX: -20.5, minZ: 13 - W, maxZ: 13 + W },
-  { id: 'vl-n-2', minX: -15.5, maxX: -7.2, minZ: 13 - W, maxZ: 13 + W },
-  { id: 'vl-n-3', minX: -2.8, maxX: -2 + W, minZ: 13 - W, maxZ: 13 + W },
-  { id: 'vl-e-t', minX: -2 - W, maxX: -2 + W, minZ: 13, maxZ: 16.5 },
-  { id: 'vl-e-b', minX: -2 - W, maxX: -2 + W, minZ: 21.0, maxZ: 24 },
+  // ================= RUANG OWNER DIVIDERS (15.5..26, -17.5..-6.5) =================
+  // West divider facing North/East Corridor (wide doorway z: -13.8..-9.8)
+  { id: 'ow-w-bot', minX: 15.5 - W, maxX: 15.5 + W, minZ: -9.8, maxZ: -6.5 },
+  // South divider into East Mid Alcove (wide doorway x: 17.0..21.0)
+  { id: 'ow-s-l', minX: 15.5, maxX: 17.0, minZ: -6.5 - W, maxZ: -6.5 + W },
+  { id: 'ow-s-r', minX: 21.0, maxX: 26, minZ: -6.5 - W, maxZ: -6.5 + W },
 
-  // ================= SKY OBSERVATORY (2..22, 13..24) =================
-  { id: 'so-e', minX: 22 - W, maxX: 22 + W, minZ: 13 - W, maxZ: 24 + W },
-  { id: 'so-s', minX: 2 - W, maxX: 22 + W, minZ: 24 - W, maxZ: 24 + W, isGlass: true },
-  { id: 'so-n-1', minX: 2 - W, maxX: 2.8, minZ: 13 - W, maxZ: 13 + W },
-  { id: 'so-n-2', minX: 7.2, maxX: 15.5, minZ: 13 - W, maxZ: 13 + W },
-  { id: 'so-n-3', minX: 20.5, maxX: 22, minZ: 13 - W, maxZ: 13 + W },
-  { id: 'so-w-t', minX: 2 - W, maxX: 2 + W, minZ: 13, maxZ: 16.5 },
-  { id: 'so-w-b', minX: 2 - W, maxX: 2 + W, minZ: 21.0, maxZ: 24 },
+  // ================= MAIN OFFICE DIVIDERS (15.5..26, -3.5..16.5) =================
+  // North divider into East Mid Alcove (wide doorway x: 17.0..21.0)
+  { id: 'of-n-l', minX: 15.5, maxX: 17.0, minZ: -3.5 - W, maxZ: -3.5 + W },
+  { id: 'of-n-r', minX: 21.0, maxX: 26, minZ: -3.5 - W, maxZ: -3.5 + W },
+  // West divider facing East Corridor (wide doorway z: 4.5..9.5)
+  { id: 'of-w-t', minX: 15.5 - W, maxX: 15.5 + W, minZ: -3.5, maxZ: 4.5 },
+  { id: 'of-w-b', minX: 15.5 - W, maxX: 15.5 + W, minZ: 9.5, maxZ: 16.5 },
 ];
 
-/** Circular obstacles (Central Meeting Table & Power Core Reactor Pillar) */
+/** Circular obstacles (Central Meeting Table) */
 export const HUNT_CIRCLE_COLLIDERS: ReadonlyArray<{
   id: string;
   x: number;
   z: number;
   radius: number;
-}> = [
-  { id: 'meeting-table', x: 0, z: 0, radius: 2.1 },
-  { id: 'power-core-pillar', x: -19.5, z: 0, radius: 1.55 },
-];
+}> = [{ id: 'meeting-table', x: 0, z: -1.0, radius: 2.35 }];
 
-/** Emergency Meeting Button position (center of Meeting Hall) */
+/** Emergency Meeting Button position (center of Meeting Room) */
 export const HUNT_EMERGENCY_BUTTON = {
   x: 0,
-  z: 0,
-  interactRadius: 3.3,
+  z: -1.0,
+  interactRadius: 3.6,
 };
 
-/** 5 Interactive Task Stations spread deeply inside the 5 outer rooms */
+/** 5 Interactive Task Stations placed cleanly in each outer room */
 export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
   {
     id: 'task-server-download',
     roomId: 'server',
     title: 'Sinkronisasi Data Server',
     type: 'download',
-    x: 0,
-    z: -23.6,
+    x: -24.2,
+    z: -15.6,
     rotY: 0,
   },
   {
-    id: 'task-power-calibrate',
-    roomId: 'power',
-    title: 'Kalibrasi Inti Daya',
+    id: 'task-workshop-calibrate',
+    roomId: 'workshop',
+    title: 'Kalibrasi Drone Workshop',
     type: 'calibrate',
-    x: -23.6,
-    z: -5.5,
+    x: -24.2,
+    z: 14.5,
     rotY: Math.PI / 2,
   },
   {
-    id: 'task-security-keypad',
-    roomId: 'security',
-    title: 'Dekripsi Kode Keamanan',
+    id: 'task-pantry-keycard',
+    roomId: 'pantry',
+    title: 'Scan Kartu Mesin Kopi',
+    type: 'keycard',
+    x: 0,
+    z: 10.2,
+    rotY: 0,
+  },
+  {
+    id: 'task-owner-keypad',
+    roomId: 'owner',
+    title: 'Dekripsi Brankas Direksi',
     type: 'keypad',
-    x: 23.6,
-    z: 0,
+    x: 24.2,
+    z: -15.5,
     rotY: -Math.PI / 2,
   },
   {
-    id: 'task-lounge-keycard',
-    roomId: 'lounge',
-    title: 'Scan Kartu Akses VIP',
-    type: 'keycard',
-    x: -19.8,
-    z: 22.6,
-    rotY: Math.PI,
-  },
-  {
-    id: 'task-obs-wires',
-    roomId: 'observatory',
-    title: 'Sambung Panel Kabel',
+    id: 'task-office-wires',
+    roomId: 'office',
+    title: 'Sambung Kabel Kubikel',
     type: 'wires',
-    x: 19.8,
-    z: 22.6,
-    rotY: Math.PI,
+    x: 24.2,
+    z: 14.2,
+    rotY: -Math.PI / 2,
   },
 ];
 
@@ -278,33 +260,65 @@ export const HUNT_SABOTAGE_STATIONS: HuntSabotageStation[] = [
   {
     id: 'sab-lights',
     type: 'lights',
-    roomId: 'power',
-    label: 'Panel Listrik',
-    x: -23.6,
-    z: 6.2,
+    roomId: 'workshop',
+    label: 'Panel Listrik Workshop',
+    x: -17.2,
+    z: 15.0,
   },
   {
     id: 'sab-reactor',
     type: 'reactor',
     roomId: 'server',
-    label: 'Pendingin Server',
-    x: 7.5,
-    z: -23.6,
+    label: 'Pendingin Server Room',
+    x: -17.2,
+    z: -15.8,
+  },
+];
+
+/** 4 Connected Floor Vents (Impostor-only rapid stealth travel across Cikunir Tech Office!) */
+export const HUNT_VENTS: HuntVent[] = [
+  {
+    id: 'vent-nw',
+    label: 'Vent Server',
+    x: -20.5,
+    z: -1.5,
+    targetVentId: 'vent-sw',
+  },
+  {
+    id: 'vent-sw',
+    label: 'Vent Workshop',
+    x: -13.0,
+    z: 14.2,
+    targetVentId: 'vent-se',
+  },
+  {
+    id: 'vent-se',
+    label: 'Vent Pantry Timur',
+    x: 13.0,
+    z: 14.2,
+    targetVentId: 'vent-ne',
+  },
+  {
+    id: 'vent-ne',
+    label: 'Vent Ruang Owner',
+    x: 13.0,
+    z: -12.0,
+    targetVentId: 'vent-nw',
   },
 ];
 
 export const HUNT_MAP_BOUNDS = {
-  minX: -26,
-  maxX: 26,
-  minZ: -26,
-  maxZ: 25,
+  minX: -27,
+  maxX: 27,
+  minZ: -19,
+  maxZ: 18,
 };
 
 export function getHuntSpawnPoint(index: number, total: number): [number, number] {
   const count = Math.max(1, total);
   const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
-  const r = 3.5;
-  return [Math.cos(angle) * r, Math.sin(angle) * r];
+  const r = 3.8;
+  return [Math.cos(angle) * r, -1.0 + Math.sin(angle) * r];
 }
 
 export function getRoomAtPosition(x: number, z: number): HuntRoomDef {
@@ -313,26 +327,23 @@ export function getRoomAtPosition(x: number, z: number): HuntRoomDef {
       return room;
     }
   }
-  // If standing inside a corridor, return nearest room label
-  let best = HUNT_ROOMS[0];
-  let bestDist = Infinity;
-  for (const room of HUNT_ROOMS) {
-    const cx = (room.minX + room.maxX) / 2;
-    const cz = (room.minZ + room.maxZ) / 2;
-    const d = Math.hypot(x - cx, z - cz);
-    if (d < bestDist) {
-      bestDist = d;
-      best = room;
-    }
-  }
-  return best;
+  return {
+    id: 'meeting',
+    name: 'Koridor Utama',
+    shortName: 'KORIDOR',
+    minX: -15.5,
+    maxX: 15.5,
+    minZ: -14.5,
+    maxZ: 16.5,
+    accentColor: '#cbd5e1',
+    floorColor: '#9aa6b5',
+  };
 }
 
 export function getRoomById(id: HuntRoomId): HuntRoomDef {
   return HUNT_ROOMS.find((r) => r.id === id) ?? HUNT_ROOMS[0];
 }
 
-/** Smooth Circle-vs-AABB push-out so characters slide smoothly along walls in First-Person */
 function resolveCircleAabb(
   x: number,
   z: number,

@@ -15,12 +15,14 @@ import {
 import { audioEngine } from '../../lib/audioEngine';
 import { PlayerRole, SubjectId } from '../../types/game';
 import {
+  HUNT_CORRIDORS,
   HUNT_MAP_BOUNDS,
   HUNT_ROOMS,
   HUNT_SABOTAGE_STATIONS,
   HUNT_TASK_STATIONS,
+  HUNT_VENTS,
 } from './mapConfig';
-import { HuntRoomId, HuntTaskStation } from './types';
+import { HuntRoomId, HuntTaskStation, HuntVent } from './types';
 import { HuntActiveSabotage, HuntBody } from './useHuntGame';
 
 interface HuntHudOverlayProps {
@@ -45,11 +47,13 @@ interface HuntHudOverlayProps {
   sabotageCooldown: number;
   activeSabotage: HuntActiveSabotage | null;
   nearSabotageFix: boolean;
+  nearbyVent: HuntVent | null;
   bannerText: string | null;
   onOpenTask: (task: HuntTaskStation) => void;
   onReportBody: (victimId: SubjectId) => void;
   onCallEmergency: () => void;
   onKillTarget: (victimId: SubjectId, x: number, z: number) => void;
+  onUseVent: (vent: HuntVent) => void;
   onTriggerSabotage: (type: 'lights' | 'reactor') => void;
   onFixSabotage: () => void;
   onReturnToLobby: () => void;
@@ -77,11 +81,13 @@ export function HuntHudOverlay({
   sabotageCooldown,
   activeSabotage,
   nearSabotageFix,
+  nearbyVent,
   bannerText,
   onOpenTask,
   onReportBody,
   onCallEmergency,
   onKillTarget,
+  onUseVent,
   onTriggerSabotage,
   onFixSabotage,
   onReturnToLobby,
@@ -219,15 +225,36 @@ export function HuntHudOverlay({
           </button>
         </div>
 
-        {/* Live 6-Room Radar Mini-Map */}
+        {/* Live Cikunir Tech Office 360° Ring Radar Mini-Map */}
         <div
           onClick={() => setMapExpanded((v) => !v)}
-          className={`relative rounded-2xl border border-white/14 bg-neutral-950/82 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
+          className={`relative rounded-2xl border border-white/14 bg-neutral-950/85 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
             mapExpanded
-              ? 'w-[210px] h-[210px] sm:w-[250px] sm:h-[250px]'
-              : 'w-[108px] h-[108px] sm:w-[144px] sm:h-[144px]'
+              ? 'w-[245px] h-[175px] sm:w-[300px] sm:h-[215px]'
+              : 'w-[136px] h-[98px] sm:w-[172px] sm:h-[124px]'
           }`}
         >
+          {/* 360° Ring Corridors */}
+          {HUNT_CORRIDORS.map((cor) => {
+            const left = toMapPercentX(cor.minX);
+            const top = toMapPercentZ(cor.minZ);
+            const width = toMapPercentX(cor.maxX) - left;
+            const height = toMapPercentZ(cor.maxZ) - top;
+            return (
+              <div
+                key={cor.id}
+                style={{
+                  left: `${left}%`,
+                  top: `${top}%`,
+                  width: `${width}%`,
+                  height: `${height}%`,
+                }}
+                className="absolute bg-slate-400/20"
+              />
+            );
+          })}
+
+          {/* 6 Named Rooms */}
           {HUNT_ROOMS.map((room) => {
             const left = toMapPercentX(room.minX);
             const top = toMapPercentZ(room.minZ);
@@ -242,17 +269,30 @@ export function HuntHudOverlay({
                   top: `${top}%`,
                   width: `${width}%`,
                   height: `${height}%`,
-                  borderColor: active ? room.accentColor : 'rgba(255,255,255,0.16)',
-                  backgroundColor: active ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.04)',
+                  borderColor: active ? room.accentColor : 'rgba(255,255,255,0.22)',
+                  backgroundColor: active ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.06)',
                 }}
                 className="absolute border flex items-center justify-center"
               >
-                <span className="text-[6px] sm:text-[7px] font-bold tracking-wider text-neutral-300/85 uppercase text-center leading-none px-0.5">
+                <span className="text-[6px] sm:text-[7px] font-bold tracking-wider text-neutral-200 uppercase text-center leading-none px-0.5">
                   {room.shortName}
                 </span>
               </div>
             );
           })}
+
+          {/* Impostor Vent Markers on Radar */}
+          {isImpostor &&
+            HUNT_VENTS.map((vent) => (
+              <span
+                key={vent.id}
+                style={{
+                  left: `${toMapPercentX(vent.x)}%`,
+                  top: `${toMapPercentZ(vent.z)}%`,
+                }}
+                className="absolute w-1.5 h-1.5 -translate-x-1/2 -translate-y-1/2 bg-sky-300 border border-slate-900"
+              />
+            ))}
 
           {/* Task Station Dots (Amber = pending, Green = completed) */}
           {!isImpostor &&
@@ -391,6 +431,18 @@ export function HuntHudOverlay({
             >
               <AlertTriangle className="w-5 h-5" />
               <span>MEETING</span>
+            </button>
+          )}
+
+          {/* IMPOSTOR: VENT TELEPORT */}
+          {isImpostor && !isLocalDead && nearbyVent && (
+            <button
+              type="button"
+              onClick={() => onUseVent(nearbyVent)}
+              className="w-14 h-14 rounded-full bg-sky-600/90 hover:bg-sky-500 border-2 border-sky-200/70 text-white font-extrabold text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-[0_0_20px_rgba(56,189,248,0.55)] cursor-pointer"
+            >
+              <Compass className="w-4 h-4" />
+              <span>VENT</span>
             </button>
           )}
 

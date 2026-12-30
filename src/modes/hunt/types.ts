@@ -1,10 +1,18 @@
 export type HuntRoomId =
   | 'meeting'
   | 'server'
-  | 'power'
-  | 'security'
-  | 'lounge'
-  | 'observatory';
+  | 'workshop'
+  | 'pantry'
+  | 'owner'
+  | 'office';
+
+export interface HuntVent {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  targetVentId: string;
+}
 
 export interface HuntRoomDef {
   id: HuntRoomId;
