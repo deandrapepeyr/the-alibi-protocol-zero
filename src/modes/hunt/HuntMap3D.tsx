@@ -13,7 +13,7 @@ import {
   HUNT_VENTS,
   HUNT_WALLS,
 } from './mapConfig';
-import { getOfficeTextures, getRoomSignTexture } from './officeTextures';
+import { getNameplateTexture, getOfficeTextures, getRoomSignTexture } from './officeTextures';
 import { HuntActiveSabotage, HuntBody } from './useHuntGame';
 
 interface HuntMap3DProps {
@@ -802,10 +802,15 @@ export function HuntMap3D({
           </group>
         ))}
 
-      {/* ================= FALLEN BODIES (REPORTABLE) ================= */}
+      {/* ================= FALLEN BODIES (REPORTABLE — Depth-tested Sprite Label!) ================= */}
       {bodies.map((body) => {
         const victim = players.find((p) => p.subjectId === body.victimId);
         const color = getCharacterColorPreset(victim?.colorId, body.victimId);
+        const bodyTex = getNameplateTexture(
+          `☠ ${victim?.nickname ?? body.victimId}`,
+          '#ef4444',
+          true
+        );
         return (
           <group key={body.id} position={[body.x, 0, body.z]}>
             <mesh position={[0, 0.16, 0]} rotation={[Math.PI / 2, 0, 0.4]}>
@@ -816,11 +821,9 @@ export function HuntMap3D({
               <ringGeometry args={[0.58, 0.72, 28]} />
               <meshBasicMaterial color="#ef4444" transparent opacity={0.9} side={THREE.DoubleSide} />
             </mesh>
-            <Html position={[0, 0.92, 0]} center distanceFactor={8.5} zIndexRange={[9, 0]}>
-              <div className="pointer-events-none px-2.5 py-0.5 rounded-full bg-red-950/90 border border-red-400/75 text-[9px] font-bold tracking-wider text-red-200 uppercase whitespace-nowrap">
-                ☠ {victim?.nickname ?? body.victimId}
-              </div>
-            </Html>
+            <sprite position={[0, 0.92, 0]} scale={[1.45, 0.36, 1]}>
+              <spriteMaterial map={bodyTex} transparent depthTest depthWrite={false} fog />
+            </sprite>
           </group>
         );
       })}

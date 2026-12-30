@@ -1,6 +1,5 @@
 import { MutableRefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { getCharacterColorPreset } from '../../config/characterColors';
 import { audioEngine } from '../../lib/audioEngine';
@@ -14,6 +13,7 @@ import {
   SubjectId,
 } from '../../types/game';
 import { HuntMap3D } from './HuntMap3D';
+import { getNameplateTexture } from './officeTextures';
 import {
   HUNT_EMERGENCY_BUTTON,
   HUNT_SABOTAGE_STATIONS,
@@ -97,6 +97,15 @@ function HuntRemoteAvatar({
 
   const smoothState = useRef({ x: spawnX, y: 0, z: spawnZ, rotY: 0 });
   const colorPreset = getCharacterColorPreset(player.colorId, player.subjectId);
+  const nameplateTex = useMemo(
+    () =>
+      getNameplateTexture(
+        isGhost ? `${player.nickname} · GHOST` : player.nickname,
+        isGhost ? '#7dd3fc' : colorPreset.swatch,
+        false
+      ),
+    [colorPreset.swatch, isGhost, player.nickname]
+  );
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -161,21 +170,16 @@ function HuntRemoteAvatar({
         />
       </mesh>
 
-      <Html position={[0, 1.9, 0]} center distanceFactor={8} zIndexRange={[10, 0]}>
-        <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/70 backdrop-blur-sm whitespace-nowrap">
-          <span
-            className="inline-block w-1.5 h-1.5 rounded-full"
-            style={{ backgroundColor: isGhost ? '#7dd3fc' : colorPreset.swatch }}
-          />
-          <span
-            className={`text-[9px] font-sans font-semibold ${
-              isGhost ? 'text-sky-200' : 'text-neutral-100'
-            }`}
-          >
-            {player.nickname} {isGhost ? '· GHOST' : ''}
-          </span>
-        </div>
-      </Html>
+      {/* Depth-tested & fog-affected 3D WebGL Sprite Nameplate (NEVER bleeds through walls!) */}
+      <sprite position={[0, 1.92, 0]} scale={[1.35, 0.34, 1]}>
+        <spriteMaterial
+          map={nameplateTex}
+          transparent
+          depthTest
+          depthWrite={false}
+          fog
+        />
+      </sprite>
     </group>
   );
 }

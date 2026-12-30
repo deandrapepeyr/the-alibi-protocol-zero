@@ -59,6 +59,66 @@ export function getRoomSignTexture(label: string): THREE.CanvasTexture {
   return tex;
 }
 
+const nameplateTextureCache = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * Crisp 3D WebGL Sprite nameplate texture (depth-tested & fog-affected so it NEVER bleeds through walls!).
+ */
+export function getNameplateTexture(
+  label: string,
+  dotColor: string,
+  isDanger = false
+): THREE.CanvasTexture {
+  const key = `${label}__${dotColor}__${isDanger ? '1' : '0'}`;
+  const existing = nameplateTextureCache.get(key);
+  if (existing) return existing;
+
+  const tex = makeCanvasTexture(256, 64, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const padX = 12;
+    const padY = 12;
+    const bw = w - padX * 2;
+    const bh = h - padY * 2;
+    const r = bh / 2;
+
+    // Rounded dark pill background
+    ctx.beginPath();
+    ctx.moveTo(padX + r, padY);
+    ctx.lineTo(padX + bw - r, padY);
+    ctx.quadraticCurveTo(padX + bw, padY, padX + bw, padY + r);
+    ctx.quadraticCurveTo(padX + bw, padY + bh, padX + bw - r, padY + bh);
+    ctx.lineTo(padX + r, padY + bh);
+    ctx.quadraticCurveTo(padX, padY + bh, padX, padY + r);
+    ctx.quadraticCurveTo(padX, padY, padX + r, padY);
+    ctx.closePath();
+
+    ctx.fillStyle = isDanger ? 'rgba(127, 29, 29, 0.92)' : 'rgba(9, 13, 22, 0.84)';
+    ctx.fill();
+    ctx.strokeStyle = isDanger ? 'rgba(248, 113, 113, 0.85)' : 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Accent dot
+    ctx.fillStyle = dotColor;
+    ctx.beginPath();
+    ctx.arc(padX + 24, h / 2, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Nickname text
+    ctx.fillStyle = isDanger ? '#fecaca' : '#f8fafc';
+    ctx.font = 'bold 21px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const clipped = label.length > 14 ? `${label.slice(0, 13)}…` : label;
+    ctx.fillText(clipped, padX + 40, h / 2 + 1);
+  });
+
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  nameplateTextureCache.set(key, tex);
+  return tex;
+}
+
 /**
  * Generates lightweight cached HTML5 Canvas textures for Cikunir Tech Office
  * (floors, walls, server rack blades, CCTV monitor feeds, PC desktop UI, and Workshop pegboard tools).
