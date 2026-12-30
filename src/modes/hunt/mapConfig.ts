@@ -207,31 +207,35 @@ export const HUNT_CIRCLE_COLLIDERS: ReadonlyArray<{
 
 /** Solid Furniture / Prop Colliders so players CANNOT walk through desks, racks, counters, or cubicles! */
 export const HUNT_PROP_COLLIDERS: HuntWallAabb[] = [
-  // Server Room: 2 rows of server racks (-24.1..-17.1)
-  { id: 'prop-sr-row1', minX: -24.15, maxX: -17.05, minZ: -13.8, maxZ: -12.6 },
-  { id: 'prop-sr-row2', minX: -24.15, maxX: -17.05, minZ: -9.1, maxZ: -7.9 },
+  // Server Room: 6 INDIVIDUAL server rack colliders so players can walk freely BETWEEN every rack!
+  { id: 'prop-sr-1a', minX: -24.05, maxX: -22.75, minZ: -13.7, maxZ: -12.7 },
+  { id: 'prop-sr-1b', minX: -21.25, maxX: -19.95, minZ: -13.7, maxZ: -12.7 },
+  { id: 'prop-sr-1c', minX: -18.45, maxX: -17.15, minZ: -13.7, maxZ: -12.7 },
+  { id: 'prop-sr-2a', minX: -24.05, maxX: -22.75, minZ: -9.0, maxZ: -8.0 },
+  { id: 'prop-sr-2b', minX: -21.25, maxX: -19.95, minZ: -9.0, maxZ: -8.0 },
+  { id: 'prop-sr-2c', minX: -18.45, maxX: -17.15, minZ: -9.0, maxZ: -8.0 },
 
   // Workshop: wooden drone workbench, boxes & curved CCTV security desk
-  { id: 'prop-ws-bench', minX: -23.15, maxX: -19.85, minZ: 9.4, maxZ: 11.0 },
-  { id: 'prop-ws-cctv', minX: -19.25, maxX: -16.55, minZ: 5.6, maxZ: 6.85 },
-  { id: 'prop-ws-boxes', minX: -25.3, maxX: -23.8, minZ: 13.1, maxZ: 14.5 },
+  { id: 'prop-ws-bench', minX: -23.15, maxX: -19.85, minZ: 9.45, maxZ: 10.95 },
+  { id: 'prop-ws-cctv', minX: -19.25, maxX: -16.55, minZ: 5.65, maxZ: 6.75 },
+  { id: 'prop-ws-boxes', minX: -25.25, maxX: -23.85, minZ: 13.2, maxZ: 14.4 },
 
   // Pantry / Kantin: kitchen counter, bins, dispenser, fridge & 2 dining tables
-  { id: 'prop-pt-counter', minX: -7.7, maxX: -2.7, minZ: 8.8, maxZ: 10.0 },
-  { id: 'prop-pt-bins-fridge', minX: 1.05, maxX: 6.5, minZ: 8.8, maxZ: 10.05 },
-  { id: 'prop-pt-table-l', minX: -4.65, maxX: -2.15, minZ: 13.4, maxZ: 15.0 },
-  { id: 'prop-pt-table-r', minX: 2.15, maxX: 4.65, minZ: 13.4, maxZ: 15.0 },
+  { id: 'prop-pt-counter', minX: -7.6, maxX: -2.8, minZ: 8.85, maxZ: 9.95 },
+  { id: 'prop-pt-bins-fridge', minX: 1.1, maxX: 6.45, minZ: 8.85, maxZ: 10.0 },
+  { id: 'prop-pt-table-l', minX: -4.55, maxX: -2.25, minZ: 13.5, maxZ: 14.9 },
+  { id: 'prop-pt-table-r', minX: 2.25, maxX: 4.55, minZ: 13.5, maxZ: 14.9 },
 
   // Ruang Owner / Direksi: mahogany executive desk, steel safe & brown leather sofa
-  { id: 'prop-ow-desk', minX: 18.95, maxX: 22.65, minZ: -13.3, maxZ: -11.7 },
-  { id: 'prop-ow-safe', minX: 16.4, maxX: 18.0, minZ: -16.6, maxZ: -15.2 },
-  { id: 'prop-ow-sofa', minX: 23.75, maxX: 25.05, minZ: -12.15, maxZ: -9.05 },
+  { id: 'prop-ow-desk', minX: 19.0, maxX: 22.6, minZ: -13.25, maxZ: -11.75 },
+  { id: 'prop-ow-safe', minX: 16.45, maxX: 17.95, minZ: -16.55, maxZ: -15.25 },
+  { id: 'prop-ow-sofa', minX: 23.8, maxX: 25.0, minZ: -12.1, maxZ: -9.1 },
 
   // Main Office: photocopier, filing cabinets & 2 rows of dual-monitor cubicles
-  { id: 'prop-of-copier', minX: 16.7, maxX: 18.5, minZ: -1.75, maxZ: -0.25 },
+  { id: 'prop-of-copier', minX: 16.75, maxX: 18.45, minZ: -1.7, maxZ: -0.3 },
   { id: 'prop-of-cabinets', minX: 20.8, maxX: 24.3, minZ: -3.05, maxZ: -2.15 },
-  { id: 'prop-of-cubicle-1', minX: 19.55, maxX: 24.45, minZ: 3.1, maxZ: 4.9 },
-  { id: 'prop-of-cubicle-2', minX: 19.55, maxX: 24.45, minZ: 8.3, maxZ: 10.1 },
+  { id: 'prop-of-cubicle-1', minX: 19.6, maxX: 24.4, minZ: 3.15, maxZ: 4.85 },
+  { id: 'prop-of-cubicle-2', minX: 19.6, maxX: 24.4, minZ: 8.35, maxZ: 10.05 },
 ];
 
 /** Emergency Meeting Button position (center of Meeting Room) */
