@@ -217,7 +217,11 @@ export function BunkerScene({
         <Suspense fallback={null}>
           <BunkerRoom sceneMode={effectiveSceneMode} />
           <BlastDoor
-            openProgress={isTutorialLive ? 0 : introTimeline.doorOpenProgress}
+            openProgress={
+              isTutorialLive || effectiveSceneMode === 'lobby'
+                ? 0
+                : introTimeline.doorOpenProgress
+            }
             isShaking={isBlackout}
           />
           <InterrogationTable

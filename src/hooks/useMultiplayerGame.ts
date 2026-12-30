@@ -1632,6 +1632,13 @@ export function useMultiplayerGame() {
     setEliminatedSubjectIds([]);
     setCycle(1);
     setSceneMode('lobby');
+    setIntroTimeline({
+      elapsed: 0,
+      doorOpenProgress: 0,
+      litCount: 0,
+      subtitleVisible: false,
+      completed: false,
+    });
     setVotingOpen(false);
     setVotingCountdown(null);
     setVotingReady(false);
