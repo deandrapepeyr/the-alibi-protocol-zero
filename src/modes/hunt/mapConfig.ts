@@ -8,159 +8,223 @@ import {
 } from './types';
 
 /**
- * 6-Room Interconnected Midnight Penthouse Station ("PROTOCOL HUNT"):
+ * Spacious 52m × 52m 6-Room Interconnected Station ("PROTOCOL HUNT")
+ * with dedicated hallways, blind corners, and loop escape routes for Impostors:
  *
- *                 [ SERVER ROOM ]
- *                (-5..5, -13..-5)
- *                       | |
- * [ POWER CORE ] -- [ MEETING HALL ] -- [ SECURITY HUB ]
- * (-13..-5,-5..5)     (-5..5,-5..5)      (5..13,-5..5)
- *                    /             \
- *           [ VIP LOUNGE ]     [ OBSERVATORY ]
- *          (-11..-0.5,5..13)   (0.5..11,5..13)
+ *                   [ SERVER ROOM ]
+ *                  (-10..10, -25..-14)
+ *                         | |
+ * [ POWER CORE ] == [ MEETING HALL ] == [ SECURITY HUB ]
+ * (-25..-14,-10..10)  (-8..8,-8..8)      (14..25,-10..10)
+ *        |              /       \               |
+ *   [ VIP LOUNGE ] ====+         +==== [ SKY OBSERVATORY ]
+ *  (-22..-2, 13..24)                    (2..22, 13..24)
  */
 export const HUNT_ROOMS: HuntRoomDef[] = [
   {
     id: 'meeting',
     name: 'Meeting Hall',
     shortName: 'MEETING',
-    minX: -5,
-    maxX: 5,
-    minZ: -5,
-    maxZ: 5,
-    accentColor: '#f5b951',
-    floorColor: '#121622',
+    minX: -8,
+    maxX: 8,
+    minZ: -8,
+    maxZ: 8,
+    accentColor: '#fbbf24',
+    floorColor: '#363f54',
   },
   {
     id: 'server',
     name: 'Server Room',
     shortName: 'SERVER',
-    minX: -5,
-    maxX: 5,
-    minZ: -13,
-    maxZ: -5,
+    minX: -10,
+    maxX: 10,
+    minZ: -25,
+    maxZ: -14,
     accentColor: '#38bdf8',
-    floorColor: '#0e1624',
+    floorColor: '#2a3d56',
   },
   {
     id: 'power',
     name: 'Power Core',
     shortName: 'POWER',
-    minX: -13,
-    maxX: -5,
-    minZ: -5,
-    maxZ: 5,
+    minX: -25,
+    maxX: -14,
+    minZ: -10,
+    maxZ: 10,
     accentColor: '#fb923c',
-    floorColor: '#171316',
+    floorColor: '#45352d',
   },
   {
     id: 'security',
     name: 'Security Hub',
     shortName: 'SECURITY',
-    minX: 5,
-    maxX: 13,
-    minZ: -5,
-    maxZ: 5,
+    minX: 14,
+    maxX: 25,
+    minZ: -10,
+    maxZ: 10,
     accentColor: '#34d399',
-    floorColor: '#0f181a',
+    floorColor: '#28423d',
   },
   {
     id: 'lounge',
     name: 'VIP Lounge',
     shortName: 'LOUNGE',
-    minX: -11,
-    maxX: -0.4,
-    minZ: 5,
-    maxZ: 13,
+    minX: -22,
+    maxX: -2,
+    minZ: 13,
+    maxZ: 24,
     accentColor: '#c084fc',
-    floorColor: '#161222',
+    floorColor: '#3c304d',
   },
   {
     id: 'observatory',
     name: 'Sky Observatory',
     shortName: 'SKY DECK',
-    minX: 0.4,
-    maxX: 11,
-    minZ: 5,
-    maxZ: 13,
+    minX: 2,
+    maxX: 22,
+    minZ: 13,
+    maxZ: 24,
     accentColor: '#60a5fa',
-    floorColor: '#0e1526',
+    floorColor: '#2b3b57',
   },
 ];
 
-const W = 0.28; // Wall half-thickness (total 0.56m)
-
-/**
- * Architectural walls with wide 3.0m doorways between connected rooms
- * so players & mobile joystick users glide smoothly without getting snagged.
- */
-export const HUNT_WALLS: HuntWallAabb[] = [
-  // ---- Outer Perimeter: Server Room (North) ----
-  { id: 'n-server-top', minX: -5 - W, maxX: 5 + W, minZ: -13 - W, maxZ: -13 + W },
-  { id: 'n-server-left', minX: -5 - W, maxX: -5 + W, minZ: -13, maxZ: -5 },
-  { id: 'n-server-right', minX: 5 - W, maxX: 5 + W, minZ: -13, maxZ: -5 },
-
-  // ---- Divider: Meeting Hall <-> Server Room (doorway x: -1.6..1.6) ----
-  { id: 'div-n-left', minX: -5, maxX: -1.6, minZ: -5 - W, maxZ: -5 + W },
-  { id: 'div-n-right', minX: 1.6, maxX: 5, minZ: -5 - W, maxZ: -5 + W },
-
-  // ---- Outer Perimeter: Power Core (West) ----
-  { id: 'w-power-left', minX: -13 - W, maxX: -13 + W, minZ: -5 - W, maxZ: 5 + W },
-  { id: 'w-power-top', minX: -13, maxX: -5, minZ: -5 - W, maxZ: -5 + W },
-  // Bottom of Power Core connects to VIP Lounge (doorway x: -9.8..-7.0)
-  { id: 'w-power-bot-l', minX: -13, maxX: -9.8, minZ: 5 - W, maxZ: 5 + W },
-  { id: 'w-power-bot-r', minX: -7.0, maxX: -5, minZ: 5 - W, maxZ: 5 + W },
-
-  // ---- Divider: Meeting Hall <-> Power Core (doorway z: -1.6..1.6) ----
-  { id: 'div-w-top', minX: -5 - W, maxX: -5 + W, minZ: -5, maxZ: -1.6 },
-  { id: 'div-w-bot', minX: -5 - W, maxX: -5 + W, minZ: 1.6, maxZ: 5 },
-
-  // ---- Outer Perimeter: Security Hub (East) ----
-  { id: 'e-sec-right', minX: 13 - W, maxX: 13 + W, minZ: -5 - W, maxZ: 5 + W },
-  { id: 'e-sec-top', minX: 5, maxX: 13, minZ: -5 - W, maxZ: -5 + W },
-  // Bottom of Security Hub connects to Sky Observatory (doorway x: 7.0..9.8)
-  { id: 'e-sec-bot-l', minX: 5, maxX: 7.0, minZ: 5 - W, maxZ: 5 + W },
-  { id: 'e-sec-bot-r', minX: 9.8, maxX: 13, minZ: 5 - W, maxZ: 5 + W },
-
-  // ---- Divider: Meeting Hall <-> Security Hub (doorway z: -1.6..1.6) ----
-  { id: 'div-e-top', minX: 5 - W, maxX: 5 + W, minZ: -5, maxZ: -1.6 },
-  { id: 'div-e-bot', minX: 5 - W, maxX: 5 + W, minZ: 1.6, maxZ: 5 },
-
-  // ---- Divider: Meeting Hall <-> South Rooms (2 doorways: -4.2..-1.6 and 1.6..4.2) ----
-  { id: 'div-s-left', minX: -5, maxX: -4.2, minZ: 5 - W, maxZ: 5 + W },
-  { id: 'div-s-mid', minX: -1.6, maxX: 1.6, minZ: 5 - W, maxZ: 5 + W },
-  { id: 'div-s-right', minX: 4.2, maxX: 5, minZ: 5 - W, maxZ: 5 + W },
-
-  // ---- Divider: VIP Lounge <-> Sky Observatory (doorway z: 8.0..10.6 so bottom loop is connected!) ----
-  { id: 'div-lo-top', minX: -0.4, maxX: 0.4, minZ: 5, maxZ: 8.0 },
-  { id: 'div-lo-bot', minX: -0.4, maxX: 0.4, minZ: 10.6, maxZ: 13 },
-
-  // ---- Outer Perimeter: VIP Lounge & Sky Observatory (South) ----
-  { id: 's-lounge-left', minX: -11 - W, maxX: -11 + W, minZ: 5, maxZ: 13 + W },
-  { id: 's-lounge-bot', minX: -11 - W, maxX: 0.4, minZ: 13 - W, maxZ: 13 + W },
-  { id: 's-obs-right', minX: 11 - W, maxX: 11 + W, minZ: 5, maxZ: 13 + W },
-  { id: 's-obs-bot', minX: -0.4, maxX: 11 + W, minZ: 13 - W, maxZ: 13 + W, isGlass: true },
+/** Connecting Corridor Floor Strips rendered between rooms */
+export const HUNT_CORRIDORS: ReadonlyArray<{
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  color: string;
+}> = [
+  // North Corridor (Meeting <-> Server)
+  { id: 'cor-n', minX: -2.6, maxX: 2.6, minZ: -14, maxZ: -8, color: '#2f384a' },
+  // West Corridor (Meeting <-> Power)
+  { id: 'cor-w', minX: -14, maxX: -8, minZ: -2.6, maxZ: 2.6, color: '#2f384a' },
+  // East Corridor (Meeting <-> Security)
+  { id: 'cor-e', minX: 8, maxX: 14, minZ: -2.6, maxZ: 2.6, color: '#2f384a' },
+  // South-West Corridor (Meeting <-> Lounge)
+  { id: 'cor-sw', minX: -7.2, maxX: -2.8, minZ: 8, maxZ: 13, color: '#2f384a' },
+  // South-East Corridor (Meeting <-> Observatory)
+  { id: 'cor-se', minX: 2.8, maxX: 7.2, minZ: 8, maxZ: 13, color: '#2f384a' },
+  // Outer West Loop (Power <-> Lounge)
+  { id: 'cor-wl', minX: -20.5, maxX: -15.5, minZ: 10, maxZ: 13, color: '#2f384a' },
+  // Outer East Loop (Security <-> Observatory)
+  { id: 'cor-eo', minX: 15.5, maxX: 20.5, minZ: 10, maxZ: 13, color: '#2f384a' },
+  // Bottom Bridge (Lounge <-> Observatory)
+  { id: 'cor-lo', minX: -2, maxX: 2, minZ: 16.5, maxZ: 21.0, color: '#2f384a' },
 ];
 
-/** Circular obstacles (e.g., Central Meeting Table & Power Core Reactor Pillar) */
+const W = 0.35; // Wall half-thickness (0.7m solid architectural walls)
+
+/**
+ * Full-height architectural walls & corridor tunnels with wide 4.4m–5.2m openings
+ * so First-Person exploration feels spacious, enclosed, and suspenseful!
+ */
+export const HUNT_WALLS: HuntWallAabb[] = [
+  // ================= MEETING HALL (-8..8, -8..8) =================
+  // North wall (doorway -2.6..2.6)
+  { id: 'mh-n-l', minX: -8 - W, maxX: -2.6, minZ: -8 - W, maxZ: -8 + W },
+  { id: 'mh-n-r', minX: 2.6, maxX: 8 + W, minZ: -8 - W, maxZ: -8 + W },
+  // West wall (doorway -2.6..2.6)
+  { id: 'mh-w-t', minX: -8 - W, maxX: -8 + W, minZ: -8, maxZ: -2.6 },
+  { id: 'mh-w-b', minX: -8 - W, maxX: -8 + W, minZ: 2.6, maxZ: 8 },
+  // East wall (doorway -2.6..2.6)
+  { id: 'mh-e-t', minX: 8 - W, maxX: 8 + W, minZ: -8, maxZ: -2.6 },
+  { id: 'mh-e-b', minX: 8 - W, maxX: 8 + W, minZ: 2.6, maxZ: 8 },
+  // South wall (2 doorways: -7.2..-2.8 and 2.8..7.2)
+  { id: 'mh-s-l', minX: -8 - W, maxX: -7.2, minZ: 8 - W, maxZ: 8 + W },
+  { id: 'mh-s-m', minX: -2.8, maxX: 2.8, minZ: 8 - W, maxZ: 8 + W },
+  { id: 'mh-s-r', minX: 7.2, maxX: 8 + W, minZ: 8 - W, maxZ: 8 + W },
+
+  // ================= CORRIDOR WALLS =================
+  // North Corridor (-2.6..2.6, -14..-8)
+  { id: 'cn-l', minX: -2.6 - W, maxX: -2.6 + W, minZ: -14, maxZ: -8 },
+  { id: 'cn-r', minX: 2.6 - W, maxX: 2.6 + W, minZ: -14, maxZ: -8 },
+  // West Corridor (-14..-8, -2.6..2.6)
+  { id: 'cw-t', minX: -14, maxX: -8, minZ: -2.6 - W, maxZ: -2.6 + W },
+  { id: 'cw-b', minX: -14, maxX: -8, minZ: 2.6 - W, maxZ: 2.6 + W },
+  // East Corridor (8..14, -2.6..2.6)
+  { id: 'ce-t', minX: 8, maxX: 14, minZ: -2.6 - W, maxZ: -2.6 + W },
+  { id: 'ce-b', minX: 8, maxX: 14, minZ: 2.6 - W, maxZ: 2.6 + W },
+  // SW Corridor (-7.2..-2.8, 8..13)
+  { id: 'csw-l', minX: -7.2 - W, maxX: -7.2 + W, minZ: 8, maxZ: 13 },
+  { id: 'csw-r', minX: -2.8 - W, maxX: -2.8 + W, minZ: 8, maxZ: 13 },
+  // SE Corridor (2.8..7.2, 8..13)
+  { id: 'cse-l', minX: 2.8 - W, maxX: 2.8 + W, minZ: 8, maxZ: 13 },
+  { id: 'cse-r', minX: 7.2 - W, maxX: 7.2 + W, minZ: 8, maxZ: 13 },
+  // Outer West Loop (-20.5..-15.5, 10..13)
+  { id: 'cwl-l', minX: -20.5 - W, maxX: -20.5 + W, minZ: 10, maxZ: 13 },
+  { id: 'cwl-r', minX: -15.5 - W, maxX: -15.5 + W, minZ: 10, maxZ: 13 },
+  // Outer East Loop (15.5..20.5, 10..13)
+  { id: 'ceo-l', minX: 15.5 - W, maxX: 15.5 + W, minZ: 10, maxZ: 13 },
+  { id: 'ceo-r', minX: 20.5 - W, maxX: 20.5 + W, minZ: 10, maxZ: 13 },
+  // Bottom Bridge (-2..2, 16.5..21.0)
+  { id: 'clo-t', minX: -2, maxX: 2, minZ: 16.5 - W, maxZ: 16.5 + W },
+  { id: 'clo-b', minX: -2, maxX: 2, minZ: 21.0 - W, maxZ: 21.0 + W },
+
+  // ================= SERVER ROOM (-10..10, -25..-14) =================
+  { id: 'sr-n', minX: -10 - W, maxX: 10 + W, minZ: -25 - W, maxZ: -25 + W },
+  { id: 'sr-w', minX: -10 - W, maxX: -10 + W, minZ: -25, maxZ: -14 },
+  { id: 'sr-e', minX: 10 - W, maxX: 10 + W, minZ: -25, maxZ: -14 },
+  { id: 'sr-s-l', minX: -10 - W, maxX: -2.6, minZ: -14 - W, maxZ: -14 + W },
+  { id: 'sr-s-r', minX: 2.6, maxX: 10 + W, minZ: -14 - W, maxZ: -14 + W },
+
+  // ================= POWER CORE (-25..-14, -10..10) =================
+  { id: 'pc-w', minX: -25 - W, maxX: -25 + W, minZ: -10 - W, maxZ: 10 + W },
+  { id: 'pc-n', minX: -25, maxX: -14 + W, minZ: -10 - W, maxZ: -10 + W },
+  { id: 'pc-e-t', minX: -14 - W, maxX: -14 + W, minZ: -10, maxZ: -2.6 },
+  { id: 'pc-e-b', minX: -14 - W, maxX: -14 + W, minZ: 2.6, maxZ: 10 },
+  { id: 'pc-s-l', minX: -25, maxX: -20.5, minZ: 10 - W, maxZ: 10 + W },
+  { id: 'pc-s-r', minX: -15.5, maxX: -14 + W, minZ: 10 - W, maxZ: 10 + W },
+
+  // ================= SECURITY HUB (14..25, -10..10) =================
+  { id: 'sh-e', minX: 25 - W, maxX: 25 + W, minZ: -10 - W, maxZ: 10 + W },
+  { id: 'sh-n', minX: 14 - W, maxX: 25, minZ: -10 - W, maxZ: -10 + W },
+  { id: 'sh-w-t', minX: 14 - W, maxX: 14 + W, minZ: -10, maxZ: -2.6 },
+  { id: 'sh-w-b', minX: 14 - W, maxX: 14 + W, minZ: 2.6, maxZ: 10 },
+  { id: 'sh-s-l', minX: 14 - W, maxX: 15.5, minZ: 10 - W, maxZ: 10 + W },
+  { id: 'sh-s-r', minX: 20.5, maxX: 25, minZ: 10 - W, maxZ: 10 + W },
+
+  // ================= VIP LOUNGE (-22..-2, 13..24) =================
+  { id: 'vl-w', minX: -22 - W, maxX: -22 + W, minZ: 13 - W, maxZ: 24 + W },
+  { id: 'vl-s', minX: -22 - W, maxX: -2 + W, minZ: 24 - W, maxZ: 24 + W },
+  { id: 'vl-n-1', minX: -22, maxX: -20.5, minZ: 13 - W, maxZ: 13 + W },
+  { id: 'vl-n-2', minX: -15.5, maxX: -7.2, minZ: 13 - W, maxZ: 13 + W },
+  { id: 'vl-n-3', minX: -2.8, maxX: -2 + W, minZ: 13 - W, maxZ: 13 + W },
+  { id: 'vl-e-t', minX: -2 - W, maxX: -2 + W, minZ: 13, maxZ: 16.5 },
+  { id: 'vl-e-b', minX: -2 - W, maxX: -2 + W, minZ: 21.0, maxZ: 24 },
+
+  // ================= SKY OBSERVATORY (2..22, 13..24) =================
+  { id: 'so-e', minX: 22 - W, maxX: 22 + W, minZ: 13 - W, maxZ: 24 + W },
+  { id: 'so-s', minX: 2 - W, maxX: 22 + W, minZ: 24 - W, maxZ: 24 + W, isGlass: true },
+  { id: 'so-n-1', minX: 2 - W, maxX: 2.8, minZ: 13 - W, maxZ: 13 + W },
+  { id: 'so-n-2', minX: 7.2, maxX: 15.5, minZ: 13 - W, maxZ: 13 + W },
+  { id: 'so-n-3', minX: 20.5, maxX: 22, minZ: 13 - W, maxZ: 13 + W },
+  { id: 'so-w-t', minX: 2 - W, maxX: 2 + W, minZ: 13, maxZ: 16.5 },
+  { id: 'so-w-b', minX: 2 - W, maxX: 2 + W, minZ: 21.0, maxZ: 24 },
+];
+
+/** Circular obstacles (Central Meeting Table & Power Core Reactor Pillar) */
 export const HUNT_CIRCLE_COLLIDERS: ReadonlyArray<{
   id: string;
   x: number;
   z: number;
   radius: number;
 }> = [
-  { id: 'meeting-table', x: 0, z: 0, radius: 1.65 },
-  { id: 'power-core-pillar', x: -9.2, z: 0, radius: 1.05 },
+  { id: 'meeting-table', x: 0, z: 0, radius: 2.1 },
+  { id: 'power-core-pillar', x: -19.5, z: 0, radius: 1.55 },
 ];
 
 /** Emergency Meeting Button position (center of Meeting Hall) */
 export const HUNT_EMERGENCY_BUTTON = {
   x: 0,
   z: 0,
-  interactRadius: 2.6,
+  interactRadius: 3.3,
 };
 
-/** 5 Interactive Task Stations spread across the outer rooms (ready for Tahap 2 mini-games) */
+/** 5 Interactive Task Stations spread deeply inside the 5 outer rooms */
 export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
   {
     id: 'task-server-download',
@@ -168,7 +232,7 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     title: 'Sinkronisasi Data Server',
     type: 'download',
     x: 0,
-    z: -11.9,
+    z: -23.6,
     rotY: 0,
   },
   {
@@ -176,8 +240,8 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'power',
     title: 'Kalibrasi Inti Daya',
     type: 'calibrate',
-    x: -11.9,
-    z: -2.2,
+    x: -23.6,
+    z: -5.5,
     rotY: Math.PI / 2,
   },
   {
@@ -185,7 +249,7 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'security',
     title: 'Dekripsi Kode Keamanan',
     type: 'keypad',
-    x: 11.9,
+    x: 23.6,
     z: 0,
     rotY: -Math.PI / 2,
   },
@@ -194,8 +258,8 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'lounge',
     title: 'Scan Kartu Akses VIP',
     type: 'keycard',
-    x: -9.8,
-    z: 11.8,
+    x: -19.8,
+    z: 22.6,
     rotY: Math.PI,
   },
   {
@@ -203,43 +267,43 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'observatory',
     title: 'Sambung Panel Kabel',
     type: 'wires',
-    x: 9.8,
-    z: 11.8,
+    x: 19.8,
+    z: 22.6,
     rotY: Math.PI,
   },
 ];
 
-/** 2 Sabotage Repair Points (ready for Tahap 4) */
+/** 2 Sabotage Repair Points */
 export const HUNT_SABOTAGE_STATIONS: HuntSabotageStation[] = [
   {
     id: 'sab-lights',
     type: 'lights',
     roomId: 'power',
     label: 'Panel Listrik',
-    x: -11.9,
-    z: 2.4,
+    x: -23.6,
+    z: 6.2,
   },
   {
     id: 'sab-reactor',
     type: 'reactor',
     roomId: 'server',
     label: 'Pendingin Server',
-    x: 3.8,
-    z: -11.9,
+    x: 7.5,
+    z: -23.6,
   },
 ];
 
 export const HUNT_MAP_BOUNDS = {
-  minX: -13.5,
-  maxX: 13.5,
-  minZ: -13.5,
-  maxZ: 13.5,
+  minX: -26,
+  maxX: 26,
+  minZ: -26,
+  maxZ: 25,
 };
 
 export function getHuntSpawnPoint(index: number, total: number): [number, number] {
   const count = Math.max(1, total);
   const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
-  const r = 2.65;
+  const r = 3.5;
   return [Math.cos(angle) * r, Math.sin(angle) * r];
 }
 
@@ -249,14 +313,26 @@ export function getRoomAtPosition(x: number, z: number): HuntRoomDef {
       return room;
     }
   }
-  return HUNT_ROOMS[0];
+  // If standing inside a corridor, return nearest room label
+  let best = HUNT_ROOMS[0];
+  let bestDist = Infinity;
+  for (const room of HUNT_ROOMS) {
+    const cx = (room.minX + room.maxX) / 2;
+    const cz = (room.minZ + room.maxZ) / 2;
+    const d = Math.hypot(x - cx, z - cz);
+    if (d < bestDist) {
+      bestDist = d;
+      best = room;
+    }
+  }
+  return best;
 }
 
 export function getRoomById(id: HuntRoomId): HuntRoomDef {
   return HUNT_ROOMS.find((r) => r.id === id) ?? HUNT_ROOMS[0];
 }
 
-/** Smooth Circle-vs-AABB push-out so characters slide along walls without snagging */
+/** Smooth Circle-vs-AABB push-out so characters slide smoothly along walls in First-Person */
 function resolveCircleAabb(
   x: number,
   z: number,
@@ -291,14 +367,13 @@ function resolveCircleAabb(
   return [x, box.maxZ + radius];
 }
 
-/** Resolves all wall & circular prop collisions in 2 passes for rock-solid corner sliding */
 export function resolveHuntCollision(
   x: number,
   z: number,
-  playerRadius = 0.42
+  playerRadius = 0.48
 ): [number, number] {
-  let nx = THREE.MathUtils.clamp(x, HUNT_MAP_BOUNDS.minX + 0.6, HUNT_MAP_BOUNDS.maxX - 0.6);
-  let nz = THREE.MathUtils.clamp(z, HUNT_MAP_BOUNDS.minZ + 0.6, HUNT_MAP_BOUNDS.maxZ - 0.6);
+  let nx = THREE.MathUtils.clamp(x, HUNT_MAP_BOUNDS.minX + 0.8, HUNT_MAP_BOUNDS.maxX - 0.8);
+  let nz = THREE.MathUtils.clamp(z, HUNT_MAP_BOUNDS.minZ + 0.8, HUNT_MAP_BOUNDS.maxZ - 0.8);
 
   for (let pass = 0; pass < 2; pass++) {
     for (const wall of HUNT_WALLS) {

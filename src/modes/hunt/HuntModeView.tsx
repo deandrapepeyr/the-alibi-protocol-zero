@@ -64,7 +64,8 @@ export function HuntModeView({
 
   const [hudState, setHudState] = useState<HuntHudTickInfo>({
     x: 0,
-    z: 2.6,
+    z: 3.5,
+    yaw: 0,
     roomId: 'meeting',
     roomName: 'Meeting Hall',
     nearbyTask: null,
@@ -109,6 +110,7 @@ export function HuntModeView({
         isHost={isHost}
         playerX={hudState.x}
         playerZ={hudState.z}
+        playerYaw={hudState.yaw}
         currentRoomId={hudState.roomId}
         currentRoomName={hudState.roomName}
         completedTaskIds={hunt.localCompletedTaskIds}

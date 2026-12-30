@@ -28,6 +28,7 @@ import { HuntActiveSabotage, HuntBody } from './useHuntGame';
 export interface HuntHudTickInfo {
   x: number;
   z: number;
+  yaw: number;
   roomId: HuntRoomId;
   roomName: string;
   nearbyTask: HuntTaskStation | null;
@@ -56,7 +57,9 @@ interface HuntSceneProps {
   onHudTick: (info: HuntHudTickInfo) => void;
 }
 
-const HUNT_MOVE_SPEED = 4.4;
+const HUNT_MOVE_SPEED = 5.4;
+const KEYBOARD_TURN_SPEED = 2.1;
+const EYE_HEIGHT = 1.48;
 const JUMP_VELOCITY = 5.0;
 const GRAVITY = -16.5;
 
@@ -65,25 +68,22 @@ function lerpAngle(current: number, target: number, alpha: number): number {
   return current + diff * alpha;
 }
 
-interface HuntAvatarProps {
+interface HuntRemoteAvatarProps {
   player: LobbyPlayer;
-  isLocal: boolean;
   isGhost: boolean;
   spawnIndex: number;
   totalPlayers: number;
-  localTransformRef: MutableRefObject<LobbyTransform>;
   remoteTransformsRef: MutableRefObject<LobbyTransformMap>;
 }
 
-function HuntAvatar({
+/** Remote player avatar (local player is hidden in First-Person POV so it never blocks camera) */
+function HuntRemoteAvatar({
   player,
-  isLocal,
   isGhost,
   spawnIndex,
   totalPlayers,
-  localTransformRef,
   remoteTransformsRef,
-}: HuntAvatarProps) {
+}: HuntRemoteAvatarProps) {
   const groupRef = useRef<THREE.Group>(null);
   const [animFlags, setAnimFlags] = useState({ isMoving: false, isJumping: false });
   const animFlagsRef = useRef(animFlags);
@@ -101,30 +101,22 @@ function HuntAvatar({
     let isMoving = false;
     let isJumping = false;
 
-    if (isLocal) {
-      const t = localTransformRef.current;
-      smoothState.current.x = t.x;
-      smoothState.current.y = t.y;
-      smoothState.current.z = t.z;
-      smoothState.current.rotY = t.rotY;
-      isMoving = t.isMoving;
-      isJumping = t.isJumping;
-    } else {
-      const remote = remoteTransformsRef.current[player.subjectId];
-      if (remote) {
-        const prevX = smoothState.current.x;
-        const prevZ = smoothState.current.z;
-        const alpha = 1 - Math.exp(-dt * 12);
-        smoothState.current.x = THREE.MathUtils.lerp(prevX, remote.x, alpha);
-        smoothState.current.y = THREE.MathUtils.lerp(smoothState.current.y, remote.y, alpha);
-        smoothState.current.z = THREE.MathUtils.lerp(prevZ, remote.z, alpha);
-        smoothState.current.rotY = lerpAngle(smoothState.current.rotY, remote.rotY, alpha);
+    const remote = remoteTransformsRef.current[player.subjectId];
+    if (remote) {
+      const prevX = smoothState.current.x;
+      const prevZ = smoothState.current.z;
+      const alpha = 1 - Math.exp(-dt * 12);
+      smoothState.current.x = THREE.MathUtils.lerp(prevX, remote.x, alpha);
+      smoothState.current.y = THREE.MathUtils.lerp(smoothState.current.y, remote.y, alpha);
+      smoothState.current.z = THREE.MathUtils.lerp(prevZ, remote.z, alpha);
+      smoothState.current.rotY = lerpAngle(smoothState.current.rotY, remote.rotY, alpha);
 
-        const dist = Math.hypot(remote.x - smoothState.current.x, remote.z - smoothState.current.z);
-        const speed = Math.hypot(smoothState.current.x - prevX, smoothState.current.z - prevZ) / Math.max(dt, 0.001);
-        isMoving = (remote.isMoving && dist > 0.02) || speed > 0.25;
-        isJumping = remote.isJumping || smoothState.current.y > 0.04;
-      }
+      const dist = Math.hypot(remote.x - smoothState.current.x, remote.z - smoothState.current.z);
+      const speed =
+        Math.hypot(smoothState.current.x - prevX, smoothState.current.z - prevZ) /
+        Math.max(dt, 0.001);
+      isMoving = (remote.isMoving && dist > 0.02) || speed > 0.25;
+      isJumping = remote.isJumping || smoothState.current.y > 0.04;
     }
 
     if (
@@ -158,25 +150,24 @@ function HuntAvatar({
         seedOffset={spawnIndex * 1.1}
       />
 
-      {/* Lightweight floor accent ring */}
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.28, 0.34, 24]} />
         <meshBasicMaterial
           color={isGhost ? '#7dd3fc' : colorPreset.swatch}
           transparent
-          opacity={isGhost ? 0.35 : 0.55}
+          opacity={isGhost ? 0.35 : 0.6}
         />
       </mesh>
 
-      <Html position={[0, 1.9, 0]} center distanceFactor={6.5} zIndexRange={[10, 0]}>
-        <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/65 backdrop-blur-sm whitespace-nowrap">
+      <Html position={[0, 1.9, 0]} center distanceFactor={8} zIndexRange={[10, 0]}>
+        <div className="pointer-events-none flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/70 backdrop-blur-sm whitespace-nowrap">
           <span
             className="inline-block w-1.5 h-1.5 rounded-full"
             style={{ backgroundColor: isGhost ? '#7dd3fc' : colorPreset.swatch }}
           />
           <span
             className={`text-[9px] font-sans font-semibold ${
-              isGhost ? 'text-sky-200' : isLocal ? 'text-amber-200' : 'text-neutral-100'
+              isGhost ? 'text-sky-200' : 'text-neutral-100'
             }`}
           >
             {player.nickname} {isGhost ? '· GHOST' : ''}
@@ -187,7 +178,12 @@ function HuntAvatar({
   );
 }
 
-function HuntWorldController({
+interface WorldControllerProps extends HuntSceneProps {
+  yawRef: MutableRefObject<number>;
+  pitchRef: MutableRefObject<number>;
+}
+
+function HuntFirstPersonController({
   players,
   deadIds,
   saboteurIds,
@@ -204,26 +200,31 @@ function HuntWorldController({
   mobileInputRef,
   onUpdateLocalTransform,
   onHudTick,
-}: HuntSceneProps) {
+  yawRef,
+  pitchRef,
+}: WorldControllerProps) {
   const keysRef = useRef<Record<string, boolean>>({});
   const velocityYRef = useRef(0);
   const groundedRef = useRef(true);
   const lastHudSyncRef = useRef(0);
-  const camTargetVec = useMemo(() => new THREE.Vector3(), []);
-  const camLookVec = useMemo(() => new THREE.Vector3(), []);
+  const eulerScratch = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
 
-  // Spawn around Central Meeting Table on entering Hunt Mode or after a Meeting
+  // Spawn around Central Meeting Table facing outward/inward cleanly
   useEffect(() => {
     const myIdx = Math.max(
       0,
       players.findIndex((p) => p.subjectId === localSubjectId)
     );
     const [sx, sz] = getHuntSpawnPoint(myIdx, Math.max(1, players.length));
+    const faceCenterYaw = Math.atan2(-sx, -sz);
+    yawRef.current = faceCenterYaw + Math.PI; // camera looks along -Z in local frame
+    pitchRef.current = -0.05;
+
     const init: LobbyTransform = {
       x: sx,
       y: 0,
       z: sz,
-      rotY: Math.atan2(-sx, -sz),
+      rotY: faceCenterYaw,
       isMoving: false,
       isJumping: false,
       emoteAt: 0,
@@ -258,46 +259,55 @@ function HuntWorldController({
     };
   }, []);
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, clock }, delta) => {
     const dt = Math.min(delta, 0.08);
     const keys = keysRef.current;
     const mobile = mobileInputRef.current;
 
     if (mobile.jumpRequested) {
       mobile.jumpRequested = false;
-      if (groundedRef.current) {
+      if (groundedRef.current && !controlsLocked) {
         velocityYRef.current = JUMP_VELOCITY;
         groundedRef.current = false;
       }
     }
 
-    let moveX = !controlsLocked && Math.abs(mobile.joyX) > 0.04 ? mobile.joyX : 0;
-    let moveZ = !controlsLocked && Math.abs(mobile.joyY) > 0.04 ? mobile.joyY : 0;
+    // Optional keyboard look left/right (Q/E or ArrowLeft/ArrowRight)
     if (!controlsLocked) {
-      if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
-      if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
-      if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
-      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+      if (keys['KeyQ'] || keys['ArrowLeft']) yawRef.current += KEYBOARD_TURN_SPEED * dt;
+      if (keys['KeyE'] || keys['ArrowRight']) yawRef.current -= KEYBOARD_TURN_SPEED * dt;
     }
 
-    const mag = Math.hypot(moveX, moveZ);
+    // Input axes: forwardInput (-1 = forward, +1 = backward), strafeInput (-1 = left, +1 = right)
+    let strafe = !controlsLocked && Math.abs(mobile.joyX) > 0.04 ? mobile.joyX : 0;
+    let forward = !controlsLocked && Math.abs(mobile.joyY) > 0.04 ? -mobile.joyY : 0;
+    if (!controlsLocked) {
+      if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+      if (keys['KeyA']) strafe -= 1;
+      if (keys['KeyD']) strafe += 1;
+    }
+
+    const mag = Math.hypot(strafe, forward);
     const isMoving = mag > 0.04;
     const cur = localTransformRef.current;
+    const yaw = yawRef.current;
 
     let nextX = cur.x;
     let nextZ = cur.z;
-    let nextRotY = cur.rotY;
 
     if (isMoving) {
       const clampedMag = Math.min(1, mag);
-      const nx = moveX / mag;
-      const nz = moveZ / mag;
-      nextX += nx * HUNT_MOVE_SPEED * clampedMag * dt;
-      nextZ += nz * HUNT_MOVE_SPEED * clampedMag * dt;
-      nextRotY = lerpAngle(cur.rotY, Math.atan2(nx, nz), 1 - Math.exp(-dt * 14));
+      const nf = forward / mag;
+      const ns = strafe / mag;
+      // Camera forward vector in XZ plane is (-sin(yaw), -cos(yaw)); right vector is (cos(yaw), -sin(yaw))
+      const worldMoveX = -Math.sin(yaw) * nf + Math.cos(yaw) * ns;
+      const worldMoveZ = -Math.cos(yaw) * nf - Math.sin(yaw) * ns;
+      nextX += worldMoveX * HUNT_MOVE_SPEED * clampedMag * dt;
+      nextZ += worldMoveZ * HUNT_MOVE_SPEED * clampedMag * dt;
     }
 
-    [nextX, nextZ] = resolveHuntCollision(nextX, nextZ, 0.42);
+    [nextX, nextZ] = resolveHuntCollision(nextX, nextZ, 0.48);
 
     let nextY = cur.y;
     const wasGrounded = groundedRef.current;
@@ -312,11 +322,14 @@ function HuntWorldController({
       }
     }
 
+    // Remote character facing direction matches where camera is looking (+PI because character model faces +Z)
+    const characterRotY = yaw + Math.PI;
+
     const nextTransform: LobbyTransform = {
       x: nextX,
       y: nextY,
       z: nextZ,
-      rotY: nextRotY,
+      rotY: characterRotY,
       isMoving,
       isJumping: !groundedRef.current,
       emoteAt: cur.emoteAt,
@@ -326,17 +339,17 @@ function HuntWorldController({
       cur.isMoving !== nextTransform.isMoving ||
       cur.isJumping !== nextTransform.isJumping;
 
-    if (isMoving || !groundedRef.current || transitioned) {
+    if (isMoving || !groundedRef.current || transitioned || Math.abs(cur.rotY - characterRotY) > 0.08) {
       onUpdateLocalTransform(nextTransform, transitioned);
     }
 
-    // Elevated angled third-person follow camera (sleek 3D Among Us vantage point!)
-    camTargetVec.set(nextX, 7.2 + nextY * 0.4, nextZ + 6.4);
-    camera.position.lerp(camTargetVec, 1 - Math.exp(-dt * 8));
-    camLookVec.set(nextX, 0.65 + nextY * 0.3, nextZ - 0.3);
-    camera.lookAt(camLookVec);
+    // FIRST-PERSON CAMERA (with gentle natural walk head-bob!)
+    const bob = isMoving && groundedRef.current ? Math.sin(clock.getElapsedTime() * 11) * 0.045 : 0;
+    camera.position.set(nextX, EYE_HEIGHT + nextY + bob, nextZ);
+    eulerScratch.set(pitchRef.current, yaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(eulerScratch);
 
-    // Throttled HUD & proximity detection (~10 Hz to avoid React re-render overhead)
+    // Throttled HUD & proximity detection (~10 Hz)
     const now = performance.now();
     if (now - lastHudSyncRef.current > 100) {
       lastHudSyncRef.current = now;
@@ -346,7 +359,7 @@ function HuntWorldController({
       if (localRole !== 'SABOTEUR') {
         for (const task of HUNT_TASK_STATIONS) {
           if (completedTaskIds.includes(task.id)) continue;
-          if (Math.hypot(nextX - task.x, nextZ - task.z) <= 2.0) {
+          if (Math.hypot(nextX - task.x, nextZ - task.z) <= 2.5) {
             nearbyTask = task;
             break;
           }
@@ -361,7 +374,7 @@ function HuntWorldController({
       let nearbyBody: HuntBody | null = null;
       if (!isLocalDead) {
         for (const body of bodies) {
-          if (Math.hypot(nextX - body.x, nextZ - body.z) <= 2.8) {
+          if (Math.hypot(nextX - body.x, nextZ - body.z) <= 3.2) {
             nearbyBody = body;
             break;
           }
@@ -371,7 +384,7 @@ function HuntWorldController({
       let nearSabotageFix = false;
       if (!isLocalDead && activeSabotage) {
         const station = HUNT_SABOTAGE_STATIONS.find((s) => s.type === activeSabotage.type);
-        if (station && Math.hypot(nextX - station.x, nextZ - station.z) <= 2.4) {
+        if (station && Math.hypot(nextX - station.x, nextZ - station.z) <= 2.8) {
           nearSabotageFix = true;
         }
       }
@@ -379,7 +392,7 @@ function HuntWorldController({
       let nearbyKillTarget: { subjectId: SubjectId; nickname: string; x: number; z: number } | null =
         null;
       if (localRole === 'SABOTEUR' && !isLocalDead) {
-        let bestDist = 2.4;
+        let bestDist = 2.8;
         for (let i = 0; i < players.length; i++) {
           const p = players[i];
           if (
@@ -404,6 +417,7 @@ function HuntWorldController({
       onHudTick({
         x: nextX,
         z: nextZ,
+        yaw,
         roomId: room.id,
         roomName: room.name,
         nearbyTask,
@@ -415,8 +429,9 @@ function HuntWorldController({
     }
   });
 
-  // Alive players NEVER see dead Ghosts; Ghosts see everyone!
-  const visiblePlayers = players.filter((p) => {
+  // Hide local player's own mesh in First-Person POV; hide dead Ghosts from alive players!
+  const visibleRemotePlayers = players.filter((p) => {
+    if (p.subjectId === localSubjectId) return false;
     const isPlayerDead = deadIds.includes(p.subjectId);
     if (!isPlayerDead) return true;
     return isLocalDead;
@@ -430,15 +445,13 @@ function HuntWorldController({
         players={players}
         activeSabotage={activeSabotage}
       />
-      {visiblePlayers.map((p, idx) => (
-        <HuntAvatar
+      {visibleRemotePlayers.map((p, idx) => (
+        <HuntRemoteAvatar
           key={p.subjectId}
           player={p}
-          isLocal={p.subjectId === localSubjectId}
           isGhost={deadIds.includes(p.subjectId)}
           spawnIndex={idx}
           totalPlayers={players.length}
-          localTransformRef={localTransformRef}
           remoteTransformsRef={remoteTransformsRef}
         />
       ))}
@@ -452,6 +465,10 @@ export function HuntScene(props: HuntSceneProps) {
     return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
   }, []);
 
+  const yawRef = useRef<number>(0);
+  const pitchRef = useRef<number>(-0.05);
+  const lookDragRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
+
   const isLightsOutForMe =
     props.activeSabotage?.type === 'lights' &&
     props.localRole !== 'SABOTEUR' &&
@@ -459,41 +476,88 @@ export function HuntScene(props: HuntSceneProps) {
   const isReactorAlert = props.activeSabotage?.type === 'reactor';
 
   return (
-    <div className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#060911]">
+    <div
+      className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#1a2234] touch-none select-none"
+      onPointerDown={(e) => {
+        if (props.controlsLocked) return;
+        // On mobile, left half is reserved for the floating movement joystick; right half drags to look!
+        if (e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.48) return;
+        lookDragRef.current = {
+          pointerId: e.pointerId,
+          lastX: e.clientX,
+          lastY: e.clientY,
+        };
+      }}
+      onPointerMove={(e) => {
+        const drag = lookDragRef.current;
+        if (!drag || drag.pointerId !== e.pointerId || props.controlsLocked) return;
+        const dx = e.clientX - drag.lastX;
+        const dy = e.clientY - drag.lastY;
+        drag.lastX = e.clientX;
+        drag.lastY = e.clientY;
+        yawRef.current -= dx * 0.0055;
+        pitchRef.current = THREE.MathUtils.clamp(
+          pitchRef.current - dy * 0.0038,
+          -0.48,
+          0.42
+        );
+      }}
+      onPointerUp={(e) => {
+        if (lookDragRef.current?.pointerId === e.pointerId) {
+          lookDragRef.current = null;
+        }
+      }}
+      onPointerCancel={() => {
+        lookDragRef.current = null;
+      }}
+    >
       <Canvas
         dpr={isMobile ? [1, 1.25] : [1, 1.5]}
-        camera={{ fov: 50, near: 0.1, far: 80, position: [0, 7.2, 8.8] }}
+        camera={{ fov: 68, near: 0.1, far: 95, position: [0, EYE_HEIGHT, 3.5] }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
         <color
           attach="background"
-          args={[isLightsOutForMe ? '#020306' : isReactorAlert ? '#140407' : '#060911']}
+          args={[isLightsOutForMe ? '#03050a' : isReactorAlert ? '#24080e' : '#1a2234']}
         />
         <fog
           attach="fog"
           args={[
-            isLightsOutForMe ? '#020306' : isReactorAlert ? '#1c050a' : '#060911',
-            isLightsOutForMe ? 4.5 : 16,
-            isLightsOutForMe ? 11.5 : 42,
+            isLightsOutForMe ? '#03050a' : isReactorAlert ? '#260910' : '#1a2234',
+            isLightsOutForMe ? 3.0 : 22,
+            isLightsOutForMe ? 10.0 : 62,
           ]}
         />
 
-        {/* Clean, lightweight 3-light rig (dims dramatically for Crew during Lights Out sabotage!) */}
+        {/* Bright, balanced architectural station lighting (NEVER dark unless Lights Out sabotage!) */}
         <ambientLight
-          intensity={isLightsOutForMe ? 0.14 : 0.75}
-          color={isReactorAlert ? '#fca5a5' : '#b8c9e8'}
+          intensity={isLightsOutForMe ? 0.16 : 1.35}
+          color={isReactorAlert ? '#fca5a5' : '#dbe8ff'}
         />
         <hemisphereLight
-          args={[isReactorAlert ? '#f87171' : '#a5b4fc', '#1e2433', isLightsOutForMe ? 0.12 : 0.65]}
+          args={[
+            isReactorAlert ? '#f87171' : '#e0ecff',
+            '#3b4761',
+            isLightsOutForMe ? 0.14 : 1.15,
+          ]}
         />
         <directionalLight
-          position={[8, 18, 10]}
+          position={[14, 24, 16]}
           intensity={isLightsOutForMe ? 0.25 : 1.1}
-          color={isReactorAlert ? '#fecaca' : '#fff4df'}
+          color={isReactorAlert ? '#fecaca' : '#fff7eb'}
+        />
+        <directionalLight
+          position={[-16, 18, -14]}
+          intensity={isLightsOutForMe ? 0.12 : 0.7}
+          color="#b9d4ff"
         />
 
         <Suspense fallback={null}>
-          <HuntWorldController {...props} />
+          <HuntFirstPersonController
+            {...props}
+            yawRef={yawRef}
+            pitchRef={pitchRef}
+          />
         </Suspense>
       </Canvas>
     </div>

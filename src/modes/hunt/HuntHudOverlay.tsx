@@ -31,6 +31,7 @@ interface HuntHudOverlayProps {
   isHost: boolean;
   playerX: number;
   playerZ: number;
+  playerYaw: number;
   currentRoomId: HuntRoomId;
   currentRoomName: string;
   completedTaskIds: string[];
@@ -62,6 +63,7 @@ export function HuntHudOverlay({
   isHost,
   playerX,
   playerZ,
+  playerYaw,
   currentRoomId,
   currentRoomName,
   completedTaskIds,
@@ -285,15 +287,27 @@ export function HuntHudOverlay({
               />
             ))}
 
-          {/* Live Local Player Dot */}
+          {/* Live Local Player Dot with First-Person Facing Direction Arrow */}
           <span
             style={{
               left: `${toMapPercentX(playerX)}%`,
               top: `${toMapPercentZ(playerZ)}%`,
+              transform: `translate(-50%, -50%) rotate(${(-playerYaw * 180) / Math.PI}deg)`,
             }}
-            className="absolute w-2.5 h-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-emerald-400 shadow-[0_0_8px_rgba(52,211,153,1)]"
-          />
+            className="absolute flex flex-col items-center justify-center"
+          >
+            <span className="w-0 h-0 border-l-[3.5px] border-r-[3.5px] border-b-[6px] border-l-transparent border-r-transparent border-b-emerald-300 -mb-0.5" />
+            <span className="w-2.5 h-2.5 rounded-full bg-white border-2 border-emerald-400 shadow-[0_0_8px_rgba(52,211,153,1)]" />
+          </span>
         </div>
+      </div>
+
+      {/* Subtle First-Person Center Crosshair Dot + Look Hint */}
+      <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
+        <span className="w-1.5 h-1.5 rounded-full bg-white/45 ring-2 ring-black/30" />
+      </div>
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/50 border border-white/10 text-[9px] text-neutral-300/85 backdrop-blur-md whitespace-nowrap">
+        Geser layar kanan untuk menoleh · WASD / Joystick untuk jalan
       </div>
 
       {/* Bottom-Right: Among Us-Style Circular Action Dock */}
