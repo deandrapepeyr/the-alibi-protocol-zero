@@ -28,12 +28,10 @@ const ZONE_GLOW_HEX: Record<ParkourZone, string> = {
 
 function ParkourPadMesh({
   plat,
-  idx,
   slabMat,
   rimMat,
 }: {
   plat: ParkourPlatform;
-  idx: number;
   slabMat: THREE.MeshStandardMaterial;
   rimMat: THREE.MeshStandardMaterial;
 }) {
@@ -52,7 +50,7 @@ function ParkourPadMesh({
   return (
     <group ref={groupRef} position={[plat.x, 0, plat.z]}>
       {/* Main Floating Obsidian Deck */}
-      <mesh position={[0, centerY, 0]} castShadow receiveShadow material={slabMat}>
+      <mesh position={[0, centerY, 0]} material={slabMat}>
         <boxGeometry args={[plat.width, plat.thickness, plat.depth]} />
       </mesh>
 
@@ -110,19 +108,52 @@ function ParkourPadMesh({
         </>
       )}
 
-      {/* Sparse Strategic Beacon Point Lights for Sky Visibility */}
-      {(idx === 0 || idx === 5 || idx === 11 || idx === 17 || plat.zone === 'summit') && (
-        <pointLight
-          position={[0, plat.topY + 0.45, 0]}
-          color={glowHex}
-          intensity={plat.zone === 'summit' ? 5.5 : 2.6}
-          distance={5.5}
-          decay={2}
-        />
-      )}
+      {/* Emissive rims + Bloom provide crisp sky visibility without extra per-platform pointLights */}
     </group>
   );
 }
+
+const COIN_DISC_MAT = new THREE.MeshStandardMaterial({
+  color: '#f5b942',
+  emissive: '#d97706',
+  emissiveIntensity: 0.75,
+  metalness: 0.85,
+  roughness: 0.18,
+});
+const CROWN_DISC_MAT = new THREE.MeshStandardMaterial({
+  color: '#ffd84d',
+  emissive: '#f59e0b',
+  emissiveIntensity: 1.2,
+  metalness: 0.85,
+  roughness: 0.18,
+});
+const COIN_RING_MAT = new THREE.MeshStandardMaterial({
+  color: '#fff3b0',
+  emissive: '#fbbf24',
+  emissiveIntensity: 0.9,
+  metalness: 0.9,
+  roughness: 0.15,
+});
+const COIN_DIAMOND_MAT = new THREE.MeshStandardMaterial({
+  color: '#fff8d6',
+  emissive: '#fde047',
+  emissiveIntensity: 1.15,
+  metalness: 0.8,
+  roughness: 0.15,
+});
+const CROWN_HALO_MAT = new THREE.MeshBasicMaterial({
+  color: '#fde047',
+  transparent: true,
+  opacity: 0.75,
+});
+const COIN_DISC_GEO = new THREE.CylinderGeometry(0.21, 0.21, 0.055, 18);
+const CROWN_DISC_GEO = new THREE.CylinderGeometry(0.38, 0.38, 0.1, 22);
+const COIN_RING_GEO = new THREE.TorusGeometry(0.21 * 0.64, 0.21 * 0.08, 8, 18);
+const CROWN_RING_GEO = new THREE.TorusGeometry(0.38 * 0.64, 0.38 * 0.08, 8, 20);
+const COIN_DIAMOND_GEO = new THREE.BoxGeometry(0.055 * 1.18, 0.21 * 0.52, 0.21 * 0.52);
+const CROWN_DIAMOND_GEO = new THREE.BoxGeometry(0.1 * 1.18, 0.38 * 0.52, 0.38 * 0.52);
+const CROWN_HALO_GEO = new THREE.TorusGeometry(0.62, 0.025, 8, 24);
+const BURST_RING_GEO = new THREE.RingGeometry(0.24, 0.36, 20);
 
 function SpinningGoldCoin({
   coin,
@@ -137,7 +168,6 @@ function SpinningGoldCoin({
   const burstProgressRef = useRef(1);
 
   const isCrown = Boolean(coin.isSummitCrown);
-  const radius = isCrown ? 0.38 : 0.21;
   const thickness = isCrown ? 0.1 : 0.055;
 
   useFrame(({ clock }, delta) => {
@@ -158,9 +188,11 @@ function SpinningGoldCoin({
       );
       coinRef.current.scale.set(s, s, s);
       coinRef.current.visible = s > 0.02;
-      coinRef.current.rotation.y = t * (isCrown ? 2.4 : 2.9) + coin.x;
-      coinRef.current.position.y =
-        coin.y + Math.sin(t * 3.1 + coin.z) * (isCrown ? 0.11 : 0.07);
+      if (coinRef.current.visible) {
+        coinRef.current.rotation.y = t * (isCrown ? 2.4 : 2.9) + coin.x;
+        coinRef.current.position.y =
+          coin.y + Math.sin(t * 3.1 + coin.z) * (isCrown ? 0.11 : 0.07);
+      }
     }
 
     if (burstRef.current) {
@@ -181,60 +213,40 @@ function SpinningGoldCoin({
   return (
     <group>
       <group ref={coinRef} position={[coin.x, coin.y, coin.z]}>
-        {/* Main Metallic Gold Coin Disc */}
-        <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[radius, radius, thickness, 28]} />
-          <meshStandardMaterial
-            color={isCrown ? '#ffd84d' : '#f5b942'}
-            emissive={isCrown ? '#f59e0b' : '#d97706'}
-            emissiveIntensity={isCrown ? 1.05 : 0.65}
-            metalness={0.85}
-            roughness={0.18}
-          />
-        </mesh>
+        {/* Main Metallic Gold Coin Disc (shared geometry & material, no castShadow) */}
+        <mesh
+          rotation={[0, 0, Math.PI / 2]}
+          geometry={isCrown ? CROWN_DISC_GEO : COIN_DISC_GEO}
+          material={isCrown ? CROWN_DISC_MAT : COIN_DISC_MAT}
+        />
 
         {/* Embossed Gold Rings on Both Faces */}
-        <mesh position={[thickness * 0.52, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-          <torusGeometry args={[radius * 0.64, radius * 0.08, 10, 24]} />
-          <meshStandardMaterial
-            color="#fff3b0"
-            emissive="#fbbf24"
-            emissiveIntensity={0.85}
-            metalness={0.9}
-            roughness={0.15}
-          />
-        </mesh>
-        <mesh position={[-thickness * 0.52, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-          <torusGeometry args={[radius * 0.64, radius * 0.08, 10, 24]} />
-          <meshStandardMaterial
-            color="#fff3b0"
-            emissive="#fbbf24"
-            emissiveIntensity={0.85}
-            metalness={0.9}
-            roughness={0.15}
-          />
-        </mesh>
+        <mesh
+          position={[thickness * 0.52, 0, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+          geometry={isCrown ? CROWN_RING_GEO : COIN_RING_GEO}
+          material={COIN_RING_MAT}
+        />
+        <mesh
+          position={[-thickness * 0.52, 0, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+          geometry={isCrown ? CROWN_RING_GEO : COIN_RING_GEO}
+          material={COIN_RING_MAT}
+        />
 
         {/* Center Diamond Emblem */}
-        <mesh rotation={[0, 0, Math.PI / 4]}>
-          <boxGeometry args={[thickness * 1.18, radius * 0.52, radius * 0.52]} />
-          <meshStandardMaterial
-            color="#fff8d6"
-            emissive="#fde047"
-            emissiveIntensity={1.15}
-            metalness={0.8}
-            roughness={0.15}
-          />
-        </mesh>
+        <mesh
+          rotation={[0, 0, Math.PI / 4]}
+          geometry={isCrown ? CROWN_DIAMOND_GEO : COIN_DIAMOND_GEO}
+          material={COIN_DIAMOND_MAT}
+        />
 
         {isCrown && (
-          <>
-            <mesh rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[0.62, 0.025, 10, 32]} />
-              <meshBasicMaterial color="#fde047" transparent opacity={0.75} />
-            </mesh>
-            <pointLight color="#fbbf24" intensity={7.5} distance={8} decay={2} />
-          </>
+          <mesh
+            rotation={[Math.PI / 2, 0, 0]}
+            geometry={CROWN_HALO_GEO}
+            material={CROWN_HALO_MAT}
+          />
         )}
       </group>
 
@@ -243,9 +255,9 @@ function SpinningGoldCoin({
         ref={burstRef}
         position={[coin.x, coin.y, coin.z]}
         rotation={[-Math.PI / 2, 0, 0]}
+        geometry={BURST_RING_GEO}
         visible={false}
       >
-        <ringGeometry args={[0.24, 0.36, 28]} />
         <meshBasicMaterial
           color="#fde047"
           transparent
@@ -300,11 +312,10 @@ export function LobbyParkourCourse({
 
   return (
     <group name="lobby-sky-parkour">
-      {PARKOUR_PLATFORMS.map((plat, idx) => (
+      {PARKOUR_PLATFORMS.map((plat) => (
         <ParkourPadMesh
           key={plat.id}
           plat={plat}
-          idx={idx}
           slabMat={slabMat}
           rimMat={zoneRimMats[plat.zone]}
         />

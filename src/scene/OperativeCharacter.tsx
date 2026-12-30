@@ -196,15 +196,20 @@ function GlbAgentModel({
       return clonedMat;
     };
 
-    // Clone recolorable materials per player, enable shadows & locate main rig bones + save rest quaternions
+    // Clone recolorable materials per player, disable heavy per-submesh shadows (86 meshes!),
+    // hide heavy inverted-hull Mat_Comic_Outline (72k tris/char, invisible against dark midnight room),
+    // & locate main rig bones + save rest quaternions
     clone.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
         const isOutlineOnly =
           !Array.isArray(mesh.material) &&
           (mesh.material?.name || '').startsWith('Mat_Comic_Outline');
-        mesh.castShadow = !isOutlineOnly;
-        mesh.receiveShadow = !isOutlineOnly;
+        if (isOutlineOnly) {
+          mesh.visible = false;
+        }
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
         if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
           mesh.frustumCulled = false;
         }
@@ -405,7 +410,13 @@ function GlbAgentModel({
         scratchDeltaQuat.setFromAxisAngle(scratchAxis, angleRad * mirroredSign);
         entry.bone.quaternion.premultiply(scratchDeltaQuat);
       }
-      entry.bone.updateMatrixWorld(true);
+      entry.bone.updateMatrix();
+      if (entry.bone.parent) {
+        entry.bone.matrixWorld.multiplyMatrices(
+          entry.bone.parent.matrixWorld,
+          entry.bone.matrix
+        );
+      }
     };
 
     const applyPitchFromRest = (

@@ -394,27 +394,13 @@ export function BunkerRoom({ sceneMode }: BunkerRoomProps) {
           />
         </mesh>
 
-        {/* Dedicated warm canopy downlights illuminating VIP doors, facade panels, and terrace landing */}
+        {/* Consolidated warm canopy downlight illuminating VIP doors & terrace landing */}
         <pointLight
-          position={[0, 3.35, 6.95]}
+          position={[0, 3.35, 7.2]}
           color="#ffca7a"
-          intensity={18}
-          distance={10}
+          intensity={24}
+          distance={12}
           decay={1.6}
-        />
-        <pointLight
-          position={[-2.4, 3.15, 6.85]}
-          color="#f2b863"
-          intensity={8}
-          distance={8}
-          decay={1.8}
-        />
-        <pointLight
-          position={[2.4, 3.15, 6.85]}
-          color="#f2b863"
-          intensity={8}
-          distance={8}
-          decay={1.8}
         />
 
         {/* Transparent Glass Balustrade Railings (Left, Right, Rear) */}
@@ -467,13 +453,12 @@ export function BunkerRoom({ sceneMode }: BunkerRoomProps) {
         {[-4.75, 4.75].map((sx, idx) => (
           <group key={`terrace-sofa-${idx}`} position={[sx, 0, 11.0]}>
             {/* Sofa base */}
-            <mesh position={[0, 0.24, 0]} castShadow receiveShadow material={slateWallMat}>
+            <mesh position={[0, 0.24, 0]} receiveShadow material={slateWallMat}>
               <boxGeometry args={[1.05, 0.36, 3.0]} />
             </mesh>
             {/* Sofa backrest facing inward */}
             <mesh
               position={[sx < 0 ? -0.42 : 0.42, 0.62, 0]}
-              castShadow
               material={slateWallMat}
             >
               <boxGeometry args={[0.24, 0.56, 3.0]} />
@@ -498,16 +483,16 @@ export function BunkerRoom({ sceneMode }: BunkerRoomProps) {
           [5.25, 14.55],
         ].map(([px, pz], idx) => (
           <group key={`planter-${idx}`} position={[px, 0, pz]}>
-            <mesh position={[0, 0.32, 0]} castShadow receiveShadow material={brushedMetalMat}>
+            <mesh position={[0, 0.32, 0]} receiveShadow material={brushedMetalMat}>
               <boxGeometry args={[0.85, 0.64, 0.85]} />
             </mesh>
             {/* Stylized layered minimalist greenery */}
-            <mesh position={[0, 0.88, 0]} castShadow>
-              <dodecahedronGeometry args={[0.38, 1]} />
+            <mesh position={[0, 0.88, 0]}>
+              <dodecahedronGeometry args={[0.38, 0]} />
               <meshStandardMaterial color="#183328" roughness={0.82} metalness={0.05} />
             </mesh>
-            <mesh position={[0.16, 1.15, -0.1]} castShadow>
-              <dodecahedronGeometry args={[0.26, 1]} />
+            <mesh position={[0.16, 1.15, -0.1]}>
+              <dodecahedronGeometry args={[0.26, 0]} />
               <meshStandardMaterial color="#1f4032" roughness={0.8} metalness={0.05} />
             </mesh>
           </group>

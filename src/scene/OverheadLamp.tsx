@@ -11,6 +11,18 @@ interface OverheadLampProps {
   endingOutcome: EndingOutcome | null;
 }
 
+const COLOR_BLACKOUT_RED = new THREE.Color('#6e0410');
+const COLOR_CRIMSON_WARM = new THREE.Color('#c81e30');
+const COLOR_BLOOD_RED = new THREE.Color('#9e081a');
+const COLOR_EMERGENCY_RED = new THREE.Color('#ff1e38');
+const COLOR_DIM_CRIMSON = new THREE.Color('#751220');
+const COLOR_WARM_GOLD = new THREE.Color('#f4c47a');
+const COLOR_WARM_FILL = new THREE.Color('#e8be82');
+const COLOR_TARGET_KILL = new THREE.Color('#ff223b');
+const COLOR_TARGET_WRONG = new THREE.Color('#ff5e4d');
+const COLOR_TARGET_FAIL = new THREE.Color('#d40a22');
+const COLOR_TARGET_REVEAL = new THREE.Color('#fff2f4');
+
 /**
  * Modern Architectural Warm Ring Chandelier + Soft Realistic Lighting
  * (No harsh volumetric cone — uses natural soft spotlight + warm ambient fill)
@@ -69,122 +81,116 @@ export function OverheadLamp({
     ) {
       if (isMidnightBlackout || isKillReveal) {
         const pulse = 0.4 + 0.6 * Math.sin(t * (isKillReveal ? 5.0 : 1.8));
-        const blackoutRed = new THREE.Color('#6e0410');
-        mainSpotRef.current.color.lerp(blackoutRed, 1 - Math.exp(-dt * 5));
+        mainSpotRef.current.color.lerp(COLOR_BLACKOUT_RED, 1 - Math.exp(-dt * 5));
         mainSpotRef.current.intensity = THREE.MathUtils.lerp(
           mainSpotRef.current.intensity,
           (isKillReveal ? 3.5 + pulse * 3.5 : 4.5 + pulse * 4.0) * subtleShimmer,
           1 - Math.exp(-dt * 6)
         );
-        softFillRef.current.color.lerp(blackoutRed, 0.15);
+        softFillRef.current.color.lerp(COLOR_BLACKOUT_RED, 0.15);
         softFillRef.current.intensity = THREE.MathUtils.lerp(
           softFillRef.current.intensity,
           isKillReveal ? 1.0 + pulse * 1.0 : 1.4 + pulse * 1.2,
           1 - Math.exp(-dt * 6)
         );
-        outerRingMatRef.current.color.lerp(blackoutRed, 0.15);
-        outerRingMatRef.current.emissive.lerp(blackoutRed, 0.15);
+        outerRingMatRef.current.color.lerp(COLOR_BLACKOUT_RED, 0.15);
+        outerRingMatRef.current.emissive.lerp(COLOR_BLACKOUT_RED, 0.15);
         outerRingMatRef.current.emissiveIntensity = 0.65 + pulse * 0.45;
-        innerRingMatRef.current.emissive.lerp(blackoutRed, 0.15);
+        innerRingMatRef.current.emissive.lerp(COLOR_BLACKOUT_RED, 0.15);
         innerRingMatRef.current.emissiveIntensity = 0.45;
       } else if (isWrongVote) {
         const pulse = 0.5 + 0.5 * Math.sin(t * 4.8);
-        const crimsonWarm = new THREE.Color('#c81e30');
-        mainSpotRef.current.color.lerp(crimsonWarm, 1 - Math.exp(-dt * 5));
+        mainSpotRef.current.color.lerp(COLOR_CRIMSON_WARM, 1 - Math.exp(-dt * 5));
         mainSpotRef.current.intensity = THREE.MathUtils.lerp(
           mainSpotRef.current.intensity,
           (16 + pulse * 10) * subtleShimmer,
           1 - Math.exp(-dt * 6)
         );
-        softFillRef.current.color.lerp(crimsonWarm, 0.15);
+        softFillRef.current.color.lerp(COLOR_CRIMSON_WARM, 0.15);
         softFillRef.current.intensity = THREE.MathUtils.lerp(
           softFillRef.current.intensity,
           3.4 + pulse * 2.0,
           1 - Math.exp(-dt * 6)
         );
-        outerRingMatRef.current.color.lerp(crimsonWarm, 0.15);
-        outerRingMatRef.current.emissive.lerp(crimsonWarm, 0.15);
+        outerRingMatRef.current.color.lerp(COLOR_CRIMSON_WARM, 0.15);
+        outerRingMatRef.current.emissive.lerp(COLOR_CRIMSON_WARM, 0.15);
         outerRingMatRef.current.emissiveIntensity = 1.5 + pulse * 0.8;
-        innerRingMatRef.current.emissive.lerp(crimsonWarm, 0.15);
+        innerRingMatRef.current.emissive.lerp(COLOR_CRIMSON_WARM, 0.15);
         innerRingMatRef.current.emissiveIntensity = 1.3 + pulse * 0.6;
       } else if (isFailedEnding) {
         const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
-        const bloodRed = new THREE.Color('#9e081a');
-        mainSpotRef.current.color.lerp(bloodRed, 1 - Math.exp(-dt * 4));
+        mainSpotRef.current.color.lerp(COLOR_BLOOD_RED, 1 - Math.exp(-dt * 4));
         mainSpotRef.current.intensity = THREE.MathUtils.lerp(
           mainSpotRef.current.intensity,
           (18 + pulse * 8) * subtleShimmer,
           1 - Math.exp(-dt * 6)
         );
-        softFillRef.current.color.lerp(bloodRed, 0.15);
+        softFillRef.current.color.lerp(COLOR_BLOOD_RED, 0.15);
         softFillRef.current.intensity = THREE.MathUtils.lerp(
           softFillRef.current.intensity,
           4.0,
           1 - Math.exp(-dt * 6)
         );
-        outerRingMatRef.current.color.lerp(bloodRed, 0.15);
-        outerRingMatRef.current.emissive.lerp(bloodRed, 0.15);
+        outerRingMatRef.current.color.lerp(COLOR_BLOOD_RED, 0.15);
+        outerRingMatRef.current.emissive.lerp(COLOR_BLOOD_RED, 0.15);
         outerRingMatRef.current.emissiveIntensity = 1.6 + pulse * 0.6;
-        innerRingMatRef.current.emissive.lerp(bloodRed, 0.15);
+        innerRingMatRef.current.emissive.lerp(COLOR_BLOOD_RED, 0.15);
         innerRingMatRef.current.emissiveIntensity = 1.4;
       } else if (isEmergency) {
         const pulse = 0.55 + 0.45 * Math.sin(t * 6.5);
-        const emergencyColor = new THREE.Color('#ff1e38');
-        mainSpotRef.current.color.lerp(emergencyColor, 1 - Math.exp(-dt * 5));
+        mainSpotRef.current.color.lerp(COLOR_EMERGENCY_RED, 1 - Math.exp(-dt * 5));
         mainSpotRef.current.intensity = THREE.MathUtils.lerp(
           mainSpotRef.current.intensity,
           (24 + pulse * 14) * subtleShimmer,
           1 - Math.exp(-dt * 8)
         );
-        softFillRef.current.color.lerp(emergencyColor, 0.15);
+        softFillRef.current.color.lerp(COLOR_EMERGENCY_RED, 0.15);
         softFillRef.current.intensity = THREE.MathUtils.lerp(
           softFillRef.current.intensity,
           5.0 + pulse * 2.5,
           1 - Math.exp(-dt * 8)
         );
-        outerRingMatRef.current.color.lerp(emergencyColor, 0.15);
-        outerRingMatRef.current.emissive.lerp(emergencyColor, 0.15);
+        outerRingMatRef.current.color.lerp(COLOR_EMERGENCY_RED, 0.15);
+        outerRingMatRef.current.emissive.lerp(COLOR_EMERGENCY_RED, 0.15);
         outerRingMatRef.current.emissiveIntensity = 2.0 + pulse * 1.1;
-        innerRingMatRef.current.emissive.lerp(emergencyColor, 0.15);
+        innerRingMatRef.current.emissive.lerp(COLOR_EMERGENCY_RED, 0.15);
         innerRingMatRef.current.emissiveIntensity = 1.8;
       } else if (isReveal) {
-        const dimCrimson = new THREE.Color('#751220');
-        mainSpotRef.current.color.lerp(dimCrimson, 1 - Math.exp(-dt * 6));
+        mainSpotRef.current.color.lerp(COLOR_DIM_CRIMSON, 1 - Math.exp(-dt * 6));
         mainSpotRef.current.intensity = THREE.MathUtils.lerp(
           mainSpotRef.current.intensity,
           10 * subtleShimmer,
           1 - Math.exp(-dt * 6)
         );
-        softFillRef.current.color.lerp(dimCrimson, 0.15);
+        softFillRef.current.color.lerp(COLOR_DIM_CRIMSON, 0.15);
         softFillRef.current.intensity = THREE.MathUtils.lerp(
           softFillRef.current.intensity,
           2.2,
           1 - Math.exp(-dt * 6)
         );
-        outerRingMatRef.current.color.lerp(dimCrimson, 0.15);
-        outerRingMatRef.current.emissive.lerp(dimCrimson, 0.15);
+        outerRingMatRef.current.color.lerp(COLOR_DIM_CRIMSON, 0.15);
+        outerRingMatRef.current.emissive.lerp(COLOR_DIM_CRIMSON, 0.15);
         outerRingMatRef.current.emissiveIntensity = 0.95;
-        innerRingMatRef.current.emissive.lerp(dimCrimson, 0.15);
+        innerRingMatRef.current.emissive.lerp(COLOR_DIM_CRIMSON, 0.15);
         innerRingMatRef.current.emissiveIntensity = 0.85;
       } else {
         // Warm, soft, natural luxury penthouse lighting
-        const warmGold = new THREE.Color('#f4c47a');
-        mainSpotRef.current.color.lerp(warmGold, 1 - Math.exp(-dt * 4));
+        mainSpotRef.current.color.lerp(COLOR_WARM_GOLD, 1 - Math.exp(-dt * 4));
         mainSpotRef.current.intensity = THREE.MathUtils.lerp(
           mainSpotRef.current.intensity,
           30 * subtleShimmer,
           1 - Math.exp(-dt * 8)
         );
-        softFillRef.current.color.lerp(new THREE.Color('#e8be82'), 0.15);
+        softFillRef.current.color.lerp(COLOR_WARM_FILL, 0.15);
         softFillRef.current.intensity = THREE.MathUtils.lerp(
           softFillRef.current.intensity,
           6.5 * subtleShimmer,
           1 - Math.exp(-dt * 6)
         );
-        outerRingMatRef.current.color.lerp(warmGold, 0.15);
-        outerRingMatRef.current.emissive.lerp(warmGold, 0.15);
+        outerRingMatRef.current.color.lerp(COLOR_WARM_GOLD, 0.15);
+        outerRingMatRef.current.emissive.lerp(COLOR_WARM_GOLD, 0.15);
         outerRingMatRef.current.emissiveIntensity = 1.45 * subtleShimmer;
-        innerRingMatRef.current.emissive.lerp(warmGold, 0.15);
+        innerRingMatRef.current.emissive.lerp(COLOR_WARM_GOLD, 0.15);
         innerRingMatRef.current.emissiveIntensity = 1.65 * subtleShimmer;
       }
     }
@@ -203,14 +209,14 @@ export function OverheadLamp({
                 : 0;
 
       const targetColor = isKillReveal
-        ? new THREE.Color('#ff223b')
+        ? COLOR_TARGET_KILL
         : isWrongVote
-          ? new THREE.Color('#ff5e4d')
+          ? COLOR_TARGET_WRONG
           : isFailedEnding
-            ? new THREE.Color('#d40a22')
+            ? COLOR_TARGET_FAIL
             : isReveal
-              ? new THREE.Color('#fff2f4')
-              : new THREE.Color('#ff223b');
+              ? COLOR_TARGET_REVEAL
+              : COLOR_TARGET_KILL;
 
       targetSpotRef.current.color.lerp(targetColor, 1 - Math.exp(-dt * 6));
       targetSpotRef.current.intensity = THREE.MathUtils.lerp(
@@ -283,8 +289,8 @@ export function OverheadLamp({
           decay={1.6}
           color="#f4c47a"
           castShadow
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
+          shadow-mapSize-width={512}
+          shadow-mapSize-height={512}
           shadow-bias={-0.0004}
         />
 
@@ -299,7 +305,7 @@ export function OverheadLamp({
         />
       </group>
 
-      {/* Dedicated Spotlight for Emergency / Reveal */}
+      {/* Dedicated Spotlight for Emergency / Reveal (no second shadow map needed) */}
       <spotLight
         ref={targetSpotRef}
         position={revealOrigin}
@@ -310,7 +316,6 @@ export function OverheadLamp({
         distance={11}
         decay={1.5}
         color="#fff2f4"
-        castShadow
       />
     </group>
   );

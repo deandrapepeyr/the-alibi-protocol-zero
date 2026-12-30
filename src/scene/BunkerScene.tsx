@@ -97,6 +97,14 @@ export function BunkerScene({
   endingOutcome,
   tutorialPreview = null,
 }: BunkerSceneProps) {
+  const isMobile = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(pointer: coarse)').matches ||
+      window.innerWidth < 768
+    );
+  }, []);
+
   const isTutorialLive = tutorialPreview !== null;
 
   const effectiveSceneMode: SceneMode = useMemo(() => {
@@ -174,11 +182,11 @@ export function BunkerScene({
   return (
     <div className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#050608]">
       <Canvas
-        shadows
-        dpr={[1, 2]}
+        shadows={!isMobile}
+        dpr={isMobile ? [1, 1.25] : [1, 1.5]}
         resize={{ scroll: false, debounce: { scroll: 0, resize: 50 } }}
         camera={{ fov: 62, near: 0.1, far: 65, position: [0, 1.62, 11.4] }}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        gl={{ antialias: isMobile, powerPreference: 'high-performance' }}
       >
         <color
           attach="background"
@@ -202,28 +210,32 @@ export function BunkerScene({
           intensity={isBlackout ? 0.08 : isCrimson ? 0.2 : 0.28}
           color={isCrimson ? '#520f1a' : '#2a3758'}
         />
-        {/* Cool blue-violet moonlight / city glow spilling from panoramic -Z window */}
-        <pointLight
-          position={[0, 2.6, -5.2]}
-          color={isCrimson ? '#dc2626' : '#5374c4'}
-          intensity={isBlackout ? 1.8 : isCrimson ? 7.0 : 5.5}
-          distance={14}
-          decay={1.8}
-        />
-        <pointLight
-          position={[-4.6, 2.2, -3.5]}
-          color={isCrimson ? '#dc2626' : '#7353b8'}
-          intensity={isCrimson ? 5.5 : 2.6}
-          distance={12}
-          decay={2}
-        />
-        <pointLight
-          position={[4.6, 2.2, -3.5]}
-          color={isCrimson ? '#dc2626' : '#c98a32'}
-          intensity={isCrimson ? 5.5 : 2.4}
-          distance={12}
-          decay={2}
-        />
+        {/* Cool blue-violet moonlight / city glow spilling from panoramic -Z window (interior only) */}
+        {effectiveSceneMode !== 'lobby' && (
+          <>
+            <pointLight
+              position={[0, 2.6, -5.2]}
+              color={isCrimson ? '#dc2626' : '#5374c4'}
+              intensity={isBlackout ? 1.8 : isCrimson ? 7.0 : 5.5}
+              distance={14}
+              decay={1.8}
+            />
+            <pointLight
+              position={[-4.6, 2.2, -3.5]}
+              color={isCrimson ? '#dc2626' : '#7353b8'}
+              intensity={isCrimson ? 5.5 : 2.6}
+              distance={12}
+              decay={2}
+            />
+            <pointLight
+              position={[4.6, 2.2, -3.5]}
+              color={isCrimson ? '#dc2626' : '#c98a32'}
+              intensity={isCrimson ? 5.5 : 2.4}
+              distance={12}
+              decay={2}
+            />
+          </>
+        )}
 
         <Suspense fallback={null}>
           <BunkerRoom sceneMode={effectiveSceneMode} />
@@ -327,6 +339,7 @@ export function BunkerScene({
           />
           <SceneEffects
             sceneMode={effectiveSceneMode}
+            isMobile={isMobile}
             sabotageGlitchActive={
               sabotageGlitchActive ||
               (isTutorialLive &&
