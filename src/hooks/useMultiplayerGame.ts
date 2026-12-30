@@ -291,6 +291,7 @@ export function useMultiplayerGame() {
   const lockedSeatByClientIdRef = useRef<Record<string, SubjectId>>({});
 
   const isHostRef = useRef(isHost);
+  const localSubjectIdRef = useRef(localSubjectId);
   const selectedCategoryRef = useRef(selectedCategory);
   const turnTimerPresetRef = useRef<TurnTimerPreset>(turnTimerPreset);
   const sceneModeRef = useRef(sceneMode);
@@ -312,6 +313,9 @@ export function useMultiplayerGame() {
   useEffect(() => {
     isHostRef.current = isHost;
   }, [isHost]);
+  useEffect(() => {
+    localSubjectIdRef.current = localSubjectId;
+  }, [localSubjectId]);
   useEffect(() => {
     selectedCategoryRef.current = selectedCategory;
   }, [selectedCategory]);
@@ -2136,6 +2140,9 @@ export function useMultiplayerGame() {
         };
         setVotingOpen(open);
         if (open) {
+          setVotes({});
+          votesRef.current = {};
+          setVotesRevealed(false);
           setVotingCountdown(null);
           setVotingTimeLeft(syncedTime ?? 30);
           setResolveCountdown(null);
@@ -2145,11 +2152,33 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'vote:cast' }, ({ payload }) => {
-        const { voterId, targetId } = payload as {
+        const { voterId, voterClientId, targetId } = payload as {
           voterId: SubjectId;
+          voterClientId?: string;
           targetId: SubjectId;
         };
-        setVotes((prev) => ({ ...prev, [voterId]: targetId }));
+        // Resolve canonical voter seat from Host's locked clientId map so no seat collision can overwrite another player's vote!
+        const canonicalVoter =
+          (voterClientId && lockedSeatByClientIdRef.current[voterClientId]) || voterId;
+        if (!canonicalVoter || !targetId) return;
+        // Never allow another client's broadcast to overwrite our own local vote!
+        const mySeat = lockedSeatByClientIdRef.current[clientId] ?? localSubjectIdRef.current;
+        if (voterClientId && voterClientId !== clientId && canonicalVoter === mySeat) {
+          return;
+        }
+        // Ignore self-votes or votes for/by eliminated seats
+        if (
+          canonicalVoter === targetId ||
+          eliminatedRef.current.includes(canonicalVoter) ||
+          eliminatedRef.current.includes(targetId)
+        ) {
+          return;
+        }
+        setVotes((prev) => {
+          const next = { ...prev, [canonicalVoter]: targetId };
+          votesRef.current = next;
+          return next;
+        });
       });
 
       channel.on('broadcast', { event: 'vote:reveal_tally' }, () => {
@@ -2587,6 +2616,9 @@ export function useMultiplayerGame() {
     (open: boolean) => {
       setVotingOpen(open);
       if (open) {
+        setVotes({});
+        votesRef.current = {};
+        setVotesRevealed(false);
         setVotingCountdown(null);
         setVotingTimeLeft(30);
         setResolveCountdown(null);
@@ -2604,9 +2636,30 @@ export function useMultiplayerGame() {
 
   const castVote = useCallback(
     (targetId: SubjectId) => {
-      if (isSpectator || eliminatedRef.current.includes(targetId) || effectiveVotesRevealed) return;
-      setVotes((prev) => ({ ...prev, [localSubjectId]: targetId }));
-      broadcastEvent('vote:cast', { voterId: localSubjectId, targetId });
+      const mySeat = lockedSeatByClientIdRef.current[clientId] ?? localSubjectId;
+      if (
+        isSpectator ||
+        targetId === mySeat ||
+        eliminatedRef.current.includes(mySeat) ||
+        eliminatedRef.current.includes(targetId) ||
+        effectiveVotesRevealed
+      ) {
+        return;
+      }
+      // Once locked for this voting round, keep the player's confirmed choice immutable
+      if (votesRef.current[mySeat]) return;
+
+      setVotes((prev) => {
+        if (prev[mySeat]) return prev;
+        const next = { ...prev, [mySeat]: targetId };
+        votesRef.current = next;
+        return next;
+      });
+      broadcastEvent('vote:cast', {
+        voterId: mySeat,
+        voterClientId: clientId,
+        targetId,
+      });
 
       // In offline solo mode, let simulated living seats lock their votes too so Hidden Vote reveal works!
       if (connectionMode === 'offline') {
@@ -2624,13 +2677,18 @@ export function useMultiplayerGame() {
             const candidates = livingPool.filter((id) => id !== sim.subjectId);
             const pick =
               candidates[Math.floor(Math.random() * candidates.length)] ?? targetId;
-            setVotes((prev) => (prev[sim.subjectId] ? prev : { ...prev, [sim.subjectId]: pick }));
+            setVotes((prev) => {
+              if (prev[sim.subjectId]) return prev;
+              const next = { ...prev, [sim.subjectId]: pick };
+              votesRef.current = next;
+              return next;
+            });
           }, 600 + idx * 450);
           soloSimTimerRef.current.push(timer);
         });
       }
     },
-    [broadcastEvent, connectionMode, effectiveVotesRevealed, isSpectator, localSubjectId]
+    [broadcastEvent, clientId, connectionMode, effectiveVotesRevealed, isSpectator, localSubjectId]
   );
 
   const finalizeVotingAndReveal = useCallback(() => {
@@ -2837,6 +2895,9 @@ export function useMultiplayerGame() {
       setVotingCountdown(null);
       if (isHostRef.current) {
         audioEngine.playUiConfirm();
+        setVotes({});
+        votesRef.current = {};
+        setVotesRevealed(false);
         setVotingOpen(true);
         setVotingTimeLeft(30);
         setResolveCountdown(null);

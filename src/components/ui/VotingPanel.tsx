@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Check, Clock, Lock, X } from 'lucide-react';
 import { SUBJECT_IDS, getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
@@ -32,6 +33,14 @@ export function VotingPanel({
   onCastVote,
   onClose,
 }: VotingPanelProps) {
+  const [pendingTarget, setPendingTarget] = useState<SubjectId | null>(null);
+
+  useEffect(() => {
+    if (!open || votesRevealed) {
+      setPendingTarget(null);
+    }
+  }, [open, votesRevealed]);
+
   if (!open) return null;
 
   const myVote = votes[localSubjectId];
@@ -110,26 +119,31 @@ export function VotingPanel({
             const shortCode = subjectId.replace('SUBJECT-', 'S-');
 
             const voters = getVotersFor(subjectId);
-            const isSelected = myVote === subjectId;
+            const isSelected = myVote ? myVote === subjectId : pendingTarget === subjectId;
             const isSelf = subjectId === localSubjectId;
             const isElim = eliminatedSubjectIds.includes(subjectId);
             const hasLocked = Boolean(votes[subjectId]);
+            const canSelect =
+              !isElim && !isSelf && !isSpectator && !votesRevealed && !myVote;
 
             return (
               <button
                 key={subjectId}
                 type="button"
-                disabled={isElim || isSpectator || votesRevealed}
+                disabled={!canSelect}
                 onClick={() => {
-                  audioEngine.playUiConfirm();
-                  onCastVote(subjectId);
+                  if (!canSelect) return;
+                  audioEngine.playUiClick();
+                  setPendingTarget(subjectId);
                 }}
                 className={`group relative w-full text-left p-3 sm:p-4 rounded-xl sm:rounded-2xl border transition-all duration-200 disabled:cursor-not-allowed ${
                   isElim
                     ? 'opacity-45 border-white/5 bg-white/[0.02]'
                     : isSelected
                       ? 'border-rose-400/80 bg-rose-500/15 ring-1 ring-rose-400/35 shadow-[0_8px_28px_rgba(244,63,94,0.18)]'
-                      : 'border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.07]'
+                      : isSelf
+                        ? 'opacity-75 border-white/10 bg-white/[0.03]'
+                        : 'border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.07]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2.5 sm:gap-3">
@@ -173,7 +187,7 @@ export function VotingPanel({
                         )}
                         {!isElim && !votesRevealed && isSelected && (
                           <span className="text-[9px] font-semibold tracking-wider uppercase text-rose-300">
-                            YOUR PICK
+                            {myVote ? 'LOCKED PICK' : 'DIPILIH'}
                           </span>
                         )}
                       </div>
@@ -227,13 +241,25 @@ export function VotingPanel({
             <span className="text-xs font-medium text-amber-200 animate-pulse tabular-nums">
               Memproses hasil dalam {resolveCountdown ?? 3}s...
             </span>
+          ) : !isSpectator && !myVote && pendingTarget ? (
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.playUiConfirm();
+                onCastVote(pendingTarget);
+                setPendingTarget(null);
+              }}
+              className="px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_6px_20px_rgba(220,38,38,0.4)] transition-all cursor-pointer"
+            >
+              Kunci Vote · {getDisplayName(pendingTarget)}
+            </button>
           ) : (
             <span className="text-xs text-neutral-400">
               {isSpectator
                 ? 'Memantau hasil voting...'
                 : myVote
-                  ? 'Pilihan terkunci · Menunggu pemain lain...'
-                  : 'Pilih target sebelum waktu habis'}
+                  ? `Terkunci: ${getDisplayName(myVote)} · Menunggu lainnya...`
+                  : 'Ketuk nama target lalu konfirmasi'}
             </span>
           )}
         </div>
