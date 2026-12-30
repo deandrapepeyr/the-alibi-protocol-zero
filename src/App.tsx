@@ -21,6 +21,7 @@ import { VotingPanel } from './components/ui/VotingPanel';
 import { isSceneCase } from './config/cases';
 import { useGlobalPresence } from './hooks/useGlobalPresence';
 import { useMultiplayerGame } from './hooks/useMultiplayerGame';
+import { usePublicRooms } from './hooks/usePublicRooms';
 import { audioEngine } from './lib/audioEngine';
 import { BunkerScene } from './scene/BunkerScene';
 import { MobileLobbyInput } from './scene/LobbyCharacterController';
@@ -132,6 +133,8 @@ export function App() {
     setTurnTimerPreset,
     enableJokerRole,
     setEnableJokerRole,
+    isPublicRoom,
+    setIsPublicRoom,
     createRoom,
     joinRoom,
     leaveRoom,
@@ -200,6 +203,16 @@ export function App() {
   } = useMultiplayerGame();
 
   const currentLocalNickname = roomCode ? getDisplayName(localSubjectId) : 'Guest';
+
+  const publicRooms = usePublicRooms({
+    roomCode,
+    sceneMode,
+    isHost,
+    isPublicRoom,
+    hostName: currentLocalNickname,
+    playerCount: lobbyPlayers.length,
+    selectedCategory,
+  });
 
   // Smooth 1.5s crossfade between Outdoor Rooftop Lobby ambience & Penthouse Discussion ambience
   useEffect(() => {
@@ -302,6 +315,9 @@ export function App() {
           onSelectTurnTimerPreset={setTurnTimerPreset}
           enableJokerRole={enableJokerRole}
           onToggleJokerRole={setEnableJokerRole}
+          isPublicRoom={isPublicRoom}
+          onTogglePublicRoom={setIsPublicRoom}
+          publicRooms={publicRooms}
           onCreateRoom={createRoom}
           onJoinRoom={joinRoom}
           onLeaveRoom={leaveRoom}

@@ -4,7 +4,10 @@ import {
   BookOpen,
   Check,
   Copy,
+  Globe,
   HelpCircle,
+  Lock,
+  Pencil,
   Play,
   Plus,
   Radio,
@@ -18,6 +21,7 @@ import {
   getSaboteurCount,
   getTurnDurationSeconds,
 } from '../../config/subjects';
+import { PublicRoomInfo } from '../../hooks/usePublicRooms';
 import { audioEngine } from '../../lib/audioEngine';
 import { ConnectionMode, LobbyPlayer, SubjectId } from '../../types/game';
 
@@ -35,6 +39,9 @@ interface LobbyOverlayProps {
   onSelectTurnTimerPreset: (preset: TurnTimerPreset) => void;
   enableJokerRole: boolean;
   onToggleJokerRole: (enabled: boolean) => void;
+  isPublicRoom: boolean;
+  onTogglePublicRoom: (isPublic: boolean) => void;
+  publicRooms: PublicRoomInfo[];
   onCreateRoom: (nickname: string) => void;
   onJoinRoom: (code: string, nickname: string) => void;
   onLeaveRoom: () => void;
@@ -84,6 +91,9 @@ export function LobbyOverlay({
   onSelectTurnTimerPreset,
   enableJokerRole,
   onToggleJokerRole,
+  isPublicRoom,
+  onTogglePublicRoom,
+  publicRooms,
   onCreateRoom,
   onJoinRoom,
   onLeaveRoom,
@@ -92,6 +102,10 @@ export function LobbyOverlay({
   onSecretAdminTrigger,
 }: LobbyOverlayProps) {
   const [nickname, setNickname] = useState<string>(() => loadSavedNickname());
+  const [isEditingNickname, setIsEditingNickname] = useState<boolean>(
+    () => loadSavedNickname().trim().length === 0
+  );
+  const [publicListOpen, setPublicListOpen] = useState<boolean>(false);
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [settingsExpanded, setSettingsExpanded] = useState(false);
@@ -105,6 +119,19 @@ export function LobbyOverlay({
     } catch {
       // ignore storage errors
     }
+  };
+
+  const handleSaveNickname = () => {
+    const trimmed = nickname.trim();
+    if (!trimmed) return;
+    audioEngine.playUiConfirm();
+    setNickname(trimmed);
+    try {
+      localStorage.setItem(SAVED_NICKNAME_KEY, trimmed);
+    } catch {
+      // ignore storage errors
+    }
+    setIsEditingNickname(false);
   };
 
   const handleTitleTap = () => {
@@ -163,29 +190,95 @@ export function LobbyOverlay({
           </div>
 
           <div className="space-y-3">
-            {/* Single Clean Nickname Input (auto-saved in localStorage) */}
-            <input
-              type="text"
-              maxLength={18}
-              value={nickname}
-              onChange={(e) => handleNicknameChange(e.target.value)}
-              placeholder="Nickname"
-              className="w-full px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl text-sm bg-white/[0.06] border border-white/10 text-white placeholder-neutral-400 focus:outline-none focus:border-amber-400/60 focus:bg-white/[0.09] transition-colors"
-            />
+            {/* Saved Nickname Pill + Edit Button (or Input + Save when editing/empty) */}
+            {!isEditingNickname && nickname.trim().length > 0 ? (
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-7 h-7 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center justify-center shrink-0">
+                    {nickname.trim().charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-[9px] font-medium tracking-wider text-neutral-400 uppercase leading-none">
+                      Nickname
+                    </span>
+                    <span className="block text-sm font-semibold text-white truncate mt-0.5">
+                      {nickname.trim()}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playUiClick();
+                    setIsEditingNickname(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white/[0.07] border border-white/10 text-neutral-200 hover:bg-white/[0.15] hover:text-white transition-colors shrink-0 cursor-pointer"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>Edit</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-stretch gap-2">
+                <input
+                  type="text"
+                  maxLength={18}
+                  value={nickname}
+                  onChange={(e) => handleNicknameChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveNickname();
+                    }
+                  }}
+                  placeholder="Isi Nickname"
+                  className="min-w-0 flex-1 px-3.5 py-2.5 rounded-xl text-sm bg-white/[0.06] border border-white/10 text-white placeholder-neutral-400 focus:outline-none focus:border-amber-400/60 focus:bg-white/[0.09] transition-colors"
+                />
+                <button
+                  type="button"
+                  disabled={nickname.trim().length === 0}
+                  onClick={handleSaveNickname}
+                  className="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-white/[0.1] border border-white/15 text-amber-200 hover:bg-white/[0.18] disabled:opacity-35 transition-colors cursor-pointer"
+                >
+                  Save
+                </button>
+              </div>
+            )}
 
-            {/* Primary CREATE ROOM CTA */}
-            <button
-              type="button"
-              disabled={isJoining}
-              onClick={() => {
-                audioEngine.playUiConfirm();
-                onCreateRoom(nickname);
-              }}
-              className="w-full flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.32)] transition-all disabled:opacity-50"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{isJoining ? 'Creating...' : 'CREATE ROOM'}</span>
-            </button>
+            {/* Primary CREATE ROOM CTA + Public/Private Quick Pill */}
+            <div className="flex items-stretch gap-2">
+              <button
+                type="button"
+                disabled={isJoining}
+                onClick={() => {
+                  audioEngine.playUiConfirm();
+                  if (nickname.trim().length > 0) setIsEditingNickname(false);
+                  onCreateRoom(nickname);
+                }}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.32)] transition-all disabled:opacity-50 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{isJoining ? 'Creating...' : 'CREATE ROOM'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !isPublicRoom;
+                  audioEngine.playUiToggle(next);
+                  onTogglePublicRoom(next);
+                }}
+                title={isPublicRoom ? 'Room Public (muncul di daftar)' : 'Room Private (hanya via kode)'}
+                className={`shrink-0 px-3 rounded-xl border text-[10px] font-bold tracking-wider uppercase flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                  isPublicRoom
+                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                    : 'border-white/12 bg-white/[0.05] text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                {isPublicRoom ? <Globe className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                <span>{isPublicRoom ? 'PUBLIC' : 'PRIVATE'}</span>
+              </button>
+            </div>
 
             {/* Compact 1-Row Join Form */}
             <form onSubmit={handleJoinSubmit} className="flex items-stretch gap-2 pt-0.5">
@@ -201,11 +294,85 @@ export function LobbyOverlay({
               <button
                 type="submit"
                 disabled={isJoining || joinCode.length !== 4}
-                className="shrink-0 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase border border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:border-amber-300 transition-all disabled:opacity-35"
+                className="shrink-0 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase border border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:border-amber-300 transition-all disabled:opacity-35 cursor-pointer"
               >
                 JOIN
               </button>
             </form>
+
+            {/* Live Public Rooms Browser */}
+            {connectionMode === 'realtime' && (
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !publicListOpen;
+                    audioEngine.playUiToggle(next);
+                    setPublicListOpen(next);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-neutral-200 hover:bg-white/[0.05] transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Public Rooms</span>
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                      publicRooms.length > 0
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+                        : 'bg-white/[0.06] text-neutral-400'
+                    }`}
+                  >
+                    {publicRooms.length} aktif
+                  </span>
+                </button>
+
+                {(publicListOpen || publicRooms.length > 0) && (
+                  <div className="border-t border-white/[0.08] max-h-36 overflow-y-auto terminal-scroll divide-y divide-white/[0.06]">
+                    {publicRooms.length === 0 ? (
+                      <p className="px-3 py-2.5 text-[11px] text-neutral-500 text-center">
+                        Belum ada room public yang menunggu. Buat room baru!
+                      </p>
+                    ) : (
+                      publicRooms.map((room) => (
+                        <div
+                          key={room.roomCode}
+                          className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-white/[0.04] transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-white truncate">
+                                {room.hostName}
+                              </span>
+                              <span className="font-mono text-[10px] text-amber-300/90">
+                                #{room.roomCode}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-neutral-400 flex items-center gap-1.5">
+                              <span>{room.playerCount}/{room.maxPlayers} pemain</span>
+                              <span>·</span>
+                              <span className="truncate">{CATEGORY_LABELS[room.category]}</span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isJoining}
+                            onClick={() => {
+                              audioEngine.playUiConfirm();
+                              if (nickname.trim().length > 0) setIsEditingNickname(false);
+                              onJoinRoom(room.roomCode, nickname);
+                            }}
+                            className="shrink-0 px-3 py-1 rounded-lg text-[10px] font-bold tracking-wider uppercase bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/35 transition-colors cursor-pointer"
+                          >
+                            JOIN
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {lobbyError && (
               <p className="text-xs text-red-300 bg-red-950/50 border border-red-500/35 rounded-lg px-3 py-2">
@@ -472,6 +639,26 @@ export function LobbyOverlay({
                       })}
                     </div>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isPublicRoom;
+                      audioEngine.playUiToggle(next);
+                      onTogglePublicRoom(next);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
+                      isPublicRoom
+                        ? 'border-emerald-400/55 bg-emerald-500/15 text-emerald-200'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-white/25'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      {isPublicRoom ? <Globe className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                      <span>Public Room</span>
+                    </span>
+                    <span className="font-bold">{isPublicRoom ? 'PUBLIC' : 'PRIVATE'}</span>
+                  </button>
 
                   <button
                     type="button"

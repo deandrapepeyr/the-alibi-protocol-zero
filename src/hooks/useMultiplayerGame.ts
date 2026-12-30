@@ -138,6 +138,7 @@ export function useMultiplayerGame() {
   const [selectedCategory, setSelectedCategory] = useState<WordCategory>('scene');
   const [turnTimerPreset, setTurnTimerPreset] = useState<TurnTimerPreset>(45);
   const [enableJokerRole, setEnableJokerRole] = useState<boolean>(false);
+  const [isPublicRoom, setIsPublicRoom] = useState<boolean>(true);
 
   // Secret Word Pair, Multi-Cycle, Multi-Saboteur, Joker & Elimination State
   const [activeCase, setActiveCase] = useState<WordPairCase>(WORD_PAIR_CASES[0]);
@@ -3194,6 +3195,8 @@ export function useMultiplayerGame() {
     setTurnTimerPreset,
     enableJokerRole,
     setEnableJokerRole,
+    isPublicRoom,
+    setIsPublicRoom,
     createRoom,
     joinRoom,
     leaveRoom,
