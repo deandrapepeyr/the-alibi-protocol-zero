@@ -192,8 +192,16 @@ export function HuntMap3D({
         </group>
       ))}
 
-      {/* Red Fire Extinguisher (APAR) mounted on left hallway wall */}
-      <group position={[-15.1, 0.9, -6.2]}>
+      {/* Red Fire Extinguisher (APAR) mounted in West-Mid Alcove (below Server Room) & East Hall bottom */}
+      <group position={[-22.8, 0.9, -4.6]}>
+        <mesh material={RED_PROP_MAT}>
+          <cylinderGeometry args={[0.12, 0.12, 0.62, 12]} />
+        </mesh>
+        <mesh position={[0, 0.36, 0]} material={DARK_METAL_MAT}>
+          <cylinderGeometry args={[0.04, 0.06, 0.12, 8]} />
+        </mesh>
+      </group>
+      <group position={[11.1, 0.9, 9.6]}>
         <mesh material={RED_PROP_MAT}>
           <cylinderGeometry args={[0.12, 0.12, 0.62, 12]} />
         </mesh>

@@ -9,15 +9,15 @@ import {
 } from './types';
 
 /**
- * MAP: CIKUNIR TECH OFFICE (54m × 38m)
- * Full 360° Ring Corridor surrounding the Central Glass Meeting Room,
- * connecting all 6 office rooms with wide doorways & Impostor Vents:
+ * EXACT LAYOUT MATCH OF "MAP: CIKUNIR TECH OFFICE":
  *
- *  [ SERVER ROOM ] === [ NORTH CORRIDOR ] === [ RUANG OWNER ]
- *       |                     |                      |
- *  [ WEST CORRIDOR ] == [ MEETING ROOM ] == [ EAST CORRIDOR ]
- *       |                     |                      |
- *  [  WORKSHOP  ] ==== [ PANTRY/KANTIN ] === [  MAIN OFFICE ]
+ *  [ SERVER ROOM ]    ==== [ NORTH HALL ] ====    [ RUANG OWNER ]
+ *        |            |                      |           |
+ *  [ WEST ALCOVE ] ---+-[W] [ MEETING ROOM ] [E]-+       | (double door)
+ *                     |  |   (solid walls,   |   |       |
+ *                     |  |   W & E doors)    |   +--- [ MAIN OFFICE ]
+ *  [ WORKSHOP ] ------+-[W]                  [E]-+
+ *                     +--- [ PANTRY / KANTIN ] --+
  */
 export const HUNT_ROOMS: HuntRoomDef[] = [
   {
@@ -26,7 +26,7 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     shortName: 'MEETING',
     minX: -9.5,
     maxX: 9.5,
-    minZ: -8.5,
+    minZ: -8.0,
     maxZ: 6.5,
     accentColor: '#38bdf8',
     floorColor: '#5c728a',
@@ -36,9 +36,9 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     name: 'Server Room',
     shortName: 'SERVER',
     minX: -26,
-    maxX: -15.5,
+    maxX: -15.8,
     minZ: -17.5,
-    maxZ: -4.5,
+    maxZ: -5.2,
     accentColor: '#38bdf8',
     floorColor: '#3e4756',
   },
@@ -47,8 +47,8 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     name: 'Workshop & CCTV',
     shortName: 'WORKSHOP',
     minX: -26,
-    maxX: -15.5,
-    minZ: 3.5,
+    maxX: -15.8,
+    minZ: 2.5,
     maxZ: 16.5,
     accentColor: '#fb923c',
     floorColor: '#6b7280',
@@ -68,10 +68,10 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     id: 'owner',
     name: 'Ruang Owner',
     shortName: 'OWNER',
-    minX: 15.5,
+    minX: 15.8,
     maxX: 26,
     minZ: -17.5,
-    maxZ: -6.5,
+    maxZ: -7.5,
     accentColor: '#fbbf24',
     floorColor: '#926b49',
   },
@@ -79,16 +79,16 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     id: 'office',
     name: 'Main Office',
     shortName: 'OFFICE',
-    minX: 15.5,
+    minX: 15.8,
     maxX: 26,
-    minZ: -3.5,
-    maxZ: 16.5,
+    minZ: -5.2,
+    maxZ: 15.0,
     accentColor: '#60a5fa',
     floorColor: '#667c94',
   },
 ];
 
-/** Continuous 360° Ring Corridor floors surrounding Meeting Room (zero dead ends in hallway) */
+/** Exact Corridors matching the uploaded Cikunir Tech Office image */
 export const HUNT_CORRIDORS: ReadonlyArray<{
   id: string;
   minX: number;
@@ -97,108 +97,118 @@ export const HUNT_CORRIDORS: ReadonlyArray<{
   maxZ: number;
   color: string;
 }> = [
-  // North Hall (top straight corridor connecting left and right wings)
-  { id: 'cor-north', minX: -15.5, maxX: 15.5, minZ: -14.5, maxZ: -9.5, color: '#9aa6b5' },
-  // West Hall (vertical corridor on the left separating Server & Workshop from center)
-  { id: 'cor-west', minX: -15.5, maxX: -10.5, minZ: -9.5, maxZ: 16.5, color: '#9aa6b5' },
-  // East Hall (vertical corridor on the right separating Ruang Owner & Main Office from center)
-  { id: 'cor-east', minX: 10.5, maxX: 15.5, minZ: -9.5, maxZ: 16.5, color: '#9aa6b5' },
+  // North Hall (top straight hallway connecting West Hall & East Hall, plus Ruang Owner West entrance)
+  { id: 'cor-north', minX: -15.8, maxX: 15.8, minZ: -14.5, maxZ: -9.5, color: '#9aa6b5' },
+  // West Hall (vertical corridor between Server/Workshop wing and Meeting Room down to Pantry)
+  { id: 'cor-west', minX: -15.8, maxX: -10.5, minZ: -9.5, maxZ: 16.5, color: '#9aa6b5' },
+  // East Hall (vertical corridor between Meeting Room and Main Office down to Pantry)
+  { id: 'cor-east', minX: 10.5, maxX: 15.8, minZ: -9.5, maxZ: 16.5, color: '#9aa6b5' },
+  // West-Mid Alcove directly below Server Room leading right (->) into West Hall
+  { id: 'cor-server-exit', minX: -24.5, maxX: -15.8, minZ: -5.2, maxZ: 0.2, color: '#9aa6b5' },
+  // Short Double-Door Connector between Ruang Owner (South) and Main Office (North)
+  { id: 'cor-owner-office', minX: 18.8, maxX: 22.8, minZ: -7.5, maxZ: -5.2, color: '#9aa6b5' },
 ];
 
-const W = 0.3; // Wall half-thickness (0.6m crisp office walls)
+const W = 0.3; // Wall half-thickness
 
 /**
- * Strict Blueprint Rules — Wall, Door & Corridor Connectivity:
- * - Outer Corridor Loop: continuous 360° loop around Meeting Room (North, West, East, Pantry South Bridge)
- * - Meeting Room: 2 doors (West & East only; North/South glass only)
- * - Server Room: 1 door (East wall -> West Hall; connected to Workshop via Vent only)
- * - Workshop: 2 doors (North-East -> West Hall, East/South-East -> Pantry side)
- * - Pantry / Kantin: 2 wide doors (West -> West Hall, East -> East Hall)
- * - Ruang Owner / Direksi: 1 door ONLY (South-West corner -> East/North Hall intersection, Dead End)
- * - Main Office: 2 doors (North-West -> East Hall, South-West -> East Hall near Pantry)
+ * Exact Wall & Doorway Map matching the uploaded "MAP: CIKUNIR TECH OFFICE" image:
+ * - Meeting Room: SOLID curved-style North & South walls (NO transparent glass to hallway!),
+ *   2 doorways on West & East into West Hall & East Hall.
+ * - Server Room: 1 doorway on SOUTH wall -> West-Mid Alcove -> East into West Hall.
+ * - Workshop: 1 doorway on EAST-BOTTOM wall -> West Hall (opposite Pantry West door).
+ * - Pantry / Kantin: 2 wide doors on West & East connecting West Hall <-> East Hall.
+ * - Ruang Owner: West doorway -> North/East Hall corner + South double-door -> Main Office.
+ * - Main Office: West doorway -> East Hall (mid-upper, near photocopier) + North double-door -> Ruang Owner.
  */
 export const HUNT_WALLS: HuntWallAabb[] = [
   // ================= OUTER PERIMETER =================
-  // North Hall outer wall
-  { id: 'out-n-cor', minX: -15.5, maxX: 15.5, minZ: -14.5 - W, maxZ: -14.5 + W },
-  // Server Room outer walls (-26..-15.5, -17.5..-4.5)
-  { id: 'out-sr-n', minX: -26 - W, maxX: -15.5 + W, minZ: -17.5 - W, maxZ: -17.5 + W },
-  { id: 'out-sr-w', minX: -26 - W, maxX: -26 + W, minZ: -17.5, maxZ: -4.5 + W },
-  { id: 'out-sr-e-top', minX: -15.5 - W, maxX: -15.5 + W, minZ: -17.5, maxZ: -14.5 },
-  // Solid West Hall outer gap between Server Room (-4.5) and Workshop (3.5)
-  { id: 'out-wh-mid', minX: -15.5 - W, maxX: -15.5 + W, minZ: -4.5, maxZ: 3.5 },
-  // Workshop outer walls (-26..-15.5, 3.5..16.5)
-  { id: 'out-ws-w', minX: -26 - W, maxX: -26 + W, minZ: 3.5 - W, maxZ: 16.5 + W },
-  { id: 'out-ws-s', minX: -26 - W, maxX: -15.5 + W, minZ: 16.5 - W, maxZ: 16.5 + W },
-  // South bottom wall (West Hall + Pantry + East Hall: -15.5..15.5, z=16.5)
-  { id: 'out-s-main', minX: -15.5, maxX: 15.5, minZ: 16.5 - W, maxZ: 16.5 + W },
-  // Ruang Owner outer walls (15.5..26, -17.5..-6.5 — single dead-end doorway!)
-  { id: 'out-ow-n', minX: 15.5 - W, maxX: 26 + W, minZ: -17.5 - W, maxZ: -17.5 + W },
-  { id: 'out-ow-e', minX: 26 - W, maxX: 26 + W, minZ: -17.5, maxZ: -6.5 + W },
-  { id: 'out-ow-w-top', minX: 15.5 - W, maxX: 15.5 + W, minZ: -17.5, maxZ: -10.4 },
-  // Solid East Hall outer gap between Ruang Owner (-6.5) and Main Office (-3.5)
-  { id: 'out-eh-mid', minX: 15.5 - W, maxX: 15.5 + W, minZ: -6.5, maxZ: -3.5 },
-  // Main Office outer walls (15.5..26, -3.5..16.5)
-  { id: 'out-of-e', minX: 26 - W, maxX: 26 + W, minZ: -3.5 - W, maxZ: 16.5 + W },
-  { id: 'out-of-s', minX: 15.5 - W, maxX: 26 + W, minZ: 16.5 - W, maxZ: 16.5 + W },
+  // North Hall top wall
+  { id: 'out-n-cor', minX: -15.8, maxX: 15.8, minZ: -14.5 - W, maxZ: -14.5 + W },
+  // Server Room outer walls (-26..-15.8, -17.5..-5.2)
+  { id: 'out-sr-n', minX: -26 - W, maxX: -15.8 + W, minZ: -17.5 - W, maxZ: -17.5 + W },
+  { id: 'out-sr-w', minX: -26 - W, maxX: -26 + W, minZ: -17.5, maxZ: -5.2 + W },
+  // Solid East wall of Server Room (NO direct door into North Hall — matches image!)
+  { id: 'out-sr-e-solid', minX: -15.8 - W, maxX: -15.8 + W, minZ: -17.5, maxZ: -5.2 },
+  // West-Mid Alcove outer left & bottom walls (-24.5..-15.8, -5.2..0.2)
+  { id: 'out-alc-w', minX: -24.5 - W, maxX: -24.5 + W, minZ: -5.2, maxZ: 0.2 + W },
+  { id: 'out-alc-s', minX: -24.5 - W, maxX: -15.8 + W, minZ: 0.2 - W, maxZ: 0.2 + W },
+  // Gap between West-Mid Alcove (z=0.2) and Workshop (z=2.5)
+  { id: 'out-wh-gap', minX: -15.8 - W, maxX: -15.8 + W, minZ: 0.2, maxZ: 2.5 },
+  // Workshop outer walls (-26..-15.8, 2.5..16.5)
+  { id: 'out-ws-n', minX: -26 - W, maxX: -15.8 + W, minZ: 2.5 - W, maxZ: 2.5 + W },
+  { id: 'out-ws-w', minX: -26 - W, maxX: -26 + W, minZ: 2.5, maxZ: 16.5 + W },
+  { id: 'out-ws-s', minX: -26 - W, maxX: -15.8 + W, minZ: 16.5 - W, maxZ: 16.5 + W },
+  // South bottom perimeter wall (West Hall + Pantry + East Hall)
+  { id: 'out-s-main', minX: -15.8, maxX: 15.8, minZ: 16.5 - W, maxZ: 16.5 + W },
+  // Ruang Owner outer walls (15.8..26, -17.5..-7.5)
+  { id: 'out-ow-n', minX: 15.8 - W, maxX: 26 + W, minZ: -17.5 - W, maxZ: -17.5 + W },
+  { id: 'out-ow-e', minX: 26 - W, maxX: 26 + W, minZ: -17.5, maxZ: -7.5 + W },
+  { id: 'out-ow-w-top', minX: 15.8 - W, maxX: 15.8 + W, minZ: -17.5, maxZ: -13.6 },
+  // Connector corridor side walls between Ruang Owner (-7.5) and Main Office (-5.2)
+  { id: 'con-oo-l', minX: 18.8 - W, maxX: 18.8 + W, minZ: -7.5, maxZ: -5.2 },
+  { id: 'con-oo-r', minX: 22.8 - W, maxX: 22.8 + W, minZ: -7.5, maxZ: -5.2 },
+  // East Hall outer wall between Ruang Owner (-7.5) and Main Office (-5.2)
+  { id: 'out-eh-gap', minX: 15.8 - W, maxX: 15.8 + W, minZ: -7.5, maxZ: -5.2 },
+  // Main Office outer walls (15.8..26, -5.2..15.0)
+  { id: 'out-of-e', minX: 26 - W, maxX: 26 + W, minZ: -5.2 - W, maxZ: 15.0 + W },
+  { id: 'out-of-s', minX: 15.8 - W, maxX: 26 + W, minZ: 15.0 - W, maxZ: 15.0 + W },
+  { id: 'out-eh-bot-e', minX: 15.8 - W, maxX: 15.8 + W, minZ: 15.0, maxZ: 16.5 },
 
-  // ================= CENTRAL MEETING ROOM (2 Doors: West & East; North/South Glass Only) =================
-  { id: 'mr-n-glass', minX: -9.5, maxX: 9.5, minZ: -8.5 - W, maxZ: -8.5 + W, isGlass: true },
-  { id: 'mr-s-wall', minX: -10.5, maxX: 10.5, minZ: 6.5 - W, maxZ: 8.5 + W },
-  // West sliding doorway (z: -2.5..1.8)
-  { id: 'mr-w-t', minX: -10.5, maxX: -9.5 + W, minZ: -9.5, maxZ: -2.5 },
+  // ================= CENTRAL MEETING ROOM (SOLID North & South walls — NO see-through glass!) =================
+  { id: 'mr-n-solid', minX: -10.5, maxX: 10.5, minZ: -9.5, maxZ: -8.0 + W },
+  { id: 'mr-s-solid', minX: -10.5, maxX: 10.5, minZ: 6.5 - W, maxZ: 8.5 + W },
+  // West wall of Meeting Room (Doorway z: -2.4..1.8)
+  { id: 'mr-w-t', minX: -10.5, maxX: -9.5 + W, minZ: -8.0, maxZ: -2.4 },
   { id: 'mr-w-b', minX: -10.5, maxX: -9.5 + W, minZ: 1.8, maxZ: 6.5 },
-  // East sliding doorway (z: -2.5..1.8)
-  { id: 'mr-e-t', minX: 9.5 - W, maxX: 10.5, minZ: -9.5, maxZ: -2.5 },
+  // East wall of Meeting Room (Doorway z: -2.4..1.8)
+  { id: 'mr-e-t', minX: 9.5 - W, maxX: 10.5, minZ: -8.0, maxZ: -2.4 },
   { id: 'mr-e-b', minX: 9.5 - W, maxX: 10.5, minZ: 1.8, maxZ: 6.5 },
 
-  // ================= SERVER ROOM (1 Door: East -> West Hall; Solid South Wall) =================
-  // East doorway z: -13.8..-9.8
-  { id: 'sr-e-bot', minX: -15.5 - W, maxX: -15.5 + W, minZ: -9.8, maxZ: -4.5 },
-  // Solid South wall (no walking doorway to Workshop — Vent only!)
-  { id: 'sr-s-solid', minX: -26, maxX: -15.5, minZ: -4.5 - W, maxZ: -4.5 + W },
+  // ================= SERVER ROOM SOUTH DOORWAY (into West-Mid Alcove) =================
+  // Doorway x: -22.2..-18.6 (matches image!)
+  { id: 'sr-s-l', minX: -26, maxX: -22.2, minZ: -5.2 - W, maxZ: -5.2 + W },
+  { id: 'sr-s-r', minX: -18.6, maxX: -15.8, minZ: -5.2 - W, maxZ: -5.2 + W },
 
-  // ================= WORKSHOP (2 Doors: North-East -> West Hall & South-East -> Pantry side) =================
-  // Solid North wall
-  { id: 'ws-n-solid', minX: -26, maxX: -15.5, minZ: 3.5 - W, maxZ: 3.5 + W },
-  // Door 1 (North-East: z 4.6..7.6) & Door 2 (South-East near Pantry: z 11.8..15.0)
-  { id: 'ws-e-top', minX: -15.5 - W, maxX: -15.5 + W, minZ: 3.5, maxZ: 4.6 },
-  { id: 'ws-e-mid', minX: -15.5 - W, maxX: -15.5 + W, minZ: 7.6, maxZ: 11.8 },
-  { id: 'ws-e-bot', minX: -15.5 - W, maxX: -15.5 + W, minZ: 15.0, maxZ: 16.5 },
+  // ================= WORKSHOP EAST DOORWAY (bottom-right of Workshop -> West Hall) =================
+  // Doorway z: 9.8..13.8 (opposite Pantry West door!)
+  { id: 'ws-e-top', minX: -15.8 - W, maxX: -15.8 + W, minZ: 2.5, maxZ: 9.8 },
+  { id: 'ws-e-bot', minX: -15.8 - W, maxX: -15.8 + W, minZ: 13.8, maxZ: 16.5 },
 
-  // ================= PANTRY / KANTIN (2 Wide Doors: West & East South Bridge) =================
-  { id: 'pt-w-t', minX: -10.5 - W, maxX: -10.5 + W, minZ: 8.5, maxZ: 10.2 },
-  { id: 'pt-w-b', minX: -10.5 - W, maxX: -10.5 + W, minZ: 14.6, maxZ: 16.5 },
-  { id: 'pt-e-t', minX: 10.5 - W, maxX: 10.5 + W, minZ: 8.5, maxZ: 10.2 },
-  { id: 'pt-e-b', minX: 10.5 - W, maxX: 10.5 + W, minZ: 14.6, maxZ: 16.5 },
+  // ================= PANTRY / KANTIN (West & East Wide Doorways) =================
+  { id: 'pt-w-t', minX: -10.5 - W, maxX: -10.5 + W, minZ: 8.5, maxZ: 10.0 },
+  { id: 'pt-w-b', minX: -10.5 - W, maxX: -10.5 + W, minZ: 14.4, maxZ: 16.5 },
+  { id: 'pt-e-t', minX: 10.5 - W, maxX: 10.5 + W, minZ: 8.5, maxZ: 10.0 },
+  { id: 'pt-e-b', minX: 10.5 - W, maxX: 10.5 + W, minZ: 14.4, maxZ: 16.5 },
 
-  // ================= RUANG OWNER / DIREKSI (1 Door ONLY: South-West Corner -> East/North Hall) =================
-  // Single South-West doorway: z -10.4..-7.2
-  { id: 'ow-w-bot', minX: 15.5 - W, maxX: 15.5 + W, minZ: -7.2, maxZ: -6.5 },
-  // Solid South wall (Dead End!)
-  { id: 'ow-s-solid', minX: 15.5, maxX: 26, minZ: -6.5 - W, maxZ: -6.5 + W },
+  // ================= RUANG OWNER / DIREKSI (West door to North Hall + South double-door to Main Office) =================
+  // West doorway z: -13.6..-9.8
+  { id: 'ow-w-bot', minX: 15.8 - W, maxX: 15.8 + W, minZ: -9.8, maxZ: -7.5 },
+  // South wall with double-door opening x: 18.8..22.8
+  { id: 'ow-s-l', minX: 15.8, maxX: 18.8, minZ: -7.5 - W, maxZ: -7.5 + W },
+  { id: 'ow-s-r', minX: 22.8, maxX: 26, minZ: -7.5 - W, maxZ: -7.5 + W },
 
-  // ================= MAIN OFFICE (2 Doors: North-West -> East Hall & South-West -> Pantry side) =================
-  // Solid North wall
-  { id: 'of-n-solid', minX: 15.5, maxX: 26, minZ: -3.5 - W, maxZ: -3.5 + W },
-  // Door 1 (North-West: z -2.2..1.2) & Door 2 (South-West near Pantry: z 11.4..14.8)
-  { id: 'of-w-top', minX: 15.5 - W, maxX: 15.5 + W, minZ: -3.5, maxZ: -2.2 },
-  { id: 'of-w-mid', minX: 15.5 - W, maxX: 15.5 + W, minZ: 1.2, maxZ: 11.4 },
-  { id: 'of-w-bot', minX: 15.5 - W, maxX: 15.5 + W, minZ: 14.8, maxZ: 16.5 },
+  // ================= MAIN OFFICE (North double-door to Ruang Owner + West door to East Hall) =================
+  // North wall with double-door opening x: 18.8..22.8
+  { id: 'of-n-l', minX: 15.8, maxX: 18.8, minZ: -5.2 - W, maxZ: -5.2 + W },
+  { id: 'of-n-r', minX: 22.8, maxX: 26, minZ: -5.2 - W, maxZ: -5.2 + W },
+  // West doorway facing East Hall (mid-upper, near photocopier, z: -2.4..2.0)
+  { id: 'of-w-top', minX: 15.8 - W, maxX: 15.8 + W, minZ: -5.2, maxZ: -2.4 },
+  { id: 'of-w-bot', minX: 15.8 - W, maxX: 15.8 + W, minZ: 2.0, maxZ: 15.0 },
 ];
 
-/** Circular obstacles (Central Meeting Table) */
+/** Circular obstacle: Central Meeting Table */
 export const HUNT_CIRCLE_COLLIDERS: ReadonlyArray<{
   id: string;
   x: number;
   z: number;
   radius: number;
-}> = [{ id: 'meeting-table', x: 0, z: -1.0, radius: 2.35 }];
+}> = [{ id: 'meeting-table', x: 0, z: -0.8, radius: 2.35 }];
 
 /** Emergency Meeting Button position (center of Meeting Room) */
 export const HUNT_EMERGENCY_BUTTON = {
   x: 0,
-  z: -1.0,
+  z: -0.8,
   interactRadius: 3.6,
 };
 
@@ -218,8 +228,8 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'workshop',
     title: 'Kalibrasi Drone Workshop',
     type: 'calibrate',
-    x: -24.2,
-    z: 14.5,
+    x: -24.0,
+    z: 14.8,
     rotY: Math.PI / 2,
   },
   {
@@ -246,7 +256,7 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     title: 'Sambung Kabel Kubikel',
     type: 'wires',
     x: 24.2,
-    z: 14.2,
+    z: 13.2,
     rotY: -Math.PI / 2,
   },
 ];
@@ -258,7 +268,7 @@ export const HUNT_SABOTAGE_STATIONS: HuntSabotageStation[] = [
     type: 'lights',
     roomId: 'workshop',
     label: 'Panel Listrik Workshop',
-    x: -17.2,
+    x: -17.5,
     z: 15.0,
   },
   {
@@ -266,62 +276,59 @@ export const HUNT_SABOTAGE_STATIONS: HuntSabotageStation[] = [
     type: 'reactor',
     roomId: 'server',
     label: 'Pendingin Server Room',
-    x: -17.2,
+    x: -17.5,
     z: -15.8,
   },
 ];
 
 /**
- * 3 Strictly Paired Underground Vents (Impostor-only stealth travel):
- * (1) Server Room <-> Workshop
- * (2) Workshop <-> Ruang Owner (cross-map secret shortcut!)
- * (3) Pantry / Kantin <-> Main Office
+ * 3 Paired Underground Vents matching the exact floor vent positions in the image:
+ * (1) West-Mid Alcove (below Server) <-> North Hall Left
+ * (2) West Hall Bottom (left of Pantry) <-> East Hall Bottom (right of Pantry)
+ * (3) North Hall Right (near Owner) <-> West-Mid Alcove (shortcut loop)
  */
 export const HUNT_VENTS: HuntVent[] = [
-  // Pair 1: Server Room <-> Workshop
   {
-    id: 'vent-server',
-    label: 'Vent Server → Workshop',
-    x: -20.6,
-    z: -6.0,
-    targetVentId: 'vent-workshop-n',
+    id: 'vent-alcove',
+    label: 'Vent Server Alcove → North Hall Kiri',
+    x: -22.2,
+    z: -2.4,
+    targetVentId: 'vent-north-l',
   },
   {
-    id: 'vent-workshop-n',
-    label: 'Vent Workshop → Server',
-    x: -20.6,
-    z: 5.0,
-    targetVentId: 'vent-server',
-  },
-  // Pair 2: Workshop <-> Ruang Owner (cross-map shortcut!)
-  {
-    id: 'vent-workshop-s',
-    label: 'Vent Workshop → Ruang Owner',
-    x: -17.4,
-    z: 14.8,
-    targetVentId: 'vent-owner',
+    id: 'vent-north-l',
+    label: 'Vent North Hall Kiri → Server Alcove',
+    x: -7.2,
+    z: -12.0,
+    targetVentId: 'vent-alcove',
   },
   {
-    id: 'vent-owner',
-    label: 'Vent Ruang Owner → Workshop',
-    x: 24.0,
-    z: -8.0,
-    targetVentId: 'vent-workshop-s',
+    id: 'vent-west-bot',
+    label: 'Vent Pantry Kiri → Pantry Kanan',
+    x: -13.2,
+    z: 14.5,
+    targetVentId: 'vent-east-bot',
   },
-  // Pair 3: Pantry / Kantin <-> Main Office
   {
-    id: 'vent-pantry',
-    label: 'Vent Pantry → Main Office',
-    x: 8.6,
-    z: 15.0,
+    id: 'vent-east-bot',
+    label: 'Vent Pantry Kanan → Pantry Kiri',
+    x: 13.2,
+    z: 14.5,
+    targetVentId: 'vent-west-bot',
+  },
+  {
+    id: 'vent-north-r',
+    label: 'Vent North Hall Kanan → Main Office',
+    x: 7.2,
+    z: -12.0,
     targetVentId: 'vent-office',
   },
   {
     id: 'vent-office',
-    label: 'Vent Main Office → Pantry',
-    x: 17.4,
-    z: 14.8,
-    targetVentId: 'vent-pantry',
+    label: 'Vent Main Office → North Hall Kanan',
+    x: 18.0,
+    z: 13.2,
+    targetVentId: 'vent-north-r',
   },
 ];
 
@@ -336,7 +343,7 @@ export function getHuntSpawnPoint(index: number, total: number): [number, number
   const count = Math.max(1, total);
   const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
   const r = 3.8;
-  return [Math.cos(angle) * r, -1.0 + Math.sin(angle) * r];
+  return [Math.cos(angle) * r, -0.8 + Math.sin(angle) * r];
 }
 
 export function getRoomAtPosition(x: number, z: number): HuntRoomDef {
@@ -349,8 +356,8 @@ export function getRoomAtPosition(x: number, z: number): HuntRoomDef {
     id: 'meeting',
     name: 'Koridor Utama',
     shortName: 'KORIDOR',
-    minX: -15.5,
-    maxX: 15.5,
+    minX: -15.8,
+    maxX: 15.8,
     minZ: -14.5,
     maxZ: 16.5,
     accentColor: '#cbd5e1',
