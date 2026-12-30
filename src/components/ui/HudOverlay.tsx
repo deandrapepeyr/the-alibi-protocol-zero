@@ -198,7 +198,7 @@ export function HudOverlay({
                   Crew: <strong className="text-white">{endingOutcome.crewWord}</strong>
                 </span>
                 <span className="px-3 py-1 rounded-full bg-red-500/15 text-red-200 font-medium">
-                  Saboteur: <strong className="text-white">{endingOutcome.saboteurWord}</strong>
+                  Petunjuk Impostor: <strong className="text-white">{endingOutcome.saboteurWord}</strong>
                 </span>
               </div>
             </div>

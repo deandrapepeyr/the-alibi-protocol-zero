@@ -36,12 +36,60 @@ export function isSceneCase(wordPair: WordPairCase): boolean {
 }
 
 const DEFAULT_INTRO_TEXT =
-  'Satu kata rahasia telah dibagikan ke tiap kursi. Salah satu di antara kalian memegang kata berbeda. Uji alibi mereka sebelum malam berakhir.';
+  'Satu kata rahasia telah dibagikan ke tiap kursi. Impostor hanya tahu kategorinya tanpa tahu kata aslinya. Uji alibi mereka sebelum malam berakhir.';
 
 const SCENE_INTRO_TEXT =
-  'Satu scene rahasia telah dibagikan ke tiap kursi. Salah satu di antara kalian berada di situasi berbeda. Uji alibi mereka sebelum malam berakhir.';
+  'Satu scene rahasia telah dibagikan ke tiap kursi. Impostor hanya tahu lokasinya tanpa tahu kejadiannya. Uji alibi mereka sebelum malam berakhir.';
 
 const USED_CASES_STORAGE_KEY = 'alibi_used_case_ids_v2';
+const USED_WORDS_STORAGE_KEY = 'alibi_used_words_v1';
+const USED_EVENTS_STORAGE_KEY = 'alibi_used_events_v1';
+const USED_LOCATIONS_STORAGE_KEY = 'alibi_used_locations_v1';
+
+function loadStringListFromStorage(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStringListToStorage(key: string, items: string[], maxKeep = 500): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(items.slice(-maxKeep)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadPersistedUsedWords(): string[] {
+  return loadStringListFromStorage(USED_WORDS_STORAGE_KEY);
+}
+
+export function savePersistedUsedWords(words: string[]): void {
+  saveStringListToStorage(USED_WORDS_STORAGE_KEY, words, 300);
+}
+
+export function loadPersistedUsedEvents(): string[] {
+  return loadStringListFromStorage(USED_EVENTS_STORAGE_KEY);
+}
+
+export function savePersistedUsedEvents(events: string[]): void {
+  saveStringListToStorage(USED_EVENTS_STORAGE_KEY, events, 200);
+}
+
+export function loadPersistedUsedLocations(): string[] {
+  return loadStringListFromStorage(USED_LOCATIONS_STORAGE_KEY);
+}
+
+export function savePersistedUsedLocations(locations: string[]): void {
+  saveStringListToStorage(USED_LOCATIONS_STORAGE_KEY, locations, 200);
+}
 
 function clampIndex(n: number, max: number): number {
   if (!Number.isFinite(n) || max <= 0) return 0;
@@ -207,7 +255,7 @@ export function buildWordClusterCase(
     code: `WC-${cIdx + 1}${i1 + 1}${i2 + 1}`,
     category: cluster.id,
     crewWord: cluster.words[i1],
-    saboteurWord: cluster.words[i2],
+    saboteurWord: `Kategori: ${cluster.label}`,
     prompts: [cluster.questions[q1], cluster.questions[q2]],
     crewClues: clues,
     saboteurClues: clues,
@@ -231,20 +279,28 @@ export interface PickWordPairOptions {
   excludeIds?: string[];
   usedWords?: string[];
   usedEvents?: string[];
+  usedLocations?: string[];
   onResetUsedWords?: () => void;
   onResetUsedEvents?: () => void;
+  onResetUsedLocations?: () => void;
 }
 
 export function getClusterWordsForCase(wordPair: WordPairCase): string[] {
   if (!wordPair.id.startsWith('cluster-')) return [];
-  return [wordPair.crewWord, wordPair.saboteurWord];
+  return [wordPair.crewWord];
 }
 
 export function getSceneEventsForCase(wordPair: WordPairCase): string[] {
   const match = /^proc-\d+-(\d+)-/.exec(wordPair.id);
   if (!match) return [];
   const pair = EVENT_PAIRS[clampIndex(Number(match[1]), EVENT_PAIRS.length)];
-  return pair ? [pair.crewEvent, pair.saboteurEvent] : [];
+  return pair ? [pair.crewEvent] : [];
+}
+
+export function getSceneLocationForCase(wordPair: WordPairCase): string | null {
+  const match = /^proc-(\d+)-/.exec(wordPair.id);
+  if (!match) return null;
+  return LOCATIONS[clampIndex(Number(match[1]), LOCATIONS.length)] ?? null;
 }
 
 function normalizeToken(value: string): string {
@@ -269,8 +325,7 @@ function pickRandomWordClusterPair(
 
   const usedWordSet = new Set(usedWords.map(normalizeToken));
 
-  // Filter each cluster to ONLY individual words that have NOT been used yet,
-  // and keep ONLY clusters with at least 2 unused words remaining!
+  // Filter each cluster to ONLY individual words that have NOT been used yet
   let clustersWithUnused = clusterIndices
     .map((cIdx) => {
       const unusedWordIndices = WORD_CLUSTERS[cIdx].words
@@ -279,31 +334,29 @@ function pickRandomWordClusterPair(
         .map(({ wIdx }) => wIdx);
       return { cIdx, unusedWordIndices };
     })
-    .filter((entry) => entry.unusedWordIndices.length >= 2);
+    .filter((entry) => entry.unusedWordIndices.length >= 1);
 
-  // If ALL eligible clusters have < 2 unused words left, reset usedWords stock!
+  // If ALL eligible clusters have no unused words left, reset usedWords stock!
   if (clustersWithUnused.length === 0) {
     onResetUsedWords?.();
 
-    // Still avoid the immediately previous case's words if possible so no back-to-back repeat
+    // Still avoid the immediately previous case's word so there is no back-to-back repeat
     const lastId = excludeIds[excludeIds.length - 1];
     const lastCase = lastId ? parseWordClusterCaseId(lastId) : null;
-    const lastWords = new Set(
-      lastCase ? [normalizeToken(lastCase.crewWord), normalizeToken(lastCase.saboteurWord)] : []
-    );
+    const lastWord = lastCase ? normalizeToken(lastCase.crewWord) : '';
 
     clustersWithUnused = clusterIndices
       .map((cIdx) => {
         const allIndices = WORD_CLUSTERS[cIdx].words.map((_, wIdx) => wIdx);
         const withoutLast = allIndices.filter(
-          (wIdx) => !lastWords.has(normalizeToken(WORD_CLUSTERS[cIdx].words[wIdx]))
+          (wIdx) => normalizeToken(WORD_CLUSTERS[cIdx].words[wIdx]) !== lastWord
         );
         return {
           cIdx,
-          unusedWordIndices: withoutLast.length >= 2 ? withoutLast : allIndices,
+          unusedWordIndices: withoutLast.length >= 1 ? withoutLast : allIndices,
         };
       })
-      .filter((entry) => entry.unusedWordIndices.length >= 2);
+      .filter((entry) => entry.unusedWordIndices.length >= 1);
   }
 
   const pickedCluster =
@@ -311,11 +364,9 @@ function pickRandomWordClusterPair(
   const chosenClusterIdx = pickedCluster.cIdx;
   const pool = [...pickedCluster.unusedWordIndices];
 
-  // Pick 2 distinct random unused words from this cluster
-  const pick1Pos = Math.floor(Math.random() * pool.length);
-  const w1 = pool.splice(pick1Pos, 1)[0];
-  const pick2Pos = Math.floor(Math.random() * pool.length);
-  const w2 = pool[pick2Pos];
+  // Pick 1 unused word for Crew (Impostor only receives the cluster's category)
+  const w1 = pool[Math.floor(Math.random() * pool.length)];
+  const w2 = (w1 + 1) % WORD_CLUSTERS[chosenClusterIdx].words.length;
 
   const qCount = WORD_CLUSTERS[chosenClusterIdx].questions.length;
   const q1 = Math.floor(Math.random() * qCount);
@@ -508,15 +559,21 @@ export function buildProceduralSceneCase(
   const eventPair = EVENT_PAIRS[e];
   const time = TIMES[t];
 
+  const saboteurLocationClues = [
+    `pas di ${location.toLowerCase()} suasana mendadak bikin tegang banget sih`,
+    'aku langsung liat sekitar ikut reaksi orang-orang di situ',
+    'jujur agak kaget juga pas kejadian itu mulai tiba-tiba',
+  ];
+
   return {
     id: `proc-${l}-${e}-${t}-${q1}-${q2}`,
     code: `SC-${l + 1}${e + 1}${t + 1}`,
     category: 'scene',
     crewWord: `${location} — ${eventPair.crewEvent} (${time})`,
-    saboteurWord: `${location} — ${eventPair.saboteurEvent} (${time})`,
+    saboteurWord: `Lokasi: ${location}`,
     prompts: [QUESTIONS[q1], QUESTIONS[q2]],
     crewClues: eventPair.crewClues,
-    saboteurClues: eventPair.saboteurClues,
+    saboteurClues: saboteurLocationClues,
     introText: SCENE_INTRO_TEXT,
   };
 }
@@ -534,19 +591,22 @@ function parseProceduralCaseId(id: string): WordPairCase | null {
 }
 
 function pickRandomProceduralScene(options: PickWordPairOptions = {}): WordPairCase {
-  const { excludeIds = [], usedEvents = [], onResetUsedEvents } = options;
+  const {
+    excludeIds = [],
+    usedEvents = [],
+    usedLocations = [],
+    onResetUsedEvents,
+    onResetUsedLocations,
+  } = options;
   const usedEventSet = new Set(usedEvents.map(normalizeToken));
+  const usedLocSet = new Set(usedLocations.map(normalizeToken));
 
-  // Filter EVENT_PAIRS to ONLY events that have NOT been used yet in this session!
+  // Filter EVENT_PAIRS to ONLY events that have NOT been used yet!
   let unusedEventIndices = EVENT_PAIRS.map((pair, idx) => ({ pair, idx }))
-    .filter(
-      ({ pair }) =>
-        !usedEventSet.has(normalizeToken(pair.crewEvent)) &&
-        !usedEventSet.has(normalizeToken(pair.saboteurEvent))
-    )
+    .filter(({ pair }) => !usedEventSet.has(normalizeToken(pair.crewEvent)))
     .map(({ idx }) => idx);
 
-  // If ALL event pairs have been exhausted, reset usedEvents (while avoiding back-to-back repeat)
+  // If ALL events have been exhausted, reset usedEvents (while avoiding back-to-back repeat)
   if (unusedEventIndices.length === 0) {
     onResetUsedEvents?.();
     const lastId = excludeIds[excludeIds.length - 1] ?? '';
@@ -560,15 +620,23 @@ function pickRandomProceduralScene(options: PickWordPairOptions = {}): WordPairC
   const chosenE =
     unusedEventIndices[Math.floor(Math.random() * unusedEventIndices.length)];
 
-  // Also avoid repeating the immediately previous location when picking randomly
-  const lastId = excludeIds[excludeIds.length - 1] ?? '';
-  const lastLocMatch = /^proc-(\d+)-/.exec(lastId);
-  const lastLocIdx = lastLocMatch ? Number(lastLocMatch[1]) : -1;
-  const locPool = LOCATIONS.map((_, idx) => idx).filter((idx) => idx !== lastLocIdx);
+  // Filter LOCATIONS to ONLY locations that have NOT been used yet!
+  let unusedLocIndices = LOCATIONS.map((loc, idx) => ({ loc, idx }))
+    .filter(({ loc }) => !usedLocSet.has(normalizeToken(loc)))
+    .map(({ idx }) => idx);
+
+  if (unusedLocIndices.length === 0) {
+    onResetUsedLocations?.();
+    const lastId = excludeIds[excludeIds.length - 1] ?? '';
+    const lastLocMatch = /^proc-(\d+)-/.exec(lastId);
+    const lastLocIdx = lastLocMatch ? Number(lastLocMatch[1]) : -1;
+    const allLocs = LOCATIONS.map((_, idx) => idx);
+    const withoutLast = allLocs.filter((idx) => idx !== lastLocIdx);
+    unusedLocIndices = withoutLast.length > 0 ? withoutLast : allLocs;
+  }
+
   const chosenL =
-    locPool.length > 0
-      ? locPool[Math.floor(Math.random() * locPool.length)]
-      : Math.floor(Math.random() * LOCATIONS.length);
+    unusedLocIndices[Math.floor(Math.random() * unusedLocIndices.length)];
 
   const chosenT = Math.floor(Math.random() * TIMES.length);
 

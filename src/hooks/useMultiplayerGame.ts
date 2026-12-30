@@ -6,9 +6,17 @@ import {
   WordPairCase,
   getClusterWordsForCase,
   getSceneEventsForCase,
+  getSceneLocationForCase,
   getWordPairById,
   isSceneCase,
+  loadPersistedUsedCaseIds,
+  loadPersistedUsedEvents,
+  loadPersistedUsedLocations,
+  loadPersistedUsedWords,
   pickRandomWordPair,
+  savePersistedUsedEvents,
+  savePersistedUsedLocations,
+  savePersistedUsedWords,
 } from '../config/cases';
 import {
   INTRO_DURATION_SECONDS,
@@ -74,6 +82,30 @@ function shuffleSubjects(list: SubjectId[]): SubjectId[] {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
+}
+
+/**
+ * Shuffles turn order while ensuring an Impostor doesn't speak first in Round 1
+ * (since Impostors only receive the category/location and need to read at least 1 Crew alibi first).
+ */
+function shuffleTurnOrderFair(
+  list: SubjectId[],
+  saboteurIds: SubjectId[]
+): SubjectId[] {
+  const shuffled = shuffleSubjects(list);
+  if (shuffled.length <= 1 || saboteurIds.length === 0) return shuffled;
+  if (saboteurIds.includes(shuffled[0])) {
+    const firstNonSaboteurIdx = shuffled.findIndex(
+      (id) => !saboteurIds.includes(id)
+    );
+    if (firstNonSaboteurIdx > 0) {
+      [shuffled[0], shuffled[firstNonSaboteurIdx]] = [
+        shuffled[firstNonSaboteurIdx],
+        shuffled[0],
+      ];
+    }
+  }
+  return shuffled;
 }
 
 function formatElapsedTime(seconds: number): string {
@@ -224,13 +256,14 @@ export function useMultiplayerGame() {
   const hasResolvedVoteRef = useRef(false);
   const voteRevealBroadcastedRef = useRef(false);
   const autoResolveTimeoutRef = useRef<number | null>(null);
-  const usedCaseIdsRef = useRef<string[]>([]);
-  const usedWordsRef = useRef<string[]>([]);
-  const usedEventsRef = useRef<string[]>([]);
+  const usedCaseIdsRef = useRef<string[]>(loadPersistedUsedCaseIds());
+  const usedWordsRef = useRef<string[]>(loadPersistedUsedWords());
+  const usedEventsRef = useRef<string[]>(loadPersistedUsedEvents());
+  const usedLocationsRef = useRef<string[]>(loadPersistedUsedLocations());
 
   const recordUsedScenarioTokens = useCallback((scenario: WordPairCase) => {
     if (!usedCaseIdsRef.current.includes(scenario.id)) {
-      usedCaseIdsRef.current = [...usedCaseIdsRef.current, scenario.id];
+      usedCaseIdsRef.current = [...usedCaseIdsRef.current, scenario.id].slice(-500);
     }
     const words = getClusterWordsForCase(scenario);
     if (words.length > 0) {
@@ -239,6 +272,7 @@ export function useMultiplayerGame() {
         if (!nextWords.includes(w)) nextWords.push(w);
       }
       usedWordsRef.current = nextWords;
+      savePersistedUsedWords(nextWords);
     }
     const events = getSceneEventsForCase(scenario);
     if (events.length > 0) {
@@ -247,6 +281,14 @@ export function useMultiplayerGame() {
         if (!nextEvents.includes(ev)) nextEvents.push(ev);
       }
       usedEventsRef.current = nextEvents;
+      savePersistedUsedEvents(nextEvents);
+    }
+    const loc = getSceneLocationForCase(scenario);
+    if (loc) {
+      const nextLocs = [...usedLocationsRef.current];
+      if (!nextLocs.includes(loc)) nextLocs.push(loc);
+      usedLocationsRef.current = nextLocs;
+      savePersistedUsedLocations(nextLocs);
     }
   }, []);
 
@@ -261,11 +303,18 @@ export function useMultiplayerGame() {
         excludeIds,
         usedWords: usedWordsRef.current,
         usedEvents: usedEventsRef.current,
+        usedLocations: usedLocationsRef.current,
         onResetUsedWords: () => {
           usedWordsRef.current = [];
+          savePersistedUsedWords([]);
         },
         onResetUsedEvents: () => {
           usedEventsRef.current = [];
+          savePersistedUsedEvents([]);
+        },
+        onResetUsedLocations: () => {
+          usedLocationsRef.current = [];
+          savePersistedUsedLocations([]);
         },
       });
       recordUsedScenarioTokens(picked);
@@ -1055,7 +1104,7 @@ export function useMultiplayerGame() {
         setWordRevealPulseId((n) => n + 1);
         broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
 
-        const shuffledNext = shuffleSubjects(remainingAlive);
+        const shuffledNext = shuffleTurnOrderFair(remainingAlive, saboteurSubjectIdsRef.current);
         const nextTurnPayload: TurnChangePayload = {
           turnOrder: shuffledNext,
           activeTurnSubjectId: shuffledNext[0] ?? null,
@@ -1244,7 +1293,7 @@ export function useMultiplayerGame() {
             setWordRevealPulseId((n) => n + 1);
             broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
 
-            const shuffledNext = shuffleSubjects(remainingAlive);
+            const shuffledNext = shuffleTurnOrderFair(remainingAlive, saboteurSubjectIdsRef.current);
             const nextTurnPayload: TurnChangePayload = {
               turnOrder: shuffledNext,
               activeTurnSubjectId: shuffledNext[0] ?? null,
@@ -1367,7 +1416,7 @@ export function useMultiplayerGame() {
           setWordRevealPulseId((n) => n + 1);
           broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
 
-          const shuffledNext = shuffleSubjects(remainingAlive);
+          const shuffledNext = shuffleTurnOrderFair(remainingAlive, saboteurSubjectIdsRef.current);
           const nextTurnPayload: TurnChangePayload = {
             turnOrder: shuffledNext,
             activeTurnSubjectId: shuffledNext[0] ?? null,
@@ -1621,9 +1670,8 @@ export function useMultiplayerGame() {
     setNicknamesBySubject({});
     lockedSeatByClientIdRef.current = {};
     devBotsRef.current = [];
-    usedCaseIdsRef.current = [];
-    usedWordsRef.current = [];
-    usedEventsRef.current = [];
+    // Keep usedCaseIdsRef / usedWordsRef / usedEventsRef / usedLocationsRef persisted across rooms
+    // so starting a brand-new game won't repeat words or scenes from the previous game.
     setLobbyError(null);
     setEndingOutcome(null);
     setKillAnnouncement(null);
@@ -2315,7 +2363,6 @@ export function useMultiplayerGame() {
       if (clean) rosterNicknames[p.subjectId] = clean;
     }
 
-    const shuffledOrder = shuffleSubjects(seats);
     const chosenCase = pickNextSessionCase(selectedCategory);
     const saboteurCount = getSaboteurCount(seats.length);
     const mySeat = currentPlayers.find((p) => p.clientId === clientId)?.subjectId ?? localSubjectId;
@@ -2341,6 +2388,8 @@ export function useMultiplayerGame() {
       );
       chosenJoker = nonSaboteur[Math.floor(Math.random() * nonSaboteur.length)] ?? null;
     }
+
+    const shuffledOrder = shuffleTurnOrderFair(seats, chosenSaboteurs);
 
     applyStartMatch(
       chosenCase,
@@ -2395,7 +2444,6 @@ export function useMultiplayerGame() {
       activeCaseRef.current.id
     );
 
-    const shuffledOrder = shuffleSubjects(seats);
     const saboteurCount = getSaboteurCount(seats.length);
     const mySeat = currentPlayers.find((p) => p.clientId === clientId)?.subjectId ?? localSubjectId;
 
@@ -2420,6 +2468,8 @@ export function useMultiplayerGame() {
       );
       chosenJoker = nonSaboteur[Math.floor(Math.random() * nonSaboteur.length)] ?? null;
     }
+
+    const shuffledOrder = shuffleTurnOrderFair(seats, chosenSaboteurs);
 
     applyStartMatch(
       chosenCase,

@@ -229,8 +229,8 @@ export function RoleRevealOverlay({
             <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
               {isSaboteur
                 ? isSceneMode
-                  ? 'Scene kamu berbeda dari Crew. Menyamarlah lewat alibimu dan eliminasi mereka di kegelapan.'
-                  : 'Kata rahasiamu berbeda dari Crew. Menyamarlah dan eliminasi mereka di kegelapan.'
+                  ? 'Kamu hanya tahu LOKASINYA tanpa tahu kejadiannya. Baca alibi Crew, tebak situasinya, dan menyamarlah!'
+                  : 'Kamu hanya tahu KATEGORINYA tanpa tahu kata rahasianya. Baca alibi Crew, tebak katanya, dan menyamarlah!'
                 : isJoker
                   ? 'Pancing pemain lain agar mencurigai dan mem-vote kamu keluar untuk menang instan!'
                   : isSceneMode
@@ -241,7 +241,13 @@ export function RoleRevealOverlay({
             {/* Secret Scene / Word Box */}
             <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-4 py-3 space-y-0.5">
               <span className="block text-[9px] sm:text-[10px] font-medium tracking-[0.2em] text-neutral-400 uppercase">
-                {isSceneMode ? 'SCENE RAHASIA KAMU' : 'KATA RAHASIA KAMU'}
+                {isSaboteur
+                  ? isSceneMode
+                    ? 'PETUNJUK LOKASI KAMU'
+                    : 'KATEGORI KATA KAMU'
+                  : isSceneMode
+                    ? 'SCENE RAHASIA KAMU'
+                    : 'KATA RAHASIA KAMU'}
               </span>
               <div
                 className={`font-bold tracking-wide text-white break-words ${

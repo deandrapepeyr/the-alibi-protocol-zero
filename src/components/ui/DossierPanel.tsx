@@ -113,14 +113,27 @@ export function DossierPanel({
                 <>
                   <Eye className="w-3 h-3 text-amber-300 animate-pulse" />
                   <span className="text-amber-300">
-                    {isSceneMode ? 'SCENE BARU' : 'KATA BARU'} · C{cycle}
+                    {localRole === 'SABOTEUR'
+                      ? isSceneMode
+                        ? 'LOKASI BARU'
+                        : 'KATEGORI BARU'
+                      : isSceneMode
+                        ? 'SCENE BARU'
+                        : 'KATA BARU'}{' '}
+                    · C{cycle}
                   </span>
                 </>
               ) : peeking ? (
                 <>
                   <Eye className="w-3 h-3 text-amber-300" />
                   <span className="text-neutral-300">
-                    {isSceneMode ? 'SCENE RAHASIA' : 'KATA RAHASIA'}
+                    {localRole === 'SABOTEUR'
+                      ? isSceneMode
+                        ? 'PETUNJUK LOKASI'
+                        : 'KATEGORI KATA'
+                      : isSceneMode
+                        ? 'SCENE RAHASIA'
+                        : 'KATA RAHASIA'}
                   </span>
                 </>
               ) : (
@@ -151,6 +164,13 @@ export function DossierPanel({
               >
                 {secretWord}
               </div>
+              {localRole === 'SABOTEUR' && (
+                <span className="block text-[9px] text-red-200/80">
+                  {isSceneMode
+                    ? 'Kejadian & waktu dirahasiakan — tebak dari alibi Crew!'
+                    : 'Kata asli dirahasiakan — tebak dari alibi Crew!'}
+                </span>
+              )}
               {autoRevealingNewWord && !peeking && (
                 <span className="block text-[9px] text-amber-200/80">
                   Otomatis disembunyikan sebentar lagi...
