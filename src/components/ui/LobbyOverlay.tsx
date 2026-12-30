@@ -174,11 +174,11 @@ export function LobbyOverlay({
   /* ================= STATE A: SUPER CLEAN CREATE / JOIN CARD ================= */
   if (!roomCode) {
     return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center sm:justify-start p-4 sm:p-10 pointer-events-none font-sans box-border overflow-y-auto">
-        <div className="pointer-events-auto relative w-full max-w-[310px] sm:max-w-[350px] rounded-2xl border border-white/12 bg-[#0a0c12]/72 p-5 sm:p-7 shadow-[0_24px_70px_rgba(0,0,0,0.75)] backdrop-blur-2xl box-border">
+      <div className="fixed inset-0 z-40 flex items-center justify-center md:justify-start p-3 sm:p-6 md:p-10 pointer-events-none font-sans box-border">
+        <div className="pointer-events-auto relative w-full max-w-[280px] sm:max-w-[330px] md:max-w-[350px] max-h-[calc(100dvh-1.5rem)] overflow-y-auto terminal-scroll rounded-2xl border border-white/12 bg-[#0a0c12]/74 p-3.5 sm:p-5 md:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.75)] backdrop-blur-2xl box-border">
           {/* Minimal Connection Status Pill */}
           <span
-            className={`absolute top-4 right-4 sm:top-5 sm:right-5 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold tracking-wider uppercase border ${
+            className={`absolute top-3 right-3 sm:top-4 sm:right-4 px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-semibold tracking-wider uppercase border ${
               connectionMode === 'realtime'
                 ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
                 : 'border-amber-400/30 bg-amber-500/10 text-amber-300/90'
@@ -188,28 +188,28 @@ export function LobbyOverlay({
           </span>
 
           {/* Minimal Title Block (7x tap opens private Owner Monitor PIN gate) */}
-          <div className="mb-5 sm:mb-7 pr-14 select-none" onClick={handleTitleTap}>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-[0.06em] text-white leading-none">
+          <div className="mb-3 sm:mb-5 pr-12 select-none" onClick={handleTitleTap}>
+            <h1 className="text-lg sm:text-2xl md:text-3xl font-bold tracking-[0.06em] text-white leading-none">
               THE ALIBI
             </h1>
-            <p className="mt-1 text-[10px] sm:text-[11px] font-medium tracking-[0.24em] text-amber-300/80 uppercase">
+            <p className="mt-1 text-[9px] sm:text-[10px] font-medium tracking-[0.22em] text-amber-300/80 uppercase">
               PROTOCOL ZERO
             </p>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2 sm:space-y-2.5 md:space-y-3">
             {/* Saved Nickname Pill + Edit Button (or Input + Save when editing/empty) */}
             {!isEditingNickname && nickname.trim().length > 0 ? (
-              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-7 h-7 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center justify-center shrink-0">
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 rounded-xl bg-white/[0.05] border border-white/10">
+                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                  <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[11px] sm:text-xs font-bold flex items-center justify-center shrink-0">
                     {nickname.trim().charAt(0).toUpperCase()}
                   </span>
                   <div className="min-w-0">
-                    <span className="block text-[9px] font-medium tracking-wider text-neutral-400 uppercase leading-none">
+                    <span className="block text-[8px] sm:text-[9px] font-medium tracking-wider text-neutral-400 uppercase leading-none">
                       Nickname
                     </span>
-                    <span className="block text-sm font-semibold text-white truncate mt-0.5">
+                    <span className="block text-xs sm:text-sm font-semibold text-white truncate mt-0.5">
                       {nickname.trim()}
                     </span>
                   </div>
@@ -220,14 +220,14 @@ export function LobbyOverlay({
                     audioEngine.playUiClick();
                     setIsEditingNickname(true);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white/[0.07] border border-white/10 text-neutral-200 hover:bg-white/[0.15] hover:text-white transition-colors shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold bg-white/[0.07] border border-white/10 text-neutral-200 hover:bg-white/[0.15] hover:text-white transition-colors shrink-0 cursor-pointer"
                 >
-                  <Pencil className="w-3 h-3" />
+                  <Pencil className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                   <span>Edit</span>
                 </button>
               </div>
             ) : (
-              <div className="flex items-stretch gap-2">
+              <div className="flex items-stretch gap-1.5 sm:gap-2">
                 <input
                   type="text"
                   maxLength={18}
@@ -240,13 +240,13 @@ export function LobbyOverlay({
                     }
                   }}
                   placeholder="Isi Nickname"
-                  className="min-w-0 flex-1 px-3.5 py-2.5 rounded-xl text-sm bg-white/[0.06] border border-white/10 text-white placeholder-neutral-400 focus:outline-none focus:border-amber-400/60 focus:bg-white/[0.09] transition-colors"
+                  className="min-w-0 flex-1 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-xs sm:text-sm bg-white/[0.06] border border-white/10 text-white placeholder-neutral-400 focus:outline-none focus:border-amber-400/60 focus:bg-white/[0.09] transition-colors"
                 />
                 <button
                   type="button"
                   disabled={nickname.trim().length === 0}
                   onClick={handleSaveNickname}
-                  className="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-white/[0.1] border border-white/15 text-amber-200 hover:bg-white/[0.18] disabled:opacity-35 transition-colors cursor-pointer"
+                  className="shrink-0 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-white/[0.1] border border-white/15 text-amber-200 hover:bg-white/[0.18] disabled:opacity-35 transition-colors cursor-pointer"
                 >
                   Save
                 </button>
@@ -255,7 +255,7 @@ export function LobbyOverlay({
 
             {/* Primary CREATE ROOM CTA (Locked to Dev/Owner request for now) */}
             {canCreateRoom ? (
-              <div className="flex items-stretch gap-2">
+              <div className="flex items-stretch gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   disabled={isJoining}
@@ -264,9 +264,9 @@ export function LobbyOverlay({
                     if (nickname.trim().length > 0) setIsEditingNickname(false);
                     onCreateRoom(nickname);
                   }}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.32)] transition-all disabled:opacity-50 cursor-pointer"
+                  className="flex-1 flex items-center justify-center gap-1.5 sm:gap-2 py-2 sm:py-2.5 md:py-3 rounded-xl text-[11px] sm:text-xs md:text-sm font-semibold tracking-wide bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-500 hover:to-rose-500 shadow-[0_10px_28px_rgba(220,38,38,0.32)] transition-all disabled:opacity-50 cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span>{isJoining ? 'Creating...' : 'CREATE ROOM'}</span>
                 </button>
 
@@ -278,35 +278,35 @@ export function LobbyOverlay({
                     onTogglePublicRoom(next);
                   }}
                   title={isPublicRoom ? 'Room Public (muncul di daftar)' : 'Room Private (hanya via kode)'}
-                  className={`shrink-0 px-3 rounded-xl border text-[10px] font-bold tracking-wider uppercase flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                  className={`shrink-0 px-2.5 sm:px-3 rounded-xl border text-[9px] sm:text-[10px] font-bold tracking-wider uppercase flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
                     isPublicRoom
                       ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
                       : 'border-white/12 bg-white/[0.05] text-neutral-400 hover:text-neutral-200'
                   }`}
                 >
-                  {isPublicRoom ? <Globe className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                  {isPublicRoom ? <Globe className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> : <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
                   <span>{isPublicRoom ? 'PUBLIC' : 'PRIVATE'}</span>
                 </button>
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <button
                   type="button"
                   disabled
                   title="Pembuatan room saat ini dikunci — request ke Dev untuk membuka room."
-                  className="w-full flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold tracking-wide bg-white/[0.05] border border-white/12 text-neutral-400 cursor-not-allowed"
+                  className="w-full flex items-center justify-center gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold tracking-wide bg-white/[0.05] border border-white/12 text-neutral-400 cursor-not-allowed"
                 >
-                  <Lock className="w-3.5 h-3.5 text-amber-400/80" />
+                  <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400/80" />
                   <span>CREATE ROOM (LOCKED)</span>
                 </button>
-                <p className="text-[10px] text-center text-amber-200/80 leading-snug px-1">
-                  Untuk buat room saat ini harus request ke Dev dulu. Silakan Join via kode 4-digit atau Public Rooms.
+                <p className="text-[9px] sm:text-[10px] text-center text-amber-200/75 leading-tight px-1">
+                  Request ke Dev untuk buat room, atau Join via kode / Public Rooms.
                 </p>
               </div>
             )}
 
             {/* Compact 1-Row Join Form */}
-            <form onSubmit={handleJoinSubmit} className="flex items-stretch gap-2 pt-0.5">
+            <form onSubmit={handleJoinSubmit} className="flex items-stretch gap-1.5 sm:gap-2">
               <input
                 type="text"
                 inputMode="numeric"
@@ -314,12 +314,12 @@ export function LobbyOverlay({
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 placeholder="4-DIGIT"
-                className="min-w-0 flex-1 px-2.5 py-2 sm:py-2.5 rounded-xl text-center font-mono text-xs sm:text-sm tracking-[0.18em] bg-white/[0.05] border border-white/10 text-amber-200 placeholder-neutral-500 focus:outline-none focus:border-amber-400/60"
+                className="min-w-0 flex-1 px-2.5 py-1.5 sm:py-2.5 rounded-xl text-center font-mono text-xs sm:text-sm tracking-[0.16em] bg-white/[0.05] border border-white/10 text-amber-200 placeholder-neutral-500 focus:outline-none focus:border-amber-400/60"
               />
               <button
                 type="submit"
                 disabled={isJoining || joinCode.length !== 4}
-                className="shrink-0 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase border border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:border-amber-300 transition-all disabled:opacity-35 cursor-pointer"
+                className="shrink-0 px-3.5 sm:px-5 py-1.5 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold tracking-wider uppercase border border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:border-amber-300 transition-all disabled:opacity-35 cursor-pointer"
               >
                 JOIN
               </button>
@@ -333,14 +333,14 @@ export function LobbyOverlay({
                   audioEngine.playUiClick();
                   setPublicListOpen(true);
                 }}
-                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-emerald-400/30 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.15] hover:border-emerald-400/55 text-xs font-semibold text-emerald-100 transition-all cursor-pointer"
+                className="w-full flex items-center justify-between px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border border-emerald-400/30 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.15] hover:border-emerald-400/55 text-[11px] sm:text-xs font-semibold text-emerald-100 transition-all cursor-pointer"
               >
-                <span className="inline-flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 sm:gap-2">
+                  <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
                   <span>PUBLIC ROOMS</span>
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                  className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold tabular-nums ${
                     publicRooms.length > 0
                       ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/45'
                       : 'bg-white/[0.08] text-neutral-300'
@@ -352,7 +352,7 @@ export function LobbyOverlay({
             )}
 
             {lobbyError && (
-              <p className="text-xs text-red-300 bg-red-950/50 border border-red-500/35 rounded-lg px-3 py-2">
+              <p className="text-[11px] sm:text-xs text-red-300 bg-red-950/50 border border-red-500/35 rounded-lg px-2.5 py-1.5 sm:px-3 sm:py-2">
                 {lobbyError}
               </p>
             )}
@@ -364,9 +364,9 @@ export function LobbyOverlay({
                 audioEngine.playUiClick();
                 onOpenTutorial();
               }}
-              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium text-neutral-300 hover:text-white bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.07] transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-medium text-neutral-300 hover:text-white bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.07] transition-colors cursor-pointer"
             >
-              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+              <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
               <span>Cara Main &amp; Daftar Role</span>
             </button>
           </div>
