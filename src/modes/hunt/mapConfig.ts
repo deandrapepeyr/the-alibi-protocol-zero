@@ -197,13 +197,42 @@ export const HUNT_WALLS: HuntWallAabb[] = [
   { id: 'of-w-bot', minX: 15.8 - W, maxX: 15.8 + W, minZ: 2.0, maxZ: 15.0 },
 ];
 
-/** Circular obstacle: Central Meeting Table */
+/** Circular obstacle: Central Meeting Table (includes ring of 10 office chairs) */
 export const HUNT_CIRCLE_COLLIDERS: ReadonlyArray<{
   id: string;
   x: number;
   z: number;
   radius: number;
-}> = [{ id: 'meeting-table', x: 0, z: -0.8, radius: 2.35 }];
+}> = [{ id: 'meeting-table', x: 0, z: -0.8, radius: 2.95 }];
+
+/** Solid Furniture / Prop Colliders so players CANNOT walk through desks, racks, counters, or cubicles! */
+export const HUNT_PROP_COLLIDERS: HuntWallAabb[] = [
+  // Server Room: 2 rows of server racks (-24.1..-17.1)
+  { id: 'prop-sr-row1', minX: -24.15, maxX: -17.05, minZ: -13.8, maxZ: -12.6 },
+  { id: 'prop-sr-row2', minX: -24.15, maxX: -17.05, minZ: -9.1, maxZ: -7.9 },
+
+  // Workshop: wooden drone workbench, boxes & curved CCTV security desk
+  { id: 'prop-ws-bench', minX: -23.15, maxX: -19.85, minZ: 9.4, maxZ: 11.0 },
+  { id: 'prop-ws-cctv', minX: -19.25, maxX: -16.55, minZ: 5.6, maxZ: 6.85 },
+  { id: 'prop-ws-boxes', minX: -25.3, maxX: -23.8, minZ: 13.1, maxZ: 14.5 },
+
+  // Pantry / Kantin: kitchen counter, bins, dispenser, fridge & 2 dining tables
+  { id: 'prop-pt-counter', minX: -7.7, maxX: -2.7, minZ: 8.8, maxZ: 10.0 },
+  { id: 'prop-pt-bins-fridge', minX: 1.05, maxX: 6.5, minZ: 8.8, maxZ: 10.05 },
+  { id: 'prop-pt-table-l', minX: -4.65, maxX: -2.15, minZ: 13.4, maxZ: 15.0 },
+  { id: 'prop-pt-table-r', minX: 2.15, maxX: 4.65, minZ: 13.4, maxZ: 15.0 },
+
+  // Ruang Owner / Direksi: mahogany executive desk, steel safe & brown leather sofa
+  { id: 'prop-ow-desk', minX: 18.95, maxX: 22.65, minZ: -13.3, maxZ: -11.7 },
+  { id: 'prop-ow-safe', minX: 16.4, maxX: 18.0, minZ: -16.6, maxZ: -15.2 },
+  { id: 'prop-ow-sofa', minX: 23.75, maxX: 25.05, minZ: -12.15, maxZ: -9.05 },
+
+  // Main Office: photocopier, filing cabinets & 2 rows of dual-monitor cubicles
+  { id: 'prop-of-copier', minX: 16.7, maxX: 18.5, minZ: -1.75, maxZ: -0.25 },
+  { id: 'prop-of-cabinets', minX: 20.8, maxX: 24.3, minZ: -3.05, maxZ: -2.15 },
+  { id: 'prop-of-cubicle-1', minX: 19.55, maxX: 24.45, minZ: 3.1, maxZ: 4.9 },
+  { id: 'prop-of-cubicle-2', minX: 19.55, maxX: 24.45, minZ: 8.3, maxZ: 10.1 },
+];
 
 /** Emergency Meeting Button position (center of Meeting Room) */
 export const HUNT_EMERGENCY_BUTTON = {
@@ -414,6 +443,9 @@ export function resolveHuntCollision(
   for (let pass = 0; pass < 2; pass++) {
     for (const wall of HUNT_WALLS) {
       [nx, nz] = resolveCircleAabb(nx, nz, playerRadius, wall);
+    }
+    for (const prop of HUNT_PROP_COLLIDERS) {
+      [nx, nz] = resolveCircleAabb(nx, nz, playerRadius, prop);
     }
     for (const c of HUNT_CIRCLE_COLLIDERS) {
       const dx = nx - c.x;

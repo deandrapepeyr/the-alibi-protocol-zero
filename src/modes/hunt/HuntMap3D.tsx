@@ -14,6 +14,7 @@ import {
   HUNT_WALLS,
 } from './mapConfig';
 import { HuntActiveSabotage, HuntBody } from './useHuntGame';
+import { getOfficeTextures } from './officeTextures';
 
 interface HuntMap3DProps {
   completedTaskIds: string[];
@@ -25,7 +26,6 @@ interface HuntMap3DProps {
 const WALL_HEIGHT = 3.6;
 
 // Shared lightweight materials (zero per-prop duplicate allocations!)
-const WALL_MAT = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.65, metalness: 0.12 });
 const WALL_BASEBOARD_MAT = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5, metalness: 0.25 });
 const GLASS_WALL_MAT = new THREE.MeshStandardMaterial({
   color: '#bae6fd',
@@ -41,7 +41,6 @@ const CEILING_MAT = new THREE.MeshStandardMaterial({
   side: THREE.DoubleSide,
 });
 const CEILING_LIGHT_MAT = new THREE.MeshBasicMaterial({ color: '#f8fafc' });
-const CORRIDOR_FLOOR_MAT = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.72, metalness: 0.12 });
 const WOOD_TABLE_MAT = new THREE.MeshStandardMaterial({ color: '#9a6b43', roughness: 0.45, metalness: 0.15 });
 const MAHOGANY_MAT = new THREE.MeshStandardMaterial({ color: '#6b3e26', roughness: 0.38, metalness: 0.18 });
 const LEATHER_MAT = new THREE.MeshStandardMaterial({ color: '#5c3322', roughness: 0.55, metalness: 0.1 });
@@ -94,17 +93,46 @@ export function HuntMap3D({
 }: HuntMap3DProps) {
   const emergencyMatRef = useRef<THREE.MeshStandardMaterial>(null);
 
+  const textures = useMemo(() => getOfficeTextures(), []);
+
+  const wallMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: textures.officeWall,
+        roughness: 0.68,
+        metalness: 0.1,
+      }),
+    [textures]
+  );
+
+  const corridorFloorMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: textures.corridorTile,
+        roughness: 0.72,
+        metalness: 0.12,
+      }),
+    [textures]
+  );
+
   const floorMats = useMemo(() => {
     const map: Record<string, THREE.MeshStandardMaterial> = {};
     for (const room of HUNT_ROOMS) {
+      const tex =
+        room.id === 'pantry' || room.id === 'owner'
+          ? textures.woodPlank
+          : room.id === 'meeting' || room.id === 'office'
+            ? textures.blueCarpet
+            : textures.industrialGrid;
       map[room.id] = new THREE.MeshStandardMaterial({
-        color: room.floorColor,
-        roughness: 0.75,
-        metalness: 0.1,
+        map: tex,
+        color: room.id === 'owner' ? '#d4b89c' : '#ffffff',
+        roughness: 0.78,
+        metalness: 0.08,
       });
     }
     return map;
-  }, []);
+  }, [textures]);
 
   useFrame(({ clock }) => {
     if (emergencyMatRef.current) {
@@ -143,7 +171,7 @@ export function HuntMap3D({
         const cz = (cor.minZ + cor.maxZ) / 2;
         return (
           <group key={cor.id}>
-            <mesh position={[cx, 0, cz]} rotation={[-Math.PI / 2, 0, 0]} material={CORRIDOR_FLOOR_MAT}>
+            <mesh position={[cx, 0, cz]} rotation={[-Math.PI / 2, 0, 0]} material={corridorFloorMat}>
               <planeGeometry args={[w, d]} />
             </mesh>
             <mesh position={[cx, WALL_HEIGHT, cz]} rotation={[Math.PI / 2, 0, 0]} material={CEILING_MAT}>
@@ -155,6 +183,23 @@ export function HuntMap3D({
           </group>
         );
       })}
+
+      {/* Overhead Room Doorway Signage Plaques for Easy First-Person Navigation */}
+      {[
+        { label: 'SERVER ROOM', pos: [-20.4, 3.05, -5.0] as [number, number, number] },
+        { label: 'WORKSHOP & CCTV', pos: [-15.3, 3.05, 11.8] as [number, number, number] },
+        { label: 'MEETING ROOM', pos: [-10.6, 3.05, -0.3] as [number, number, number] },
+        { label: 'MEETING ROOM', pos: [10.6, 3.05, -0.3] as [number, number, number] },
+        { label: 'PANTRY / KANTIN', pos: [-10.6, 3.05, 12.2] as [number, number, number] },
+        { label: 'RUANG OWNER', pos: [15.4, 3.05, -11.7] as [number, number, number] },
+        { label: 'MAIN OFFICE', pos: [15.4, 3.05, -0.2] as [number, number, number] },
+      ].map((sign, i) => (
+        <Html key={`sign-${i}`} position={sign.pos} center distanceFactor={11} zIndexRange={[4, 0]}>
+          <div className="pointer-events-none px-2 py-0.5 rounded bg-slate-900/85 border border-sky-400/40 text-[8px] font-bold tracking-widest text-sky-200 uppercase whitespace-nowrap">
+            {sign.label}
+          </div>
+        </Html>
+      ))}
 
       {/* Yellow-Black Hazard Stripe Doorway Thresholds */}
       {[
@@ -231,7 +276,7 @@ export function HuntMap3D({
         const cz = (wall.minZ + wall.maxZ) / 2;
         return (
           <group key={wall.id} position={[cx, 0, cz]}>
-            <mesh position={[0, h / 2, 0]} material={wall.isGlass ? GLASS_WALL_MAT : WALL_MAT}>
+            <mesh position={[0, h / 2, 0]} material={wall.isGlass ? GLASS_WALL_MAT : wallMat}>
               <boxGeometry args={[w, h, d]} />
             </mesh>
             <mesh position={[0, 0.2, 0]} material={WALL_BASEBOARD_MAT}>
@@ -433,13 +478,24 @@ export function HuntMap3D({
         <mesh position={[5.8, 1.05, -0.35]} material={WHITE_CABINET_MAT}>
           <boxGeometry args={[1.25, 2.1, 1.1]} />
         </mesh>
-        {/* 2 Cozy Wooden Dining Tables */}
-        <mesh position={[-3.4, 0.45, 4.4]} material={WOOD_TABLE_MAT}>
-          <boxGeometry args={[2.3, 0.9, 1.4]} />
-        </mesh>
-        <mesh position={[3.4, 0.45, 4.4]} material={WOOD_TABLE_MAT}>
-          <boxGeometry args={[2.3, 0.9, 1.4]} />
-        </mesh>
+        {/* 2 Cozy Wooden Dining Tables with Chairs */}
+        {[-3.4, 3.4].map((tx, idx) => (
+          <group key={`dtable-${idx}`} position={[tx, 0, 4.4]}>
+            <mesh position={[0, 0.45, 0]} material={WOOD_TABLE_MAT}>
+              <boxGeometry args={[2.3, 0.9, 1.4]} />
+            </mesh>
+            {[-0.65, 0.65].map((cx, j) => (
+              <group key={`dchair-${j}`}>
+                <mesh position={[cx, 0.42, -0.95]} material={CHAIR_MAT}>
+                  <boxGeometry args={[0.45, 0.84, 0.42]} />
+                </mesh>
+                <mesh position={[cx, 0.42, 0.95]} material={CHAIR_MAT}>
+                  <boxGeometry args={[0.45, 0.84, 0.42]} />
+                </mesh>
+              </group>
+            ))}
+          </group>
+        ))}
       </group>
 
       {/* ================= 5. RUANG OWNER / DIREKSI (DEAD-END): MAHOGANY DESK, SAFE, PAINTING & SOFA ================= */}
@@ -449,9 +505,17 @@ export function HuntMap3D({
           <planeGeometry args={[6.2, 4.4]} />
           <meshStandardMaterial color="#8c2d2d" roughness={0.85} />
         </mesh>
-        {/* Grand Mahogany Executive Desk + Leather Chair */}
+        {/* Grand Mahogany Executive Desk + Banker Lamp + Leather Chair */}
         <mesh position={[0, 0.48, -0.5]} material={MAHOGANY_MAT}>
           <boxGeometry args={[3.6, 0.96, 1.5]} />
+        </mesh>
+        {/* Warm Glowing Banker Desk Lamp */}
+        <mesh position={[-1.15, 1.08, -0.5]} material={GOLD_FRAME_MAT}>
+          <cylinderGeometry args={[0.08, 0.14, 0.24, 10]} />
+        </mesh>
+        <mesh position={[-1.15, 1.24, -0.5]}>
+          <coneGeometry args={[0.22, 0.18, 12]} />
+          <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={1.6} />
         </mesh>
         <mesh position={[0, 0.72, -1.65]} material={LEATHER_MAT}>
           <boxGeometry args={[0.85, 1.25, 0.75]} />
@@ -516,11 +580,22 @@ export function HuntMap3D({
             <mesh position={[0, 1.15, 0]} material={DARK_METAL_MAT}>
               <boxGeometry args={[4.8, 0.65, 0.12]} />
             </mesh>
-            {/* Dual Monitors on each cubicle side */}
+            {/* Dual Monitors + Keyboards + Office Chairs on each cubicle side */}
             {[-1.4, 1.4].map((mx, j) => (
-              <mesh key={`mon-${j}`} position={[mx, 1.18, 0.35]} material={TERMINAL_SCREEN_MAT}>
-                <boxGeometry args={[0.95, 0.45, 0.06]} />
-              </mesh>
+              <group key={`mon-${j}`} position={[mx, 0, 0]}>
+                <mesh position={[0, 1.18, 0.35]} material={TERMINAL_SCREEN_MAT}>
+                  <boxGeometry args={[0.95, 0.45, 0.06]} />
+                </mesh>
+                <mesh position={[0, 1.18, -0.35]} material={TERMINAL_SCREEN_MAT}>
+                  <boxGeometry args={[0.95, 0.45, 0.06]} />
+                </mesh>
+                <mesh position={[0, 0.92, 0.56]} material={CHAIR_MAT}>
+                  <boxGeometry args={[0.52, 0.04, 0.2]} />
+                </mesh>
+                <mesh position={[0, 0.46, 1.15]} material={CHAIR_MAT}>
+                  <boxGeometry args={[0.52, 0.92, 0.5]} />
+                </mesh>
+              </group>
             ))}
           </group>
         ))}

@@ -210,6 +210,7 @@ function HuntFirstPersonController({
   const groundedRef = useRef(true);
   const lastHudSyncRef = useRef(0);
   const eulerScratch = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
+  const playerLightRef = useRef<THREE.PointLight>(null);
 
   // Spawn around Central Meeting Table facing outward/inward cleanly
   useEffect(() => {
@@ -351,6 +352,11 @@ function HuntFirstPersonController({
     eulerScratch.set(pitchRef.current, yaw, 0, 'YXZ');
     camera.quaternion.setFromEuler(eulerScratch);
 
+    // Move personal vision radius light right with the player's eyes!
+    if (playerLightRef.current) {
+      playerLightRef.current.position.set(nextX, EYE_HEIGHT + 0.55 + nextY, nextZ);
+    }
+
     // Throttled HUD & proximity detection (~10 Hz)
     const now = performance.now();
     if (now - lastHudSyncRef.current > 100) {
@@ -450,8 +456,22 @@ function HuntFirstPersonController({
     return isLocalDead;
   });
 
+  const isLightsOutForMe =
+    activeSabotage?.type === 'lights' && localRole !== 'SABOTEUR' && !isLocalDead;
+  const isImpostorVision = localRole === 'SABOTEUR' || isLocalDead;
+
   return (
     <>
+      {/* Player-attached personal vision light (creates crisp Among Us-style visibility radius!) */}
+      <pointLight
+        ref={playerLightRef}
+        position={[0, EYE_HEIGHT + 0.55, 3.5]}
+        color={activeSabotage?.type === 'reactor' ? '#fecaca' : '#eef5ff'}
+        intensity={isLightsOutForMe ? 5.5 : isImpostorVision ? 26 : 18}
+        distance={isLightsOutForMe ? 7.5 : isImpostorVision ? 23 : 15}
+        decay={1.55}
+      />
+
       <HuntMap3D
         completedTaskIds={completedTaskIds}
         bodies={bodies}
@@ -487,10 +507,18 @@ export function HuntScene(props: HuntSceneProps) {
     props.localRole !== 'SABOTEUR' &&
     !props.isLocalDead;
   const isReactorAlert = props.activeSabotage?.type === 'reactor';
+  const isImpostorVision = props.localRole === 'SABOTEUR' || props.isLocalDead;
+
+  // Tight Among Us-style vision radius fog:
+  // - Crew normal: clear up to ~6m, fades into shadow by 16.5m
+  // - Impostor / Ghost: wider vision (9m..26m)
+  // - Lights Out Sabotage (Crew): tight 2.2m..7.2m flashlight radius!
+  const fogNear = isLightsOutForMe ? 2.2 : isImpostorVision ? 9.0 : 5.5;
+  const fogFar = isLightsOutForMe ? 7.2 : isImpostorVision ? 26.0 : 16.5;
 
   return (
     <div
-      className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#1a2234] touch-none select-none"
+      className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#090d16] touch-none select-none"
       onPointerDown={(e) => {
         if (props.controlsLocked) return;
         // On mobile, left half is reserved for the floating movement joystick; right half drags to look!
@@ -526,43 +554,38 @@ export function HuntScene(props: HuntSceneProps) {
     >
       <Canvas
         dpr={isMobile ? [1, 1.25] : [1, 1.5]}
-        camera={{ fov: 68, near: 0.1, far: 95, position: [0, EYE_HEIGHT, 3.5] }}
+        camera={{ fov: 68, near: 0.1, far: 45, position: [0, EYE_HEIGHT, 3.5] }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
         <color
           attach="background"
-          args={[isLightsOutForMe ? '#03050a' : isReactorAlert ? '#24080e' : '#1a2234']}
+          args={[isLightsOutForMe ? '#020408' : isReactorAlert ? '#1a060b' : '#090d16']}
         />
         <fog
           attach="fog"
           args={[
-            isLightsOutForMe ? '#03050a' : isReactorAlert ? '#260910' : '#1a2234',
-            isLightsOutForMe ? 3.0 : 22,
-            isLightsOutForMe ? 10.0 : 62,
+            isLightsOutForMe ? '#020408' : isReactorAlert ? '#1a060b' : '#090d16',
+            fogNear,
+            fogFar,
           ]}
         />
 
-        {/* Bright, balanced architectural station lighting (NEVER dark unless Lights Out sabotage!) */}
+        {/* Moody Late-Night Office Ambience — player's personal vision light illuminates nearby surroundings! */}
         <ambientLight
-          intensity={isLightsOutForMe ? 0.16 : 1.35}
-          color={isReactorAlert ? '#fca5a5' : '#dbe8ff'}
+          intensity={isLightsOutForMe ? 0.08 : isImpostorVision ? 0.55 : 0.36}
+          color={isReactorAlert ? '#f87171' : '#b8cceb'}
         />
         <hemisphereLight
           args={[
-            isReactorAlert ? '#f87171' : '#e0ecff',
-            '#3b4761',
-            isLightsOutForMe ? 0.14 : 1.15,
+            isReactorAlert ? '#ef4444' : '#cbdcf7',
+            '#1e2636',
+            isLightsOutForMe ? 0.08 : isImpostorVision ? 0.45 : 0.3,
           ]}
         />
         <directionalLight
           position={[14, 24, 16]}
-          intensity={isLightsOutForMe ? 0.25 : 1.1}
-          color={isReactorAlert ? '#fecaca' : '#fff7eb'}
-        />
-        <directionalLight
-          position={[-16, 18, -14]}
-          intensity={isLightsOutForMe ? 0.12 : 0.7}
-          color="#b9d4ff"
+          intensity={isLightsOutForMe ? 0.06 : 0.28}
+          color={isReactorAlert ? '#fecaca' : '#e2ecff'}
         />
 
         <Suspense fallback={null}>
