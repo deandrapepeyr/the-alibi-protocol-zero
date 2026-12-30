@@ -747,6 +747,8 @@ export function useMultiplayerGame() {
         setLocalSubjectId(myCanonicalSeat);
       }
 
+      activeCaseRef.current = scenario;
+      saboteurSubjectIdsRef.current = chosenSaboteurs;
       setActiveCase(scenario);
       setActiveSeats(seats);
       setTurnOrder(shuffledOrder);
@@ -1100,9 +1102,13 @@ export function useMultiplayerGame() {
           selectedCategoryRef.current,
           activeCaseRef.current.id
         );
+        activeCaseRef.current = nextWordPair;
         setActiveCase(nextWordPair);
         setWordRevealPulseId((n) => n + 1);
-        broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
+        broadcastEvent('cycle:new_word', {
+          caseId: nextWordPair.id,
+          caseData: nextWordPair,
+        });
 
         const shuffledNext = shuffleTurnOrderFair(remainingAlive, saboteurSubjectIdsRef.current);
         const nextTurnPayload: TurnChangePayload = {
@@ -1289,9 +1295,13 @@ export function useMultiplayerGame() {
               selectedCategoryRef.current,
               activeCaseRef.current.id
             );
+            activeCaseRef.current = nextWordPair;
             setActiveCase(nextWordPair);
             setWordRevealPulseId((n) => n + 1);
-            broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
+            broadcastEvent('cycle:new_word', {
+              caseId: nextWordPair.id,
+              caseData: nextWordPair,
+            });
 
             const shuffledNext = shuffleTurnOrderFair(remainingAlive, saboteurSubjectIdsRef.current);
             const nextTurnPayload: TurnChangePayload = {
@@ -1412,9 +1422,13 @@ export function useMultiplayerGame() {
             selectedCategoryRef.current,
             activeCaseRef.current.id
           );
+          activeCaseRef.current = nextWordPair;
           setActiveCase(nextWordPair);
           setWordRevealPulseId((n) => n + 1);
-          broadcastEvent('cycle:new_word', { caseId: nextWordPair.id });
+          broadcastEvent('cycle:new_word', {
+            caseId: nextWordPair.id,
+            caseData: nextWordPair,
+          });
 
           const shuffledNext = shuffleTurnOrderFair(remainingAlive, saboteurSubjectIdsRef.current);
           const nextTurnPayload: TurnChangePayload = {
@@ -2044,6 +2058,7 @@ export function useMultiplayerGame() {
       channel.on('broadcast', { event: 'game:start' }, ({ payload }) => {
         const {
           caseId,
+          caseData,
           seats,
           shuffledOrder,
           chosenSaboteurs,
@@ -2053,6 +2068,7 @@ export function useMultiplayerGame() {
           turnTimerPreset: syncedTimerPreset,
         } = payload as {
           caseId: string;
+          caseData?: WordPairCase;
           seats: SubjectId[];
           shuffledOrder?: SubjectId[];
           chosenSaboteurs: SubjectId[];
@@ -2061,8 +2077,12 @@ export function useMultiplayerGame() {
           seatByClientId?: Record<string, SubjectId>;
           turnTimerPreset?: TurnTimerPreset;
         };
+        const resolvedCase =
+          caseData && typeof caseData.crewWord === 'string' && typeof caseData.saboteurWord === 'string'
+            ? caseData
+            : getWordPairById(caseId);
         applyStartMatch(
-          getWordPairById(caseId),
+          resolvedCase,
           seats,
           shuffledOrder && shuffledOrder.length > 0 ? shuffledOrder : seats,
           chosenSaboteurs,
@@ -2077,6 +2097,7 @@ export function useMultiplayerGame() {
       channel.on('broadcast', { event: 'game:next_round' }, ({ payload }) => {
         const {
           caseId,
+          caseData,
           seats,
           shuffledOrder,
           chosenSaboteurs,
@@ -2086,6 +2107,7 @@ export function useMultiplayerGame() {
           turnTimerPreset: syncedTimerPreset,
         } = payload as {
           caseId: string;
+          caseData?: WordPairCase;
           seats: SubjectId[];
           shuffledOrder?: SubjectId[];
           chosenSaboteurs: SubjectId[];
@@ -2094,8 +2116,12 @@ export function useMultiplayerGame() {
           seatByClientId?: Record<string, SubjectId>;
           turnTimerPreset?: TurnTimerPreset;
         };
+        const resolvedCase =
+          caseData && typeof caseData.crewWord === 'string' && typeof caseData.saboteurWord === 'string'
+            ? caseData
+            : getWordPairById(caseId);
         applyStartMatch(
-          getWordPairById(caseId),
+          resolvedCase,
           seats,
           shuffledOrder && shuffledOrder.length > 0 ? shuffledOrder : seats,
           chosenSaboteurs,
@@ -2132,10 +2158,17 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'cycle:new_word' }, ({ payload }) => {
-        const { caseId } = payload as { caseId: string };
-        if (!caseId) return;
-        const nextWordPair = getWordPairById(caseId);
+        const { caseId, caseData } = payload as {
+          caseId: string;
+          caseData?: WordPairCase;
+        };
+        if (!caseId && !caseData) return;
+        const nextWordPair =
+          caseData && typeof caseData.crewWord === 'string' && typeof caseData.saboteurWord === 'string'
+            ? caseData
+            : getWordPairById(caseId);
         recordUsedScenarioTokens(nextWordPair);
+        activeCaseRef.current = nextWordPair;
         setActiveCase(nextWordPair);
         setWordRevealPulseId((n) => n + 1);
       });
@@ -2404,6 +2437,7 @@ export function useMultiplayerGame() {
     );
     broadcastEvent('game:start', {
       caseId: chosenCase.id,
+      caseData: chosenCase,
       seats,
       shuffledOrder,
       chosenSaboteurs,
@@ -2484,6 +2518,7 @@ export function useMultiplayerGame() {
     );
     broadcastEvent('game:next_round', {
       caseId: chosenCase.id,
+      caseData: chosenCase,
       seats,
       shuffledOrder,
       chosenSaboteurs,
