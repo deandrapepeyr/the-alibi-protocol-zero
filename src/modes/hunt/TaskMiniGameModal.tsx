@@ -209,11 +209,11 @@ export function TaskMiniGameModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/78 backdrop-blur-md font-sans"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md font-sans"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-3xl border border-white/14 bg-[#0b0f19]/96 p-5 sm:p-6 shadow-2xl space-y-4"
+        className="w-full max-w-sm rounded-3xl border border-white/20 bg-[#0d1220] p-5 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.9)] space-y-4"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
@@ -514,11 +514,15 @@ export function TaskMiniGameModal({
                     <p className="text-xs text-neutral-300">
                       Atur tekanan mesin espresso tepat di zona hijau (<strong>76–88 BAR</strong>), lalu klik <strong>MULAI SEDUH</strong>.
                     </p>
-                    <div className="relative h-6 w-full rounded-xl bg-white/10 border border-white/15 overflow-hidden">
-                      <div className="absolute inset-y-0 left-[76%] w-[12%] bg-emerald-500/40 border-x border-emerald-400" />
+                    <div className="relative h-8 w-full rounded-xl bg-slate-900 border border-white/20 overflow-hidden">
+                      <div className="absolute inset-y-0 left-[76%] w-[12%] bg-emerald-500/55 border-x-2 border-emerald-300 z-10" />
                       <div
                         style={{ width: `${espressoVal}%` }}
-                        className="h-full bg-amber-400/70 transition-all duration-75"
+                        className={`h-full transition-all duration-75 ${
+                          espressoVal >= 76 && espressoVal <= 88
+                            ? 'bg-emerald-400'
+                            : 'bg-amber-400'
+                        }`}
                       />
                     </div>
                     <input

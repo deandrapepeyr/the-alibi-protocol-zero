@@ -230,7 +230,7 @@ export function HuntHudOverlay({
         {/* Crisp Architectural SVG Blueprint Mini-Map (shows exact corridors, walls, doorways, table, tasks & vents!) */}
         <div
           onClick={() => setMapExpanded((v) => !v)}
-          className={`relative rounded-2xl border border-sky-400/25 bg-[#0c121e]/92 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
+          className={`relative rounded-2xl border border-sky-400/30 bg-[#0c121e]/95 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
             mapExpanded
               ? 'w-[270px] h-[192px] sm:w-[330px] sm:h-[235px]'
               : 'w-[144px] h-[104px] sm:w-[184px] sm:h-[132px]'
@@ -392,7 +392,7 @@ export function HuntHudOverlay({
       <div className="pointer-events-auto fixed bottom-24 right-4 sm:bottom-8 sm:right-6 flex flex-col items-end gap-2.5">
         {/* Impostor Sabotage Popover */}
         {isImpostor && !isLocalDead && sabotageMenuOpen && (
-          <div className="rounded-2xl border border-red-400/40 bg-neutral-950/92 backdrop-blur-2xl p-2.5 shadow-2xl space-y-1.5 w-48">
+          <div className="rounded-2xl border border-red-400/40 bg-neutral-950/95 backdrop-blur-2xl p-2.5 shadow-2xl space-y-1.5 w-48">
             <button
               type="button"
               disabled={Boolean(activeSabotage) || sabotageCooldown > 0}

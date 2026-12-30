@@ -58,8 +58,8 @@ export function HuntMeetingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/82 backdrop-blur-lg font-sans">
-      <div className="w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-3xl border border-white/14 bg-[#0a0d16]/95 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/85 backdrop-blur-lg font-sans">
+      <div className="w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-3xl border border-white/20 bg-[#0c101b] shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4 border-b border-white/10 bg-red-950/25 shrink-0">
           <div className="min-w-0">
