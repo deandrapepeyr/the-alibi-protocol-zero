@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, RefreshCw, X } from 'lucide-react';
 import { audioEngine } from '../../lib/audioEngine';
 import { HuntTaskStation } from './types';
@@ -74,9 +74,10 @@ export function TaskMiniGameModal({
   const [selectedLeftWire, setSelectedLeftWire] = useState<string | null>(null);
   const [matchedWires, setMatchedWires] = useState<string[]>([]);
 
-  // 4. Drone Calibration (5 stages, narrower & faster each time)
+  // 4. Drone Calibration (5 stages, smooth rAF bounce needle + live ref for instant accurate hit detection)
   const [calibStage, setCalibStage] = useState(0);
   const [calibPos, setCalibPos] = useState(0);
+  const calibPosRef = useRef(0);
 
   // 5. Espresso Machine (Precision pressure lock 76..88% + 4s extraction)
   const [espressoVal, setEspressoVal] = useState(10);
@@ -153,13 +154,26 @@ export function TaskMiniGameModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [downloadPct]);
 
-  // Drone calibration needle (faster every stage!)
+  // Drone calibration needle driven by smooth 60fps requestAnimationFrame (ping-pong 0..100..0)
   useEffect(() => {
     if (!task || task.type !== 'calibrate' || completedAnim) return;
-    const id = window.setInterval(() => {
-      setCalibPos((p) => (p + 3.6 + calibStage * 1.15) % 100);
-    }, 26);
-    return () => window.clearInterval(id);
+    let rafId = 0;
+    let phase = 0;
+    let lastTime = performance.now();
+    // Comfortable, fair speed: ~1.5s per sweep on stage 0, up to ~0.9s on stage 4
+    const speedRadPerSec = 1.9 + calibStage * 0.36;
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      phase += dt * speedRadPerSec;
+      const pos = 50 + Math.sin(phase) * 46; // smoothly oscillates 4%..96%
+      calibPosRef.current = pos;
+      setCalibPos(pos);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
   }, [calibStage, completedAnim, task]);
 
   // Espresso extraction timer (~4.5s)
@@ -187,9 +201,10 @@ export function TaskMiniGameModal({
   if (!task) return null;
 
   const activeTargetCode = keypadStage === 1 ? codeStage1 : codeStage2;
-  const calibZoneWidth = Math.max(13, 23 - calibStage * 2.2);
+  const calibZoneWidth = Math.max(16, 26 - calibStage * 2.2);
   const calibMin = 50 - calibZoneWidth / 2;
   const calibMax = 50 + calibZoneWidth / 2;
+  const isNeedleInGreen = calibPos >= calibMin - 2.5 && calibPos <= calibMax + 2.5;
 
   return (
     <div
@@ -444,26 +459,37 @@ export function TaskMiniGameModal({
               </div>
             )}
 
-            {/* 4. DRONE CALIBRATION: 5 STAGES (Narrower & Faster; Miss drops 1 stage!) */}
+            {/* 4. DRONE CALIBRATION: 5 STAGES (Smooth Ping-Pong Needle + Instant PointerDown Hit Detection) */}
             {task.type === 'calibrate' && (
               <div className="space-y-4 py-2">
                 <p className="text-xs text-neutral-300">
-                  Kunci <strong>5 rotor drone</strong> tepat di zona hijau ({calibStage}/5). Meleset = mundur 1 tahap!
+                  Kunci <strong>5 rotor drone</strong> saat jarum masuk zona hijau ({calibStage}/5). Meleset = mundur 1 tahap!
                 </p>
-                <div className="relative h-9 w-full rounded-xl bg-white/10 border border-white/15 overflow-hidden">
+                <div className="relative h-10 w-full rounded-xl bg-white/10 border border-white/15 overflow-hidden">
                   <div
                     style={{ left: `${calibMin}%`, width: `${calibZoneWidth}%` }}
-                    className="absolute inset-y-0 bg-emerald-500/35 border-x-2 border-emerald-400"
+                    className={`absolute inset-y-0 border-x-2 transition-colors duration-75 ${
+                      isNeedleInGreen
+                        ? 'bg-emerald-400/55 border-emerald-300'
+                        : 'bg-emerald-500/30 border-emerald-400/80'
+                    }`}
                   />
                   <div
                     style={{ left: `${calibPos}%` }}
-                    className="absolute inset-y-0 w-2 -translate-x-1/2 bg-amber-300 shadow-[0_0_12px_rgba(251,191,36,1)]"
+                    className={`absolute inset-y-0 w-2.5 -translate-x-1/2 rounded-sm ${
+                      isNeedleInGreen
+                        ? 'bg-white shadow-[0_0_14px_rgba(52,211,153,1)]'
+                        : 'bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.9)]'
+                    }`}
                   />
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (calibPos >= calibMin && calibPos <= calibMax) {
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    const livePos = calibPosRef.current;
+                    // Fair tolerance (+/- 3.5%) matching the needle's visual width so touching green ALWAYS counts!
+                    if (livePos >= calibMin - 3.5 && livePos <= calibMax + 3.5) {
                       audioEngine.playUiConfirm();
                       const next = calibStage + 1;
                       setCalibStage(next);
@@ -473,7 +499,7 @@ export function TaskMiniGameModal({
                       flashError('Meleset! Kalibrasi mundur 1 tahap.');
                     }
                   }}
-                  className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-xs uppercase tracking-wider cursor-pointer"
+                  className="touch-none w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-neutral-950 font-bold text-xs uppercase tracking-wider cursor-pointer"
                 >
                   KUNCI ROTOR ({calibStage}/5)
                 </button>
