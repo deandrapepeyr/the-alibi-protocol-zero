@@ -51,6 +51,7 @@ import {
   CinematicEvent,
   ConnectionMode,
   EndingOutcome,
+  GameMode,
   IntroTimelineState,
   LobbyBubbleMap,
   LobbyChatMessage,
@@ -182,6 +183,7 @@ export function useMultiplayerGame() {
   >({});
   const [localSubjectId, setLocalSubjectId] = useState<SubjectId>('SUBJECT-A');
   const [isHost, setIsHost] = useState(true);
+  const [gameMode, setGameMode] = useState<GameMode>('alibi');
   const [selectedCategory, setSelectedCategory] = useState<WordCategory>('scene');
   const [turnTimerPreset, setTurnTimerPreset] = useState<TurnTimerPreset>(45);
   const [enableJokerRole, setEnableJokerRole] = useState<boolean>(false);
@@ -2207,6 +2209,7 @@ export function useMultiplayerGame() {
 
       channel.on('broadcast', { event: 'game:start' }, ({ payload }) => {
         const {
+          gameMode: syncedGameMode,
           caseId,
           caseData,
           seats,
@@ -2218,6 +2221,7 @@ export function useMultiplayerGame() {
           seatByClientId,
           turnTimerPreset: syncedTimerPreset,
         } = payload as {
+          gameMode?: GameMode;
           caseId: string;
           caseData?: WordPairCase;
           seats: SubjectId[];
@@ -2229,6 +2233,8 @@ export function useMultiplayerGame() {
           seatByClientId?: Record<string, SubjectId>;
           turnTimerPreset?: TurnTimerPreset;
         };
+        const nextMode: GameMode = syncedGameMode === 'hunt' ? 'hunt' : 'alibi';
+        setGameMode(nextMode);
         const resolvedCase =
           caseData && typeof caseData.crewWord === 'string' && typeof caseData.saboteurWord === 'string'
             ? caseData
@@ -2240,7 +2246,7 @@ export function useMultiplayerGame() {
           chosenSaboteurs,
           chosenJoker ?? null,
           rosterNicknames,
-          false,
+          nextMode === 'hunt',
           seatByClientId,
           syncedTimerPreset,
           rosterColors
@@ -2249,6 +2255,7 @@ export function useMultiplayerGame() {
 
       channel.on('broadcast', { event: 'game:next_round' }, ({ payload }) => {
         const {
+          gameMode: syncedGameMode,
           caseId,
           caseData,
           seats,
@@ -2260,6 +2267,7 @@ export function useMultiplayerGame() {
           seatByClientId,
           turnTimerPreset: syncedTimerPreset,
         } = payload as {
+          gameMode?: GameMode;
           caseId: string;
           caseData?: WordPairCase;
           seats: SubjectId[];
@@ -2271,6 +2279,9 @@ export function useMultiplayerGame() {
           seatByClientId?: Record<string, SubjectId>;
           turnTimerPreset?: TurnTimerPreset;
         };
+        if (syncedGameMode === 'hunt' || syncedGameMode === 'alibi') {
+          setGameMode(syncedGameMode);
+        }
         const resolvedCase =
           caseData && typeof caseData.crewWord === 'string' && typeof caseData.saboteurWord === 'string'
             ? caseData
@@ -2607,6 +2618,8 @@ export function useMultiplayerGame() {
 
     const shuffledOrder = shuffleTurnOrderFair(seats, chosenSaboteurs);
 
+    const effectiveSkipIntro = skipIntro || gameMode === 'hunt';
+
     applyStartMatch(
       chosenCase,
       seats,
@@ -2614,12 +2627,13 @@ export function useMultiplayerGame() {
       chosenSaboteurs,
       chosenJoker,
       rosterNicknames,
-      skipIntro,
+      effectiveSkipIntro,
       seatByClientId,
       turnTimerPreset,
       rosterColors
     );
-    broadcastEvent(skipIntro ? 'game:next_round' : 'game:start', {
+    broadcastEvent(effectiveSkipIntro ? 'game:next_round' : 'game:start', {
+      gameMode,
       caseId: chosenCase.id,
       caseData: chosenCase,
       seats,
@@ -2637,6 +2651,7 @@ export function useMultiplayerGame() {
     clientId,
     devForcedRole,
     enableJokerRole,
+    gameMode,
     isHost,
     localSubjectId,
     pickNextSessionCase,
@@ -3854,6 +3869,8 @@ export function useMultiplayerGame() {
     triggerSignalJam,
 
     // Turn-Based Interrogation
+    gameMode,
+    setGameMode,
     turnOrder,
     activeTurnSubjectId,
     turnTimer,

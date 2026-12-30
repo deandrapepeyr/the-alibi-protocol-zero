@@ -19,6 +19,7 @@ import { SkillDock } from './components/ui/SkillDock';
 import { TerminalChat } from './components/ui/TerminalChat';
 import { VotingPanel } from './components/ui/VotingPanel';
 import { isSceneCase } from './config/cases';
+import { HuntModeView } from './modes/hunt/HuntModeView';
 import { COIN_RESPAWN_MS, ParkourCoin } from './config/lobbyParkour';
 import { useGlobalPresence } from './hooks/useGlobalPresence';
 import { useMultiplayerGame } from './hooks/useMultiplayerGame';
@@ -179,6 +180,8 @@ export function App() {
     sendLobbyEmote,
     activeCase,
     localRole,
+    gameMode,
+    setGameMode,
     saboteurSubjectIds,
     jokerSubjectId,
     fellowSaboteurs,
@@ -331,6 +334,25 @@ export function App() {
     isAdminAuthorized,
   });
 
+  // When Host starts in HUNT (Free-Roam 6-Room) mode, render the completely isolated HuntModeView
+  if (gameMode === 'hunt' && sceneMode !== 'lobby') {
+    return (
+      <HuntModeView
+        players={lobbyPlayers}
+        localSubjectId={localSubjectId}
+        localRole={localRole}
+        fellowSaboteurs={fellowSaboteurs}
+        getDisplayName={getDisplayName}
+        isHost={isHost}
+        localTransformRef={localLobbyTransformRef}
+        remoteTransformsRef={remoteLobbyTransformsRef}
+        mobileInputRef={mobileInputRef}
+        onUpdateLocalTransform={updateLocalLobbyTransform}
+        onReturnToLobby={isHost ? newProtocolPlayAgain : leaveRoom}
+      />
+    );
+  }
+
   return (
     <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#050608]">
       {/* 3D WebGL Secret Midnight Penthouse (dynamically scales 5..12 chairs + Free-Roam Lobby) */}
@@ -419,6 +441,8 @@ export function App() {
           isHost={isHost}
           canCreateRoom={isAdminAuthorized}
           onKickPlayer={kickPlayer}
+          gameMode={gameMode}
+          onSelectGameMode={setGameMode}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           turnTimerPreset={turnTimerPreset}

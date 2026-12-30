@@ -19,6 +19,8 @@ export interface CinematicEvent {
 
 export type ConnectionMode = 'realtime' | 'offline';
 
+export type GameMode = 'alibi' | 'hunt';
+
 export type PlayerRole = 'CREW' | 'SABOTEUR' | 'JOKER';
 
 export type SubjectId =

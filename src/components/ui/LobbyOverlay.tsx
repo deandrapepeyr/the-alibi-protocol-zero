@@ -25,7 +25,7 @@ import {
 } from '../../config/subjects';
 import { PublicRoomInfo } from '../../hooks/usePublicRooms';
 import { audioEngine } from '../../lib/audioEngine';
-import { ConnectionMode, LobbyPlayer, SubjectId } from '../../types/game';
+import { ConnectionMode, GameMode, LobbyPlayer, SubjectId } from '../../types/game';
 
 interface LobbyOverlayProps {
   connectionMode: ConnectionMode;
@@ -37,6 +37,8 @@ interface LobbyOverlayProps {
   isHost: boolean;
   canCreateRoom: boolean;
   onKickPlayer: (clientId: string) => void;
+  gameMode: GameMode;
+  onSelectGameMode: (mode: GameMode) => void;
   selectedCategory: WordCategory;
   onSelectCategory: (cat: WordCategory) => void;
   turnTimerPreset: TurnTimerPreset;
@@ -95,6 +97,8 @@ export function LobbyOverlay({
   isHost,
   canCreateRoom,
   onKickPlayer,
+  gameMode,
+  onSelectGameMode,
   selectedCategory,
   onSelectCategory,
   turnTimerPreset,
@@ -714,9 +718,60 @@ export function LobbyOverlay({
 
               {isHost && (
                 <div className="space-y-3 pt-1 border-t border-white/10">
+                  {/* Game Mode Switcher: ALIBI (Table Discussion) vs HUNT (3D Free-Roam Map) */}
                   <div className="space-y-1.5">
                     <span className="block text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
-                      Mode &amp; Kategori Soal
+                      Mode Permainan
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audioEngine.playUiClick();
+                          onSelectGameMode('alibi');
+                        }}
+                        className={`px-2.5 py-2 rounded-xl text-left border transition-all cursor-pointer ${
+                          gameMode === 'alibi'
+                            ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                            : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-amber-400/40'
+                        }`}
+                      >
+                        <span className="block text-[11px] font-bold tracking-wide uppercase">
+                          ALIBI
+                        </span>
+                        <span className="block text-[9px] text-neutral-300/75 mt-0.5">
+                          Diskusi Meja &amp; Kata
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audioEngine.playUiClick();
+                          onSelectGameMode('hunt');
+                        }}
+                        className={`px-2.5 py-2 rounded-xl text-left border transition-all cursor-pointer ${
+                          gameMode === 'hunt'
+                            ? 'border-sky-400 bg-sky-500/20 text-sky-100'
+                            : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-sky-400/40'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1 text-[11px] font-bold tracking-wide uppercase">
+                          <span>HUNT</span>
+                          <span className="px-1 py-0.2 rounded bg-sky-400/25 text-[8px] text-sky-200">
+                            BETA
+                          </span>
+                        </span>
+                        <span className="block text-[9px] text-neutral-300/75 mt-0.5">
+                          Free-Roam 6 Ruangan
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {gameMode === 'alibi' && (
+                  <div className="space-y-1.5">
+                    <span className="block text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
+                      Kategori Soal
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
                       {CATEGORIES.map((cat) => {
@@ -740,15 +795,16 @@ export function LobbyOverlay({
                           >
                             {CATEGORY_LABELS[cat]}
                             {cat === 'scene'
-                              ? ' (480 KOMBINASI)'
+                              ? ' (2.880 KOMBINASI)'
                               : cat === 'words'
-                                ? ' (ACAK SEMUA CLUSTER)'
+                                ? ' (112 KATA · 8 KATEGORI)'
                                 : ''}
                           </button>
                         );
                       })}
                     </div>
                   </div>
+                  )}
 
                   {/* Turn Timer Selector */}
                   <div className="space-y-1.5">
