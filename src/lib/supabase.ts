@@ -32,16 +32,29 @@ export function generateRoomCode(): string {
   return Math.floor(1000 + Math.random() * 9000).toString();
 }
 
-/** Persistent per-tab unique client identifier for Presence tracking */
+/** Persistent per-browser/device unique client identifier for Presence tracking (prevents multi-tab cheating) */
 export function getSessionClientId(): string {
-  const key = 'parasite_3d_client_id';
-  let id = sessionStorage.getItem(key);
-  if (!id) {
-    id =
-      typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    sessionStorage.setItem(key, id);
+  const key = 'parasite_3d_device_client_id_v1';
+  try {
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    // Fallback if localStorage is blocked (e.g. strict private browsing)
+    let id = sessionStorage.getItem(key);
+    if (!id) {
+      id =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      sessionStorage.setItem(key, id);
+    }
+    return id;
   }
-  return id;
 }

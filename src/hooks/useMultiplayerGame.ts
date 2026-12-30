@@ -1787,6 +1787,30 @@ export function useMultiplayerGame() {
       channel.on('presence', { event: 'sync' }, () => {
         if (duplicateRejected) return;
         const state = channel.presenceState<PresencePayload>();
+
+        // Anti-multi-tab check: if this same browser/device (same clientId) is already in this room
+        // in an earlier tab, reject this newer tab immediately!
+        const myPresenceEntries = state[clientId];
+        if (myPresenceEntries && myPresenceEntries.length > 1) {
+          const earliestJoinedAt = Math.min(
+            ...myPresenceEntries.map((e) => e.joinedAt)
+          );
+          if (joinedAt > earliestJoinedAt) {
+            duplicateRejected = true;
+            void supabase?.removeChannel(channel);
+            if (channelRef.current === channel) {
+              channelRef.current = null;
+            }
+            setRoomCode(null);
+            setLobbyPlayers([]);
+            setIsJoining(false);
+            setLobbyError(
+              'Perangkat/browser ini sudah bergabung di room ini pada tab lain.'
+            );
+            return;
+          }
+        }
+
         const flat: PresencePayload[] = [];
 
         Object.values(state).forEach((entries) => {
