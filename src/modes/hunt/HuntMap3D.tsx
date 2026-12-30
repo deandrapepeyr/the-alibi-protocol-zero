@@ -763,23 +763,18 @@ export function HuntMap3D({
         </group>
       ))}
 
-      {/* ================= 5 INTERACTIVE TASK TERMINALS ================= */}
+      {/* ================= 5 INTERACTIVE TASK BEACON RINGS (DIRECTLY ON REAL ROOM OBJECTS!) ================= */}
       {HUNT_TASK_STATIONS.map((task) => {
         const isDone = completedTaskIds.includes(task.id);
         return (
-          <group key={task.id} position={[task.x, 0, task.z]} rotation={[0, task.rotY, 0]}>
-            <mesh position={[0, 0.7, 0]} material={DARK_METAL_MAT}>
-              <boxGeometry args={[0.85, 1.4, 0.5]} />
-            </mesh>
-            <mesh position={[0, 1.15, 0.27]} material={TERMINAL_SCREEN_MAT}>
-              <boxGeometry args={[0.66, 0.42, 0.04]} />
-            </mesh>
-            <mesh position={[0, 0.02, 0.85]} rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.45, 0.58, 24]} />
+          <group key={task.id} position={[task.x, 0.025, task.z]}>
+            {/* Glowing floor interaction ring wrapping the actual Server Rack / Drone Bench / Espresso / Safe / Copier */}
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[1.05, 1.24, 32]} />
               <meshBasicMaterial
                 color={isDone ? '#22c55e' : '#facc15'}
                 transparent
-                opacity={isDone ? 0.55 : 0.9}
+                opacity={isDone ? 0.4 : 0.85}
                 side={THREE.DoubleSide}
               />
             </mesh>

@@ -914,6 +914,59 @@ class BunkerAudioEngine {
     osc.stop(now + 0.11);
   }
 
+  /** Realistic procedural footstep sound tailored to floor surface (tile, wood, carpet) */
+  public playFootstep(surface: 'tile' | 'wood' | 'carpet' = 'tile'): void {
+    const ctx = this.getReadyContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const jitter = 0.88 + Math.random() * 0.24;
+
+    // 1. Short filtered noise contact tap
+    const bufferSize = Math.floor(ctx.sampleRate * 0.055);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.26));
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(
+      (surface === 'tile' ? 1280 : surface === 'wood' ? 760 : 420) * jitter,
+      now
+    );
+    filter.Q.setValueAtTime(surface === 'tile' ? 2.1 : 1.4, now);
+
+    const noiseGain = ctx.createGain();
+    const vol = surface === 'carpet' ? 0.05 : surface === 'wood' ? 0.085 : 0.095;
+    noiseGain.gain.setValueAtTime(vol, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(this.masterGain);
+    noise.start(now);
+
+    // 2. Subtle heel weight thump
+    const thump = ctx.createOscillator();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime((surface === 'wood' ? 125 : 92) * jitter, now);
+    thump.frequency.exponentialRampToValueAtTime(36, now + 0.05);
+
+    const thumpGain = ctx.createGain();
+    thumpGain.gain.setValueAtTime(surface === 'carpet' ? 0.04 : 0.06, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    thump.connect(thumpGain);
+    thumpGain.connect(this.masterGain);
+    thump.start(now);
+    thump.stop(now + 0.06);
+  }
+
   public playEmotePing(): void {
     this.unlock();
     const ctx = this.getReadyContext();

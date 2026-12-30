@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RefreshCw, X } from 'lucide-react';
 import { audioEngine } from '../../lib/audioEngine';
 import { HuntTaskStation } from './types';
 
@@ -14,6 +14,7 @@ const WIRE_COLORS = [
   { id: 'blue', label: 'BIRU', hex: '#38bdf8' },
   { id: 'amber', label: 'EMAS', hex: '#f5b951' },
   { id: 'green', label: 'HIJAU', hex: '#34d399' },
+  { id: 'purple', label: 'UNGU', hex: '#c084fc' },
 ];
 
 function shuffle<T>(arr: T[]): T[] {
@@ -25,8 +26,19 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
+function randomDigits(len: number): string {
+  let s = '';
+  for (let i = 0; i < len; i++) s += String(Math.floor(Math.random() * 10));
+  return s;
+}
+
 /**
- * 5 Fast, Tactile Mini-Games for Protocol Hunt Crew Tasks (Mobile + Desktop friendly)
+ * 5 Longer, Challenging, Object-Themed Crew Task Mini-Games (~8–15s each so Impostors have real stalking windows!):
+ * - download (Server Rack): Slow sync + 2 mid-transfer signal drops requiring manual RECONNECT
+ * - keypad (Owner Safe): 2 stages × 6-digit random security codes (1 typo resets current stage!)
+ * - wires (Photocopier): 2 sequential panels × 5 colors (wrong wire short-circuits & resets panel!)
+ * - calibrate (Drone): 5 progressively faster & narrower green sweet-spots (miss drops you back 1 stage!)
+ * - keycard (Espresso Machine): Lock portafilter pressure in 76%..88% precision zone, then hold brew for 4s
  */
 export function TaskMiniGameModal({
   task,
@@ -34,71 +46,68 @@ export function TaskMiniGameModal({
   onClose,
 }: TaskMiniGameModalProps) {
   const [completedAnim, setCompletedAnim] = useState(false);
+  const [errorFlash, setErrorFlash] = useState<string | null>(null);
 
-  // 1. Download Data progress
+  // 1. Server Rack Sync (with 2 packet-drop interruptions)
   const [downloadPct, setDownloadPct] = useState(0);
   const [downloading, setDownloading] = useState(false);
+  const [signalDropped, setSignalDropped] = useState(false);
+  const [dropsHandled, setDropsHandled] = useState(0);
 
-  // 2. Keypad 4-digit code
-  const targetCode = useMemo(
-    () =>
-      task ? String(1000 + Math.floor(Math.random() * 9000)) : '1234',
+  // 2. Owner Safe 2-Stage 6-Digit Keypad
+  const [keypadStage, setKeypadStage] = useState<1 | 2>(1);
+  const codeStage1 = useMemo(
+    () => (task ? randomDigits(6) : '123456'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [task?.id]
+  );
+  const codeStage2 = useMemo(
+    () => (task ? randomDigits(6) : '654321'),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [task?.id]
   );
   const [typedCode, setTypedCode] = useState('');
 
-  // 3. Wires matching
-  const rightWires = useMemo(
-    () => shuffle(WIRE_COLORS),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [task?.id]
-  );
+  // 3. Photocopier Wires (2 panels × 5 colors)
+  const [wirePanel, setWirePanel] = useState<1 | 2>(1);
+  const [rightWires, setRightWires] = useState(() => shuffle(WIRE_COLORS));
   const [selectedLeftWire, setSelectedLeftWire] = useState<string | null>(null);
   const [matchedWires, setMatchedWires] = useState<string[]>([]);
 
-  // 4. Calibrate Power (hit 3 moving bars inside green zone)
+  // 4. Drone Calibration (5 stages, narrower & faster each time)
   const [calibStage, setCalibStage] = useState(0);
   const [calibPos, setCalibPos] = useState(0);
 
-  // 5. Keycard Swipe slider
-  const [swipeVal, setSwipeVal] = useState(0);
+  // 5. Espresso Machine (Precision pressure lock 76..88% + 4s extraction)
+  const [espressoVal, setEspressoVal] = useState(10);
+  const [espressoPhase, setEspressoPhase] = useState<'pressure' | 'brewing'>('pressure');
+  const [brewPct, setBrewPct] = useState(0);
+
+  const flashError = (msg: string) => {
+    audioEngine.playSignalJamError();
+    setErrorFlash(msg);
+    window.setTimeout(() => setErrorFlash((cur) => (cur === msg ? null : cur)), 1400);
+  };
 
   useEffect(() => {
     setCompletedAnim(false);
+    setErrorFlash(null);
     setDownloadPct(0);
     setDownloading(false);
+    setSignalDropped(false);
+    setDropsHandled(0);
+    setKeypadStage(1);
     setTypedCode('');
+    setWirePanel(1);
+    setRightWires(shuffle(WIRE_COLORS));
     setSelectedLeftWire(null);
     setMatchedWires([]);
     setCalibStage(0);
     setCalibPos(0);
-    setSwipeVal(0);
+    setEspressoVal(10);
+    setEspressoPhase('pressure');
+    setBrewPct(0);
   }, [task?.id]);
-
-  // Download timer
-  useEffect(() => {
-    if (!downloading || !task || task.type !== 'download') return;
-    const id = window.setInterval(() => {
-      setDownloadPct((p) => {
-        if (p >= 100) {
-          window.clearInterval(id);
-          return 100;
-        }
-        return p + 5;
-      });
-    }, 110);
-    return () => window.clearInterval(id);
-  }, [downloading, task]);
-
-  // Calibrate oscillator
-  useEffect(() => {
-    if (!task || task.type !== 'calibrate' || completedAnim) return;
-    const id = window.setInterval(() => {
-      setCalibPos((p) => (p + 4.2 + calibStage * 1.4) % 100);
-    }, 30);
-    return () => window.clearInterval(id);
-  }, [calibStage, completedAnim, task]);
 
   const finishTask = () => {
     if (!task || completedAnim) return;
@@ -106,8 +115,36 @@ export function TaskMiniGameModal({
     audioEngine.playUiConfirm();
     window.setTimeout(() => {
       onComplete(task.id);
-    }, 650);
+    }, 700);
   };
+
+  // Server sync loop with 2 forced packet drops at 34% and 72%
+  useEffect(() => {
+    if (!downloading || signalDropped || !task || task.type !== 'download' || completedAnim) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      setDownloadPct((p) => {
+        if (p >= 100) {
+          window.clearInterval(id);
+          return 100;
+        }
+        const next = p + 2;
+        if (dropsHandled === 0 && next >= 34) {
+          setSignalDropped(true);
+          audioEngine.playSignalJamError();
+          return 34;
+        }
+        if (dropsHandled === 1 && next >= 72) {
+          setSignalDropped(true);
+          audioEngine.playSignalJamError();
+          return 72;
+        }
+        return next;
+      });
+    }, 160);
+    return () => window.clearInterval(id);
+  }, [completedAnim, downloading, dropsHandled, signalDropped, task]);
 
   useEffect(() => {
     if (downloadPct >= 100 && task?.type === 'download') {
@@ -116,22 +153,58 @@ export function TaskMiniGameModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [downloadPct]);
 
+  // Drone calibration needle (faster every stage!)
+  useEffect(() => {
+    if (!task || task.type !== 'calibrate' || completedAnim) return;
+    const id = window.setInterval(() => {
+      setCalibPos((p) => (p + 3.6 + calibStage * 1.15) % 100);
+    }, 26);
+    return () => window.clearInterval(id);
+  }, [calibStage, completedAnim, task]);
+
+  // Espresso extraction timer (~4.5s)
+  useEffect(() => {
+    if (!task || task.type !== 'keycard' || espressoPhase !== 'brewing' || completedAnim) return;
+    const id = window.setInterval(() => {
+      setBrewPct((p) => {
+        if (p >= 100) {
+          window.clearInterval(id);
+          return 100;
+        }
+        return p + 3;
+      });
+    }, 130);
+    return () => window.clearInterval(id);
+  }, [completedAnim, espressoPhase, task]);
+
+  useEffect(() => {
+    if (brewPct >= 100 && task?.type === 'keycard') {
+      finishTask();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brewPct]);
+
   if (!task) return null;
+
+  const activeTargetCode = keypadStage === 1 ? codeStage1 : codeStage2;
+  const calibZoneWidth = Math.max(13, 23 - calibStage * 2.2);
+  const calibMin = 50 - calibZoneWidth / 2;
+  const calibMax = 50 + calibZoneWidth / 2;
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md font-sans"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/78 backdrop-blur-md font-sans"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-3xl border border-white/14 bg-[#0b0f19]/95 p-5 sm:p-6 shadow-2xl space-y-4"
+        className="w-full max-w-sm rounded-3xl border border-white/14 bg-[#0b0f19]/96 p-5 sm:p-6 shadow-2xl space-y-4"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
           <div>
             <span className="block text-[9px] font-bold tracking-[0.2em] uppercase text-amber-300">
-              CREW TASK
+              CREW TASK · FOKUS PENUH
             </span>
             <h3 className="text-base font-bold text-white">{task.title}</h3>
           </div>
@@ -147,6 +220,13 @@ export function TaskMiniGameModal({
           </button>
         </div>
 
+        {errorFlash && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-red-500/20 border border-red-400/50 text-xs font-semibold text-red-200">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{errorFlash}</span>
+          </div>
+        )}
+
         {completedAnim ? (
           <div className="py-10 flex flex-col items-center justify-center gap-2 text-emerald-300">
             <CheckCircle2 className="w-12 h-12 animate-bounce" />
@@ -156,50 +236,80 @@ export function TaskMiniGameModal({
           </div>
         ) : (
           <>
-            {/* 1. DOWNLOAD DATA */}
+            {/* 1. SERVER RACK SYNC (Slow + 2 Signal Drops) */}
             {task.type === 'download' && (
-              <div className="space-y-4 py-2">
+              <div className="space-y-4 py-1">
                 <p className="text-xs text-neutral-300">
-                  Tekan tombol di bawah untuk menyinkronkan file enkripsi ke server utama.
+                  Sinkronkan log rak server. Jika koneksi terputus di tengah jalan, segera klik <strong>RECONNECT</strong>!
                 </p>
                 <div className="h-4 w-full rounded-full bg-white/10 overflow-hidden border border-white/10">
                   <div
                     style={{ width: `${downloadPct}%` }}
-                    className="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-100"
+                    className={`h-full transition-all duration-150 ${
+                      signalDropped
+                        ? 'bg-red-500 animate-pulse'
+                        : 'bg-gradient-to-r from-sky-500 to-emerald-400'
+                    }`}
                   />
                 </div>
-                <div className="text-center font-mono text-sm font-bold text-sky-200">
-                  {downloadPct}%
+                <div className="flex items-center justify-between text-xs font-mono">
+                  <span className={signalDropped ? 'text-red-300 font-bold' : 'text-neutral-400'}>
+                    {signalDropped
+                      ? '⚠ SINYAL TERPUTUS!'
+                      : downloading
+                        ? 'Mentransfer paket enkripsi...'
+                        : 'Siap sinkronisasi'}
+                  </span>
+                  <span className="font-bold text-sky-200">{downloadPct}%</span>
                 </div>
-                <button
-                  type="button"
-                  disabled={downloading}
-                  onClick={() => {
-                    audioEngine.playUiClick();
-                    setDownloading(true);
-                  }}
-                  className="w-full py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-neutral-950 font-bold text-xs uppercase tracking-wider disabled:opacity-50 cursor-pointer"
-                >
-                  {downloading ? 'MENGUNDUH...' : 'MULAI SINKRONISASI'}
-                </button>
+                {signalDropped ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playUiConfirm();
+                      setDropsHandled((n) => n + 1);
+                      setSignalDropped(false);
+                    }}
+                    className="w-full py-3 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 animate-pulse cursor-pointer"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                    <span>RECONNECT SERVER</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={() => {
+                      audioEngine.playUiClick();
+                      setDownloading(true);
+                    }}
+                    className="w-full py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-neutral-950 font-bold text-xs uppercase tracking-wider disabled:opacity-50 cursor-pointer"
+                  >
+                    {downloading ? 'SINKRONISASI BERJALAN...' : 'MULAI SINKRONISASI'}
+                  </button>
+                )}
               </div>
             )}
 
-            {/* 2. KEYPAD DECRYPTION */}
+            {/* 2. OWNER SAFE: 2-STAGE × 6-DIGIT KEYPAD */}
             {task.type === 'keypad' && (
               <div className="space-y-3">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  <span>Verifikasi Brankas Tahap {keypadStage} / 2</span>
+                  <span className="text-neutral-400">Salah = Reset!</span>
+                </div>
                 <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/10">
                   <span className="text-[10px] text-neutral-400 uppercase font-semibold">
-                    Kode Target:
+                    Kode:
                   </span>
-                  <span className="font-mono text-lg font-bold tracking-[0.25em] text-amber-300">
-                    {targetCode}
+                  <span className="font-mono text-base font-bold tracking-[0.22em] text-amber-300">
+                    {activeTargetCode}
                   </span>
                 </div>
-                <div className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-emerald-400/30 text-center font-mono text-xl font-bold tracking-[0.3em] text-emerald-300 min-h-[46px]">
-                  {typedCode || '----'}
+                <div className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-emerald-400/30 text-center font-mono text-lg font-bold tracking-[0.25em] text-emerald-300 min-h-[44px]">
+                  {typedCode.padEnd(6, '-')}
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK'].map((k) => (
                     <button
                       key={k}
@@ -209,12 +319,36 @@ export function TaskMiniGameModal({
                         if (k === 'C') {
                           setTypedCode('');
                         } else if (k === 'OK') {
-                          if (typedCode === targetCode) finishTask();
-                          else setTypedCode('');
-                        } else if (typedCode.length < 4) {
+                          if (typedCode === activeTargetCode) {
+                            if (keypadStage === 1) {
+                              audioEngine.playUiConfirm();
+                              setKeypadStage(2);
+                              setTypedCode('');
+                            } else {
+                              finishTask();
+                            }
+                          } else {
+                            setTypedCode('');
+                            flashError('Kode salah! Ulangi tahap ini.');
+                          }
+                        } else if (typedCode.length < 6) {
                           const next = typedCode + k;
+                          // Strict digit-by-digit check: wrong digit resets immediately!
+                          if (activeTargetCode[next.length - 1] !== k) {
+                            setTypedCode('');
+                            flashError('Salah tekan angka! Kode di-reset.');
+                            return;
+                          }
                           setTypedCode(next);
-                          if (next === targetCode) finishTask();
+                          if (next === activeTargetCode) {
+                            if (keypadStage === 1) {
+                              audioEngine.playUiConfirm();
+                              setKeypadStage(2);
+                              setTypedCode('');
+                            } else {
+                              finishTask();
+                            }
+                          }
                         }
                       }}
                       className={`py-2.5 rounded-xl font-mono text-sm font-bold border transition-colors cursor-pointer ${
@@ -232,14 +366,17 @@ export function TaskMiniGameModal({
               </div>
             )}
 
-            {/* 3. WIRES MATCHING */}
+            {/* 3. PHOTOCOPIER WIRES: 2 PANELS × 5 COLORS (Wrong wire resets panel!) */}
             {task.type === 'wires' && (
               <div className="space-y-3">
-                <p className="text-xs text-neutral-300">
-                  Pilih kabel kiri lalu sambungkan ke warna yang sama di kanan ({matchedWires.length}/4).
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                  <span className="text-amber-300">Panel Kabel {wirePanel} / 2</span>
+                  <span className="text-neutral-400">
+                    {matchedWires.length}/{WIRE_COLORS.length} tersambung
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5">
                     {WIRE_COLORS.map((w) => {
                       const done = matchedWires.includes(w.id);
                       const selected = selectedLeftWire === w.id;
@@ -253,20 +390,17 @@ export function TaskMiniGameModal({
                             setSelectedLeftWire(w.id);
                           }}
                           style={{ borderColor: selected ? '#fff' : w.hex }}
-                          className={`w-full py-2.5 px-3 rounded-xl border-2 text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
-                            done ? 'opacity-35 bg-white/5' : selected ? 'bg-white/20 scale-105' : 'bg-white/[0.06]'
+                          className={`w-full py-2 px-2.5 rounded-xl border-2 text-[11px] font-bold flex items-center justify-between transition-all cursor-pointer ${
+                            done ? 'opacity-30 bg-white/5' : selected ? 'bg-white/20 scale-105' : 'bg-white/[0.06]'
                           }`}
                         >
                           <span style={{ color: w.hex }}>{w.label}</span>
-                          <span
-                            className="w-3 h-3 rounded-full"
-                            style={{ backgroundColor: w.hex }}
-                          />
+                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: w.hex }} />
                         </button>
                       );
                     })}
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     {rightWires.map((w) => {
                       const done = matchedWires.includes(w.id);
                       return (
@@ -280,21 +414,27 @@ export function TaskMiniGameModal({
                               const next = [...matchedWires, w.id];
                               setMatchedWires(next);
                               setSelectedLeftWire(null);
-                              if (next.length >= WIRE_COLORS.length) finishTask();
+                              if (next.length >= WIRE_COLORS.length) {
+                                if (wirePanel === 1) {
+                                  setWirePanel(2);
+                                  setMatchedWires([]);
+                                  setRightWires(shuffle(WIRE_COLORS));
+                                } else {
+                                  finishTask();
+                                }
+                              }
                             } else {
-                              audioEngine.playUiClick();
                               setSelectedLeftWire(null);
+                              setMatchedWires([]);
+                              flashError('Korslet! Salah warna kabel — panel di-reset.');
                             }
                           }}
                           style={{ borderColor: w.hex }}
-                          className={`w-full py-2.5 px-3 rounded-xl border-2 text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
-                            done ? 'opacity-35 bg-emerald-500/20' : 'bg-white/[0.06] hover:bg-white/[0.14]'
+                          className={`w-full py-2 px-2.5 rounded-xl border-2 text-[11px] font-bold flex items-center justify-between transition-all cursor-pointer ${
+                            done ? 'opacity-30 bg-emerald-500/20' : 'bg-white/[0.06] hover:bg-white/[0.14]'
                           }`}
                         >
-                          <span
-                            className="w-3 h-3 rounded-full"
-                            style={{ backgroundColor: w.hex }}
-                          />
+                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: w.hex }} />
                           <span style={{ color: w.hex }}>{w.label}</span>
                         </button>
                       );
@@ -304,16 +444,17 @@ export function TaskMiniGameModal({
               </div>
             )}
 
-            {/* 4. POWER CALIBRATION */}
+            {/* 4. DRONE CALIBRATION: 5 STAGES (Narrower & Faster; Miss drops 1 stage!) */}
             {task.type === 'calibrate' && (
               <div className="space-y-4 py-2">
                 <p className="text-xs text-neutral-300">
-                  Tekan <strong>KUNCI</strong> saat indikator berada di zona hijau ({calibStage}/3).
+                  Kunci <strong>5 rotor drone</strong> tepat di zona hijau ({calibStage}/5). Meleset = mundur 1 tahap!
                 </p>
-                <div className="relative h-8 w-full rounded-xl bg-white/10 border border-white/15 overflow-hidden">
-                  {/* Green sweet spot 38%..62% */}
-                  <div className="absolute inset-y-0 left-[38%] w-[24%] bg-emerald-500/35 border-x border-emerald-400" />
-                  {/* Moving needle */}
+                <div className="relative h-9 w-full rounded-xl bg-white/10 border border-white/15 overflow-hidden">
+                  <div
+                    style={{ left: `${calibMin}%`, width: `${calibZoneWidth}%` }}
+                    className="absolute inset-y-0 bg-emerald-500/35 border-x-2 border-emerald-400"
+                  />
                   <div
                     style={{ left: `${calibPos}%` }}
                     className="absolute inset-y-0 w-2 -translate-x-1/2 bg-amber-300 shadow-[0_0_12px_rgba(251,191,36,1)]"
@@ -322,45 +463,81 @@ export function TaskMiniGameModal({
                 <button
                   type="button"
                   onClick={() => {
-                    if (calibPos >= 36 && calibPos <= 64) {
+                    if (calibPos >= calibMin && calibPos <= calibMax) {
                       audioEngine.playUiConfirm();
                       const next = calibStage + 1;
                       setCalibStage(next);
-                      if (next >= 3) finishTask();
+                      if (next >= 5) finishTask();
                     } else {
-                      audioEngine.playUiClick();
+                      setCalibStage((s) => Math.max(0, s - 1));
+                      flashError('Meleset! Kalibrasi mundur 1 tahap.');
                     }
                   }}
                   className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-xs uppercase tracking-wider cursor-pointer"
                 >
-                  KUNCI KALIBRASI ({calibStage}/3)
+                  KUNCI ROTOR ({calibStage}/5)
                 </button>
               </div>
             )}
 
-            {/* 5. KEYCARD SWIPE */}
+            {/* 5. ESPRESSO MACHINE: PRECISION PRESSURE ZONE (76..88%) + 4.5s EXTRACTION */}
             {task.type === 'keycard' && (
-              <div className="space-y-4 py-2">
-                <p className="text-xs text-neutral-300">
-                  Geser kartu akses VIP dari kiri sampai ujung kanan untuk verifikasi.
-                </p>
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/20 to-rose-500/20 border border-amber-400/35 text-center">
-                  <span className="text-[10px] font-bold tracking-[0.22em] text-amber-200 uppercase">
-                    VIP ACCESS CARD · {swipeVal}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={swipeVal}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setSwipeVal(v);
-                    if (v >= 96) finishTask();
-                  }}
-                  className="w-full accent-amber-400 h-3 cursor-pointer"
-                />
+              <div className="space-y-4 py-1">
+                {espressoPhase === 'pressure' ? (
+                  <>
+                    <p className="text-xs text-neutral-300">
+                      Atur tekanan mesin espresso tepat di zona hijau (<strong>76–88 BAR</strong>), lalu klik <strong>MULAI SEDUH</strong>.
+                    </p>
+                    <div className="relative h-6 w-full rounded-xl bg-white/10 border border-white/15 overflow-hidden">
+                      <div className="absolute inset-y-0 left-[76%] w-[12%] bg-emerald-500/40 border-x border-emerald-400" />
+                      <div
+                        style={{ width: `${espressoVal}%` }}
+                        className="h-full bg-amber-400/70 transition-all duration-75"
+                      />
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={espressoVal}
+                      onChange={(e) => setEspressoVal(Number(e.target.value))}
+                      className="w-full accent-amber-400 h-3 cursor-pointer"
+                    />
+                    <div className="text-center font-mono text-xs font-bold text-amber-200">
+                      TEKANAN: {espressoVal} BAR
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (espressoVal >= 76 && espressoVal <= 88) {
+                          audioEngine.playUiConfirm();
+                          setEspressoPhase('brewing');
+                        } else {
+                          setEspressoVal(10);
+                          flashError('Tekanan meleset dari 76–88 BAR! Ulangi.');
+                        }
+                      }}
+                      className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-xs uppercase tracking-wider cursor-pointer"
+                    >
+                      KUNCI TEKANAN &amp; SEDUH
+                    </button>
+                  </>
+                ) : (
+                  <div className="space-y-3 py-2">
+                    <p className="text-xs text-emerald-200 text-center font-semibold">
+                      ☕ Menyeduh espresso... tetap waspada sekitar!
+                    </p>
+                    <div className="h-4 w-full rounded-full bg-white/10 overflow-hidden border border-white/10">
+                      <div
+                        style={{ width: `${brewPct}%` }}
+                        className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-100"
+                      />
+                    </div>
+                    <div className="text-center font-mono text-sm font-bold text-amber-200">
+                      {brewPct}%
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </>

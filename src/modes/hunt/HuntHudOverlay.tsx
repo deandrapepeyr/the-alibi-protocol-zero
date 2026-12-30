@@ -16,11 +16,13 @@ import { audioEngine } from '../../lib/audioEngine';
 import { PlayerRole, SubjectId } from '../../types/game';
 import {
   HUNT_CORRIDORS,
+  HUNT_EMERGENCY_BUTTON,
   HUNT_MAP_BOUNDS,
   HUNT_ROOMS,
   HUNT_SABOTAGE_STATIONS,
   HUNT_TASK_STATIONS,
   HUNT_VENTS,
+  HUNT_WALLS,
 } from './mapConfig';
 import { HuntRoomId, HuntTaskStation, HuntVent } from './types';
 import { HuntActiveSabotage, HuntBody } from './useHuntGame';
@@ -225,107 +227,143 @@ export function HuntHudOverlay({
           </button>
         </div>
 
-        {/* Live Cikunir Tech Office 360° Ring Radar Mini-Map */}
+        {/* Crisp Architectural SVG Blueprint Mini-Map (shows exact corridors, walls, doorways, table, tasks & vents!) */}
         <div
           onClick={() => setMapExpanded((v) => !v)}
-          className={`relative rounded-2xl border border-white/14 bg-neutral-950/85 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
+          className={`relative rounded-2xl border border-sky-400/25 bg-[#0c121e]/92 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
             mapExpanded
-              ? 'w-[245px] h-[175px] sm:w-[300px] sm:h-[215px]'
-              : 'w-[136px] h-[98px] sm:w-[172px] sm:h-[124px]'
+              ? 'w-[270px] h-[192px] sm:w-[330px] sm:h-[235px]'
+              : 'w-[144px] h-[104px] sm:w-[184px] sm:h-[132px]'
           }`}
         >
-          {/* 360° Ring Corridors */}
-          {HUNT_CORRIDORS.map((cor) => {
-            const left = toMapPercentX(cor.minX);
-            const top = toMapPercentZ(cor.minZ);
-            const width = toMapPercentX(cor.maxX) - left;
-            const height = toMapPercentZ(cor.maxZ) - top;
-            return (
-              <div
+          <svg
+            viewBox={`${HUNT_MAP_BOUNDS.minX} ${HUNT_MAP_BOUNDS.minZ} ${
+              HUNT_MAP_BOUNDS.maxX - HUNT_MAP_BOUNDS.minX
+            } ${HUNT_MAP_BOUNDS.maxZ - HUNT_MAP_BOUNDS.minZ}`}
+            className="w-full h-full"
+          >
+            {/* 360° Ring Corridors */}
+            {HUNT_CORRIDORS.map((cor) => (
+              <rect
                 key={cor.id}
-                style={{
-                  left: `${left}%`,
-                  top: `${top}%`,
-                  width: `${width}%`,
-                  height: `${height}%`,
-                }}
-                className="absolute bg-slate-400/20"
-              />
-            );
-          })}
-
-          {/* 6 Named Rooms */}
-          {HUNT_ROOMS.map((room) => {
-            const left = toMapPercentX(room.minX);
-            const top = toMapPercentZ(room.minZ);
-            const width = toMapPercentX(room.maxX) - left;
-            const height = toMapPercentZ(room.maxZ) - top;
-            const active = room.id === currentRoomId;
-            return (
-              <div
-                key={room.id}
-                style={{
-                  left: `${left}%`,
-                  top: `${top}%`,
-                  width: `${width}%`,
-                  height: `${height}%`,
-                  borderColor: active ? room.accentColor : 'rgba(255,255,255,0.22)',
-                  backgroundColor: active ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.06)',
-                }}
-                className="absolute border flex items-center justify-center"
-              >
-                <span className="text-[6px] sm:text-[7px] font-bold tracking-wider text-neutral-200 uppercase text-center leading-none px-0.5">
-                  {room.shortName}
-                </span>
-              </div>
-            );
-          })}
-
-          {/* Impostor Vent Markers on Radar */}
-          {isImpostor &&
-            HUNT_VENTS.map((vent) => (
-              <span
-                key={vent.id}
-                style={{
-                  left: `${toMapPercentX(vent.x)}%`,
-                  top: `${toMapPercentZ(vent.z)}%`,
-                }}
-                className="absolute w-1.5 h-1.5 -translate-x-1/2 -translate-y-1/2 bg-sky-300 border border-slate-900"
+                x={cor.minX}
+                y={cor.minZ}
+                width={cor.maxX - cor.minX}
+                height={cor.maxZ - cor.minZ}
+                fill="#334155"
               />
             ))}
 
-          {/* Task Station Dots (Amber = pending, Green = completed) */}
-          {!isImpostor &&
-            HUNT_TASK_STATIONS.map((task) => {
-              const done = completedTaskIds.includes(task.id);
+            {/* 6 Color-Coded Rooms */}
+            {HUNT_ROOMS.map((room) => {
+              const active = room.id === currentRoomId;
+              const cx = (room.minX + room.maxX) / 2;
+              const cz = (room.minZ + room.maxZ) / 2;
               return (
-                <span
-                  key={task.id}
-                  style={{
-                    left: `${toMapPercentX(task.x)}%`,
-                    top: `${toMapPercentZ(task.z)}%`,
-                  }}
-                  className={`absolute w-1.5 h-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
-                    done
-                      ? 'bg-emerald-400'
-                      : 'bg-amber-300 shadow-[0_0_6px_rgba(251,191,36,0.9)]'
-                  }`}
-                />
+                <g key={room.id}>
+                  <rect
+                    x={room.minX}
+                    y={room.minZ}
+                    width={room.maxX - room.minX}
+                    height={room.maxZ - room.minZ}
+                    fill={room.floorColor}
+                    fillOpacity={active ? 0.92 : 0.62}
+                    stroke={active ? room.accentColor : 'rgba(255,255,255,0.18)'}
+                    strokeWidth={active ? 0.45 : 0.18}
+                  />
+                  <text
+                    x={cx}
+                    y={room.id === 'meeting' ? cz + 4.3 : cz + 0.6}
+                    textAnchor="middle"
+                    fill="#f8fafc"
+                    fontSize={2.1}
+                    fontWeight={800}
+                    style={{ letterSpacing: '0.06em' }}
+                  >
+                    {room.shortName}
+                  </text>
+                </g>
               );
             })}
 
-          {/* Active Sabotage Blinking Red Beacon on Radar */}
-          {activeSabotage &&
-            HUNT_SABOTAGE_STATIONS.filter((s) => s.type === activeSabotage.type).map((s) => (
-              <span
-                key={s.id}
-                style={{
-                  left: `${toMapPercentX(s.x)}%`,
-                  top: `${toMapPercentZ(s.z)}%`,
-                }}
-                className="absolute w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 animate-ping"
+            {/* Exact Architectural Walls (automatically shows EVERY open doorway clearly!) */}
+            {HUNT_WALLS.map((wall) => (
+              <rect
+                key={wall.id}
+                x={wall.minX}
+                y={wall.minZ}
+                width={wall.maxX - wall.minX}
+                height={wall.maxZ - wall.minZ}
+                fill="#0f172a"
+                stroke="#64748b"
+                strokeWidth={0.14}
               />
             ))}
+
+            {/* Central Meeting Table + Red Emergency Button */}
+            <circle
+              cx={HUNT_EMERGENCY_BUTTON.x}
+              cy={HUNT_EMERGENCY_BUTTON.z}
+              r={2.2}
+              fill="#9a6b43"
+              stroke="#fbbf24"
+              strokeWidth={0.22}
+            />
+            <circle
+              cx={HUNT_EMERGENCY_BUTTON.x}
+              cy={HUNT_EMERGENCY_BUTTON.z}
+              r={0.65}
+              fill="#ef4444"
+            />
+
+            {/* Impostor Vent Squares */}
+            {isImpostor &&
+              HUNT_VENTS.map((vent) => (
+                <rect
+                  key={vent.id}
+                  x={vent.x - 0.85}
+                  y={vent.z - 0.85}
+                  width={1.7}
+                  height={1.7}
+                  rx={0.25}
+                  fill="#38bdf8"
+                  stroke="#0f172a"
+                  strokeWidth={0.25}
+                />
+              ))}
+
+            {/* Task Object Markers (Amber = pending, Green = completed) */}
+            {!isImpostor &&
+              HUNT_TASK_STATIONS.map((task) => {
+                const done = completedTaskIds.includes(task.id);
+                return (
+                  <circle
+                    key={task.id}
+                    cx={task.x}
+                    cy={task.z}
+                    r={done ? 0.75 : 1.05}
+                    fill={done ? '#22c55e' : '#facc15'}
+                    stroke="#0f172a"
+                    strokeWidth={0.25}
+                  />
+                );
+              })}
+
+            {/* Active Sabotage Flashing Beacon */}
+            {activeSabotage &&
+              HUNT_SABOTAGE_STATIONS.filter((s) => s.type === activeSabotage.type).map((s) => (
+                <circle
+                  key={s.id}
+                  cx={s.x}
+                  cy={s.z}
+                  r={1.6}
+                  fill="#ef4444"
+                  fillOpacity={0.85}
+                  stroke="#ffffff"
+                  strokeWidth={0.3}
+                />
+              ))}
+          </svg>
 
           {/* Live Local Player Dot with First-Person Facing Direction Arrow */}
           <span

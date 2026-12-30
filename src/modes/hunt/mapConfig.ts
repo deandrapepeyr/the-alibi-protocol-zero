@@ -245,52 +245,59 @@ export const HUNT_EMERGENCY_BUTTON = {
   interactRadius: 3.6,
 };
 
-/** 5 Interactive Task Stations placed cleanly in each outer room */
+/**
+ * 5 Interactive Task Stations attached DIRECTLY to real room objects (no generic kiosks!):
+ * 1. Server Room -> Center Server Rack
+ * 2. Workshop -> Drone Workbench
+ * 3. Pantry -> Espresso Machine on Kitchen Counter
+ * 4. Ruang Owner -> Heavy Steel Combination Safe
+ * 5. Main Office -> Commercial Photocopier Machine
+ */
 export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
   {
     id: 'task-server-download',
     roomId: 'server',
-    title: 'Sinkronisasi Data Server',
+    title: 'Sinkronisasi Rak Server',
     type: 'download',
-    x: -24.2,
-    z: -15.6,
+    x: -20.6,
+    z: -12.3,
     rotY: 0,
   },
   {
     id: 'task-workshop-calibrate',
     roomId: 'workshop',
-    title: 'Kalibrasi Drone Workshop',
+    title: 'Kalibrasi Drone',
     type: 'calibrate',
-    x: -24.0,
-    z: 14.8,
-    rotY: Math.PI / 2,
+    x: -21.5,
+    z: 10.2,
+    rotY: 0,
   },
   {
     id: 'task-pantry-keycard',
     roomId: 'pantry',
-    title: 'Scan Kartu Mesin Kopi',
+    title: 'Seduh Mesin Espresso',
     type: 'keycard',
-    x: 0,
-    z: 10.2,
+    x: -6.4,
+    z: 9.8,
     rotY: 0,
   },
   {
     id: 'task-owner-keypad',
     roomId: 'owner',
-    title: 'Dekripsi Brankas Direksi',
+    title: 'Buka Brankas Direksi',
     type: 'keypad',
-    x: 24.2,
-    z: -15.5,
-    rotY: -Math.PI / 2,
+    x: 17.2,
+    z: -15.3,
+    rotY: 0,
   },
   {
     id: 'task-office-wires',
     roomId: 'office',
-    title: 'Sambung Kabel Kubikel',
+    title: 'Kabel Mesin Fotokopi',
     type: 'wires',
-    x: 24.2,
-    z: 13.2,
-    rotY: -Math.PI / 2,
+    x: 17.6,
+    z: -0.9,
+    rotY: 0,
   },
 ];
 

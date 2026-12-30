@@ -209,6 +209,7 @@ function HuntFirstPersonController({
   const velocityYRef = useRef(0);
   const groundedRef = useRef(true);
   const lastHudSyncRef = useRef(0);
+  const footstepTimerRef = useRef(0);
   const eulerScratch = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
   const playerLightRef = useRef<THREE.PointLight>(null);
 
@@ -346,11 +347,28 @@ function HuntFirstPersonController({
       onUpdateLocalTransform(nextTransform, transitioned);
     }
 
-    // FIRST-PERSON CAMERA (with gentle natural walk head-bob!)
+    // FIRST-PERSON CAMERA (with gentle natural walk head-bob + surface-aware footsteps!)
     const bob = isMoving && groundedRef.current ? Math.sin(clock.getElapsedTime() * 11) * 0.045 : 0;
     camera.position.set(nextX, EYE_HEIGHT + nextY + bob, nextZ);
     eulerScratch.set(pitchRef.current, yaw, 0, 'YXZ');
     camera.quaternion.setFromEuler(eulerScratch);
+
+    if (isMoving && groundedRef.current && !controlsLocked) {
+      footstepTimerRef.current -= dt;
+      if (footstepTimerRef.current <= 0) {
+        footstepTimerRef.current = 0.36;
+        const curRoom = getRoomAtPosition(nextX, nextZ);
+        const surface =
+          curRoom.id === 'pantry' || curRoom.id === 'owner'
+            ? 'wood'
+            : curRoom.id === 'meeting' || curRoom.id === 'office'
+              ? 'carpet'
+              : 'tile';
+        audioEngine.playFootstep(surface);
+      }
+    } else {
+      footstepTimerRef.current = 0.08;
+    }
 
     // Move personal vision radius light right with the player's eyes!
     if (playerLightRef.current) {
@@ -367,7 +385,7 @@ function HuntFirstPersonController({
       if (localRole !== 'SABOTEUR') {
         for (const task of HUNT_TASK_STATIONS) {
           if (completedTaskIds.includes(task.id)) continue;
-          if (Math.hypot(nextX - task.x, nextZ - task.z) <= 2.5) {
+          if (Math.hypot(nextX - task.x, nextZ - task.z) <= 2.95) {
             nearbyTask = task;
             break;
           }
