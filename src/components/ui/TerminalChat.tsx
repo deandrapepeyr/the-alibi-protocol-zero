@@ -172,7 +172,7 @@ export function TerminalChat({
         className={`fixed left-3 sm:left-4 z-30 w-[calc(100%-5.25rem)] max-w-[330px] sm:w-[390px] sm:max-w-none font-sans transition-all duration-500 pb-[env(safe-area-inset-bottom)] ${
           isSpectator ? 'bottom-36 [@media(pointer:fine)]:bottom-4' : 'bottom-3 sm:bottom-4'
         } ${
-          visible && !isMyTurn
+          visible
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-6 pointer-events-none'
         }`}
@@ -306,11 +306,13 @@ export function TerminalChat({
               <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/[0.04] text-xs text-neutral-400">
                 <Lock className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
                 <span className="truncate">
-                  {jammedSubjectId
-                    ? `Koneksi ${getDisplayName(jammedSubjectId)} terputus...`
-                    : activeTurnSubjectId
-                      ? `Menunggu ${getDisplayName(activeTurnSubjectId)}...`
-                      : 'Chat terkunci'}
+                  {isMyTurn
+                    ? 'Giliran kamu — ketik di kotak tengah'
+                    : jammedSubjectId
+                      ? `Koneksi ${getDisplayName(jammedSubjectId)} terputus...`
+                      : activeTurnSubjectId
+                        ? `Menunggu ${getDisplayName(activeTurnSubjectId)}...`
+                        : 'Chat terkunci'}
                 </span>
               </div>
             )}
