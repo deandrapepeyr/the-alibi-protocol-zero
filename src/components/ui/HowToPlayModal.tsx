@@ -77,7 +77,7 @@ const ROLE_TRACKS: Record<TutorialRole, RoleTutorialTrack> = {
       {
         id: 'crew-4',
         title: 'Gugur? Jadi Ghost!',
-        caption: 'Kalau tereliminasi, kamu jadi Ghost & bebas jalan keliling ruangan.',
+        caption: 'Kalau tereliminasi, kamu jadi Ghost tak terlihat di kursimu & tetap bisa memantau.',
       },
     ],
   },
@@ -421,7 +421,7 @@ export function HowToPlayModal({
       {showDemoGhostPill && (
         <div className="pointer-events-none fixed top-20 left-3 sm:top-24 sm:left-6 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-950/75 border border-sky-400/45 text-xs font-semibold text-sky-200 backdrop-blur-xl shadow-lg">
           <Ghost className="w-3.5 h-3.5 text-sky-300 animate-bounce" />
-          <span>Ghost · Free Roam</span>
+          <span>Ghost · Spectator</span>
         </div>
       )}
 

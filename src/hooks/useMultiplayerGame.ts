@@ -3428,13 +3428,9 @@ export function useMultiplayerGame() {
     startNextRound,
     newProtocolPlayAgain,
 
-    // Interactive 3D Lobby Free-Roam Transforms, Ghost Free-Roam & Waiting Room Chat/Emotes
+    // Interactive 3D Lobby Free-Roam Transforms & Waiting Room Chat/Emotes (eliminated Ghosts stay seated invisibly)
     isInLobbyFreeRoam: sceneMode === 'lobby' && roomCode !== null,
-    isGhostFreeRoam:
-      isSpectator &&
-      (sceneMode === 'main' ||
-        sceneMode === 'emergency' ||
-        sceneMode === 'midnight_kill'),
+    isGhostFreeRoam: false,
     localLobbyTransformRef,
     remoteLobbyTransformsRef,
     updateLocalLobbyTransform,

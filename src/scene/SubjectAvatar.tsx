@@ -61,11 +61,19 @@ export function SubjectAvatar({
   const isEmergencyTarget = sceneMode === 'emergency' && config.id === spotlightTarget;
   const isActiveSpeaker = sceneMode === 'main' && config.id === activeTurnSubjectId;
 
+  // Once eliminated (Ghost), character stays seated invisibly (except during ejection/kill cutscenes & final Reveal)
+  const hideAsInvisibleGhost =
+    isEliminated &&
+    sceneMode !== 'reveal' &&
+    !isWrongVoteTarget &&
+    !isKillRevealTarget;
+
   const isVisible =
     (state.isLit ||
-      isEliminated ||
       sceneMode === 'wrong_vote' ||
-      sceneMode === 'kill_reveal') &&
+      sceneMode === 'kill_reveal' ||
+      sceneMode === 'reveal') &&
+    !hideAsInvisibleGhost &&
     !hideForPlayerFps &&
     sceneMode !== 'lobby';
 

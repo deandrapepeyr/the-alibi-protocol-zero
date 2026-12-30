@@ -85,7 +85,7 @@ export function HudOverlay({
               <>
                 <span className="h-3 w-px bg-white/15" />
                 <span className="text-[10px] font-semibold tracking-wider text-sky-300 uppercase">
-                  Ghost · Free Roam
+                  Ghost · Spectator
                 </span>
               </>
             )}
