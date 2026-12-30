@@ -58,11 +58,13 @@ const CATEGORIES: WordCategory[] = [
   'scene',
   'words',
   'food',
+  'drink',
   'hangout',
-  'popculture',
+  'entertainment',
   'activity',
-  'travel',
-  'everyday',
+  'transport',
+  'gadget',
+  'fashion',
   'all',
 ];
 

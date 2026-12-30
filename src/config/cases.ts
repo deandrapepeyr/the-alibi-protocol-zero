@@ -2,11 +2,13 @@ export type WordCategory =
   | 'scene'
   | 'words'
   | 'food'
+  | 'drink'
   | 'hangout'
-  | 'popculture'
+  | 'entertainment'
   | 'activity'
-  | 'travel'
-  | 'everyday'
+  | 'transport'
+  | 'gadget'
+  | 'fashion'
   | 'all';
 
 export type ConcreteWordCategory = Exclude<WordCategory, 'all' | 'words'>;
@@ -27,11 +29,13 @@ export const CATEGORY_LABELS: Record<WordCategory, string> = {
   scene: 'SCENE ALIBI',
   words: 'KATA CLUSTER',
   food: 'MAKANAN',
-  hangout: 'HANGOUT',
-  popculture: 'HIBURAN',
+  drink: 'MINUMAN',
+  hangout: 'TEMPAT HANGOUT',
+  entertainment: 'TONTONAN',
   activity: 'AKTIVITAS',
-  travel: 'LIBURAN',
-  everyday: 'BENDA & TECH',
+  transport: 'TRANSPORTASI',
+  gadget: 'GADGET',
+  fashion: 'FASHION',
   all: 'SEMUA (ACAK)',
 };
 
@@ -129,7 +133,15 @@ export function persistUsedCaseId(caseId: string, maxKeep = 500): void {
  * ============================================================================ */
 
 export interface WordCluster {
-  id: 'food' | 'hangout' | 'popculture' | 'activity' | 'travel' | 'everyday';
+  id:
+    | 'food'
+    | 'drink'
+    | 'hangout'
+    | 'entertainment'
+    | 'activity'
+    | 'transport'
+    | 'gadget'
+    | 'fashion';
   label: string;
   words: string[];
   questions: string[];
@@ -138,14 +150,8 @@ export interface WordCluster {
 export const WORD_CLUSTERS: WordCluster[] = [
   {
     id: 'food',
-    label: 'Makanan & Minuman',
+    label: 'Makanan',
     words: [
-      'Kopi Susu',
-      'Matcha Latte',
-      'Thai Tea',
-      'Cokelat Panas',
-      'Es Teh Manis',
-      'Boba Brown Sugar',
       'Nasi Goreng',
       'Mie Goreng',
       'Bakso',
@@ -158,20 +164,50 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Dimsum',
       'Nasi Padang',
       'Soto Ayam',
-      'Es Krim',
       'Pisang Goreng',
       'Bubur Ayam',
       'Indomie Rebus',
+      'Rendang',
     ],
     questions: [
-      'Paling pas dinikmati jam berapa atau pas suasana gimana?',
-      'Biasanya kamu beli atau pesan ini di mana?',
+      'Paling pas dimakan jam berapa atau pas suasana gimana?',
+      'Biasanya kamu beli atau pesan makanan ini di mana?',
       'Satu kata yang paling menggambarkan rasanya?',
-      'Lebih sering dinikmati sendirian atau rame-rame?',
+      'Lebih sering dimakan sendirian atau rame-rame?',
       'Topping atau pelengkap wajib biar makin nikmat?',
-      'Hal yang paling bikin nagih dari ini?',
-      'Kalau lagi bokek atau tanggal tua, ini masih masuk pilihan nggak?',
-      'Lebih enak disajikan panas atau dingin?',
+      'Cara paling enak makan ini (pakai sendok, tangan, atau sumpit)?',
+      'Kalau lagi tanggal tua, makanan ini masih masuk pilihan nggak?',
+      'Paling enak dimakan pas masih panas atau biasa aja?',
+    ],
+  },
+  {
+    id: 'drink',
+    label: 'Minuman',
+    words: [
+      'Kopi Susu',
+      'Matcha Latte',
+      'Thai Tea',
+      'Cokelat Panas',
+      'Es Teh Manis',
+      'Boba Brown Sugar',
+      'Jus Alpukat',
+      'Es Jeruk',
+      'Americano',
+      'Air Kelapa',
+      'Susu Stroberi',
+      'Lemon Tea',
+      'Es Cendol',
+      'Wedang Jahe',
+    ],
+    questions: [
+      'Paling pas diminum jam berapa atau pas cuaca gimana?',
+      'Biasanya kamu pesan minuman ini pakai es atau hangat?',
+      'Satu kata yang paling menggambarkan rasanya?',
+      'Biasanya kamu beli minuman ini di mana?',
+      'Level manis favorit kamu buat minuman ini gimana?',
+      'Makanan paling cocok buat nemenin minuman ini apa?',
+      'Hal yang paling bikin nagih dari minuman ini?',
+      'Biasanya kamu minum ini pas lagi santai atau kerja/nugas?',
     ],
   },
   {
@@ -190,12 +226,10 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Pasar Malam',
       'Taman Kota',
       'Food Court',
-      'Warnet / Gaming Cafe',
+      'Warnet',
       'Angkringan',
-      'Toko Buku',
       'Museum',
-      'Kolam Renang',
-      'Time Zone / Arcade',
+      'Arcade',
     ],
     questions: [
       'Paling enak datang ke tempat ini jam berapa?',
@@ -209,42 +243,38 @@ export const WORD_CLUSTERS: WordCluster[] = [
     ],
   },
   {
-    id: 'popculture',
-    label: 'Hiburan / Pop Culture',
+    id: 'entertainment',
+    label: 'Tontonan',
     words: [
-      'K-Pop',
-      'J-Pop',
       'Anime',
       'K-Drama',
       'Film Horor',
-      'Konser',
-      'Podcast',
-      'Stand-Up Comedy',
-      'Webtoon / Komik',
-      'Reality Show',
       'Film Action',
-      'Festival Musik',
-      'Live Streaming',
-      'Board Game',
-      'Esports',
-      'Novel Misteri',
+      'Stand-Up Comedy',
+      'Reality Show',
       'Sitkom',
       'Dokumenter',
+      'Kartun',
+      'Film Romantis',
+      'Film Sci-Fi',
+      'Serial Detektif',
+      'Siaran Bola',
+      'Live Streaming',
     ],
     questions: [
-      'Biasanya kamu nikmati ini pas lagi suasana gimana?',
-      'Lebih seru dinikmati sendirian atau bareng teman?',
-      'Hal paling khas yang bikin orang ketagihan sama ini?',
-      'Satu kata yang paling menggambarkan vibe-nya?',
-      'Kapan waktu paling sering kamu buka atau datang ke ini?',
-      'Reaksi spontan kamu pas lagi seru-serunya?',
-      'Camilan paling cocok buat nemenin ini apa?',
-      'Biasanya bikin lupa waktu sampai jam berapa?',
+      'Biasanya kamu nonton ini pas lagi suasana gimana?',
+      'Lebih seru ditonton sendirian atau rame-rame?',
+      'Hal paling khas yang bikin orang betah nonton ini?',
+      'Satu kata yang paling menggambarkan vibe tontonan ini?',
+      'Kapan waktu paling sering kamu nonton ini?',
+      'Reaksi spontan kamu pas lagi adegan seru-serunya?',
+      'Camilan paling cocok buat nemenin nonton ini apa?',
+      'Biasanya kamu nonton ini di HP, laptop, atau TV?',
     ],
   },
   {
     id: 'activity',
-    label: 'Aktivitas Sehari-hari',
+    label: 'Aktivitas',
     words: [
       'Gym',
       'Lari Pagi',
@@ -258,90 +288,104 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Bersepeda',
       'Scroll Medsos',
       'Beres-beres Kamar',
-      'Nongkrong Malam',
       'Dengerin Musik',
-      'Fotografi',
       'Badminton',
       'Futsal',
       'Nugas Mepet Deadline',
     ],
     questions: [
-      'Biasanya kamu lakuin ini di jam berapa?',
+      'Biasanya kamu lakuin aktivitas ini di jam berapa?',
       'Perlengkapan atau barang wajib sebelum mulai ini?',
       'Hal yang paling sering bikin rencana ini gagal?',
       'Perasaan kamu setelah selesai ngelakuin ini?',
       'Lebih sering dilakuin sendiri atau bareng orang lain?',
       'Biasanya ngabisin berapa jam sekali jalan?',
       'Seberapa sering kamu ngelakuin ini dalam seminggu?',
-      'Alasan klasik kamu buat menunda atau berhenti dari ini?',
+      'Alasan klasik kamu buat menunda aktivitas ini?',
     ],
   },
   {
-    id: 'travel',
-    label: 'Liburan & Transportasi',
+    id: 'transport',
+    label: 'Transportasi',
     words: [
       'Pesawat',
       'Kereta Api',
       'Ojek Online',
       'KRL Commuter',
       'Kapal Feri',
-      'Road Trip Mobil',
-      'Camping Gunung',
-      'Staycation Hotel',
-      'Villa Puncak',
-      'Bali',
-      'Yogyakarta',
-      'Bandung',
-      'Bandara',
-      'Stasiun',
-      'Rest Area Tol',
-      'Backpacker',
-      'Naik Bus Malam',
-      'Wisata Kuliner',
+      'Bus Malam',
+      'MRT',
+      'Taksi',
+      'Angkot',
+      'Sepeda Motor',
+      'Mobil Pribadi',
+      'Becak',
     ],
     questions: [
-      'Barang wajib yang nggak boleh ketinggalan buat ini?',
-      'Hal yang paling bikin capek atau bete pas di sini?',
-      'Paling enak dilakuin pas hari biasa atau akhir pekan?',
-      'Bagian paling seru yang selalu ditunggu-tunggu?',
-      'Lebih asik sendirian, berdua, atau rame-rame?',
-      'Suasana atau pemandangan paling ikoniknya gimana?',
-      'Hal pertama yang biasanya kamu lakuin begitu mulai?',
-      'Satu kata buat menggambarkan pengalamannya?',
+      'Biasanya kamu naik transportasi ini buat perjalanan apa?',
+      'Hal yang paling bikin bete pas lagi naik ini?',
+      'Posisi duduk favorit kamu kalau naik ini di mana?',
+      'Barang wajib yang biasa kamu siapin sebelum naik ini?',
+      'Suasana paling khas di dalam atau saat naik transportasi ini?',
+      'Lebih enak naik ini sendirian atau bareng teman?',
+      'Seberapa sering kamu pakai transportasi ini?',
+      'Hal pertama yang kamu lakuin begitu sampai tujuan?',
     ],
   },
   {
-    id: 'everyday',
-    label: 'Benda & Teknologi',
+    id: 'gadget',
+    label: 'Gadget',
     words: [
       'Smartphone',
       'Laptop',
-      'Earphone / TWS',
+      'Earphone',
       'Powerbank',
       'Smartwatch',
       'Kamera',
-      'Kipas Angin',
-      'AC',
-      'Payung',
-      'Helm',
-      'Kacamata Hitam',
-      'Botol Minum / Tumbler',
-      'Dompet',
-      'Kunci Motor',
-      'Sandal Jepit',
-      'Hoodie',
-      'Bantal Guling',
+      'Tablet',
+      'Konsol Game',
+      'Speaker Bluetooth',
+      'Keyboard',
+      'Mouse',
       'Charger',
     ],
     questions: [
-      'Seberapa panik kamu kalau barang ini tiba-tiba hilang?',
-      'Biasanya barang ini kamu taruh atau simpan di mana?',
-      'Kapan waktu paling kamu butuhin barang ini?',
-      'Hal paling nyebelin kalau barang ini rusak atau ketinggalan?',
-      'Warna atau model favorit kamu buat barang ini?',
-      'Apakah barang ini hampir selalu kamu bawa keluar rumah?',
-      'Berapa lama rata-rata umur barang ini sebelum ganti baru?',
-      'Satu kata yang menggambarkan fungsinya buat kamu?',
+      'Seberapa panik kamu kalau gadget ini tiba-tiba hilang atau rusak?',
+      'Biasanya gadget ini kamu simpan atau taruh di mana?',
+      'Kapan waktu paling sering kamu pakai gadget ini?',
+      'Hal paling nyebelin kalau gadget ini lagi lowbat atau error?',
+      'Apakah gadget ini hampir selalu kamu bawa keluar rumah?',
+      'Berapa jam sehari kira-kira kamu pakai gadget ini?',
+      'Warna atau model favorit kamu buat gadget ini?',
+      'Satu kata yang menggambarkan fungsi utamanya buat kamu?',
+    ],
+  },
+  {
+    id: 'fashion',
+    label: 'Fashion',
+    words: [
+      'Hoodie',
+      'Sepatu Sneakers',
+      'Sandal Jepit',
+      'Kacamata Hitam',
+      'Jaket Denim',
+      'Topi Baseball',
+      'Jam Tangan',
+      'Tas Ransel',
+      'Kaos Polos',
+      'Celana Jeans',
+      'Kemeja Flanel',
+      'Tote Bag',
+    ],
+    questions: [
+      'Paling cocok dipakai ke acara atau tempat mana?',
+      'Warna favorit kamu buat item fashion ini apa?',
+      'Kapan cuaca atau waktu paling pas pakai ini?',
+      'Apakah kamu hampir setiap hari pakai item ini?',
+      'Hal yang paling kamu perhatiin pas beli barang ini?',
+      'Item ini lebih masuk gaya santai atau rapi?',
+      'Biasanya kamu punya berapa buah barang ini di lemari?',
+      'Hal paling nyebelin kalau barang ini kotor atau rusak?',
     ],
   },
 ];
@@ -914,11 +958,13 @@ export function pickRandomWordPair(
   }
   if (
     category === 'food' ||
+    category === 'drink' ||
     category === 'hangout' ||
-    category === 'popculture' ||
+    category === 'entertainment' ||
     category === 'activity' ||
-    category === 'travel' ||
-    category === 'everyday'
+    category === 'transport' ||
+    category === 'gadget' ||
+    category === 'fashion'
   ) {
     return pickRandomWordClusterPair(category, options);
   }
