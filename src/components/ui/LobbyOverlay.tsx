@@ -57,6 +57,8 @@ const CATEGORIES: WordCategory[] = [
   'hangout',
   'popculture',
   'activity',
+  'travel',
+  'everyday',
   'all',
 ];
 

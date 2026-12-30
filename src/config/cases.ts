@@ -5,6 +5,8 @@ export type WordCategory =
   | 'hangout'
   | 'popculture'
   | 'activity'
+  | 'travel'
+  | 'everyday'
   | 'all';
 
 export type ConcreteWordCategory = Exclude<WordCategory, 'all' | 'words'>;
@@ -28,6 +30,8 @@ export const CATEGORY_LABELS: Record<WordCategory, string> = {
   hangout: 'HANGOUT',
   popculture: 'HIBURAN',
   activity: 'AKTIVITAS',
+  travel: 'LIBURAN',
+  everyday: 'BENDA & TECH',
   all: 'SEMUA (ACAK)',
 };
 
@@ -125,7 +129,7 @@ export function persistUsedCaseId(caseId: string, maxKeep = 500): void {
  * ============================================================================ */
 
 export interface WordCluster {
-  id: 'food' | 'hangout' | 'popculture' | 'activity';
+  id: 'food' | 'hangout' | 'popculture' | 'activity' | 'travel' | 'everyday';
   label: string;
   words: string[];
   questions: string[];
@@ -140,10 +144,24 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Matcha Latte',
       'Thai Tea',
       'Cokelat Panas',
+      'Es Teh Manis',
+      'Boba Brown Sugar',
       'Nasi Goreng',
       'Mie Goreng',
       'Bakso',
       'Seblak',
+      'Sate Ayam',
+      'Martabak Manis',
+      'Ayam Geprek',
+      'Ramen',
+      'Sushi',
+      'Dimsum',
+      'Nasi Padang',
+      'Soto Ayam',
+      'Es Krim',
+      'Pisang Goreng',
+      'Bubur Ayam',
+      'Indomie Rebus',
     ],
     questions: [
       'Paling pas dinikmati jam berapa atau pas suasana gimana?',
@@ -152,6 +170,8 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Lebih sering dinikmati sendirian atau rame-rame?',
       'Topping atau pelengkap wajib biar makin nikmat?',
       'Hal yang paling bikin nagih dari ini?',
+      'Kalau lagi bokek atau tanggal tua, ini masih masuk pilihan nggak?',
+      'Lebih enak disajikan panas atau dingin?',
     ],
   },
   {
@@ -165,6 +185,17 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Rooftop',
       'Karaoke',
       'Bowling',
+      'Billiard',
+      'Pantai',
+      'Pasar Malam',
+      'Taman Kota',
+      'Food Court',
+      'Warnet / Gaming Cafe',
+      'Angkringan',
+      'Toko Buku',
+      'Museum',
+      'Kolam Renang',
+      'Time Zone / Arcade',
     ],
     questions: [
       'Paling enak datang ke tempat ini jam berapa?',
@@ -173,6 +204,8 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Lebih asik ke sini bareng siapa?',
       'Suara atau suasana paling khas di tempat ini?',
       'Biasanya kamu betah berapa jam di sini?',
+      'Hal pertama yang langsung kamu cari begitu sampai sini?',
+      'Budget standar kalau main ke sini biasanya berapa?',
     ],
   },
   {
@@ -186,6 +219,17 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Film Horor',
       'Konser',
       'Podcast',
+      'Stand-Up Comedy',
+      'Webtoon / Komik',
+      'Reality Show',
+      'Film Action',
+      'Festival Musik',
+      'Live Streaming',
+      'Board Game',
+      'Esports',
+      'Novel Misteri',
+      'Sitkom',
+      'Dokumenter',
     ],
     questions: [
       'Biasanya kamu nikmati ini pas lagi suasana gimana?',
@@ -194,6 +238,8 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Satu kata yang paling menggambarkan vibe-nya?',
       'Kapan waktu paling sering kamu buka atau datang ke ini?',
       'Reaksi spontan kamu pas lagi seru-serunya?',
+      'Camilan paling cocok buat nemenin ini apa?',
+      'Biasanya bikin lupa waktu sampai jam berapa?',
     ],
   },
   {
@@ -206,6 +252,18 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Nonton Maraton',
       'Tidur Siang',
       'Begadang',
+      'Masak Sendiri',
+      'Belanja Online',
+      'Berenang',
+      'Bersepeda',
+      'Scroll Medsos',
+      'Beres-beres Kamar',
+      'Nongkrong Malam',
+      'Dengerin Musik',
+      'Fotografi',
+      'Badminton',
+      'Futsal',
+      'Nugas Mepet Deadline',
     ],
     questions: [
       'Biasanya kamu lakuin ini di jam berapa?',
@@ -214,6 +272,76 @@ export const WORD_CLUSTERS: WordCluster[] = [
       'Perasaan kamu setelah selesai ngelakuin ini?',
       'Lebih sering dilakuin sendiri atau bareng orang lain?',
       'Biasanya ngabisin berapa jam sekali jalan?',
+      'Seberapa sering kamu ngelakuin ini dalam seminggu?',
+      'Alasan klasik kamu buat menunda atau berhenti dari ini?',
+    ],
+  },
+  {
+    id: 'travel',
+    label: 'Liburan & Transportasi',
+    words: [
+      'Pesawat',
+      'Kereta Api',
+      'Ojek Online',
+      'KRL Commuter',
+      'Kapal Feri',
+      'Road Trip Mobil',
+      'Camping Gunung',
+      'Staycation Hotel',
+      'Villa Puncak',
+      'Bali',
+      'Yogyakarta',
+      'Bandung',
+      'Bandara',
+      'Stasiun',
+      'Rest Area Tol',
+      'Backpacker',
+      'Naik Bus Malam',
+      'Wisata Kuliner',
+    ],
+    questions: [
+      'Barang wajib yang nggak boleh ketinggalan buat ini?',
+      'Hal yang paling bikin capek atau bete pas di sini?',
+      'Paling enak dilakuin pas hari biasa atau akhir pekan?',
+      'Bagian paling seru yang selalu ditunggu-tunggu?',
+      'Lebih asik sendirian, berdua, atau rame-rame?',
+      'Suasana atau pemandangan paling ikoniknya gimana?',
+      'Hal pertama yang biasanya kamu lakuin begitu mulai?',
+      'Satu kata buat menggambarkan pengalamannya?',
+    ],
+  },
+  {
+    id: 'everyday',
+    label: 'Benda & Teknologi',
+    words: [
+      'Smartphone',
+      'Laptop',
+      'Earphone / TWS',
+      'Powerbank',
+      'Smartwatch',
+      'Kamera',
+      'Kipas Angin',
+      'AC',
+      'Payung',
+      'Helm',
+      'Kacamata Hitam',
+      'Botol Minum / Tumbler',
+      'Dompet',
+      'Kunci Motor',
+      'Sandal Jepit',
+      'Hoodie',
+      'Bantal Guling',
+      'Charger',
+    ],
+    questions: [
+      'Seberapa panik kamu kalau barang ini tiba-tiba hilang?',
+      'Biasanya barang ini kamu taruh atau simpan di mana?',
+      'Kapan waktu paling kamu butuhin barang ini?',
+      'Hal paling nyebelin kalau barang ini rusak atau ketinggalan?',
+      'Warna atau model favorit kamu buat barang ini?',
+      'Apakah barang ini hampir selalu kamu bawa keluar rumah?',
+      'Berapa lama rata-rata umur barang ini sebelum ganti baru?',
+      'Satu kata yang menggambarkan fungsinya buat kamu?',
     ],
   },
 ];
@@ -378,7 +506,7 @@ function pickRandomWordClusterPair(
 }
 
 /* ============================================================================
- * 2. PROCEDURAL SCENE GENERATOR (10 Locations × 8 Event Pairs × 6 Times = 480 Scenes)
+ * 2. PROCEDURAL SCENE GENERATOR (18 Locations × 20 Events × 8 Times = 2,880 Scenes)
  * ============================================================================ */
 
 export const LOCATIONS: string[] = [
@@ -392,6 +520,14 @@ export const LOCATIONS: string[] = [
   'Kamar Mandi Umum',
   'Restoran All-You-Can-Eat',
   'Minimarket',
+  'KRL Jam Pulang Kerja',
+  'Ruang Tunggu Bandara',
+  'Gym Malam Hari',
+  'Ruang Karaoke',
+  'Lorong Rumah Sakit',
+  'Pasar Malam',
+  'Pantai Sore Hari',
+  'Perpustakaan Sepi',
 ];
 
 export interface ProceduralEventPair {
@@ -404,115 +540,203 @@ export interface ProceduralEventPair {
 export const EVENT_PAIRS: ProceduralEventPair[] = [
   {
     crewEvent: 'Lampu tiba-tiba mati total',
-    saboteurEvent: 'Alarm kebakaran tiba-tiba bunyi',
+    saboteurEvent: 'Lampu tiba-tiba mati total',
     crewClues: [
       'langsung gelap gulita ga keliatan apa2 di depan muka',
       'refleks raba kantong cari senter hp biar bisa liat sekitar',
       'suasana langsung hening bikin merinding bgt',
     ],
-    saboteurClues: [
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Alarm kebakaran tiba-tiba bunyi keras',
+    saboteurEvent: 'Alarm kebakaran tiba-tiba bunyi keras',
+    crewClues: [
       'suaranya nyaring bgt bikin kuping sakit sama semua orang panik',
       'langsung liat sekeliling nyari pintu keluar terdekat',
       'orang2 langsung buru2 berdiri ninggalin barangnya',
     ],
+    saboteurClues: [],
   },
   {
     crewEvent: 'Pintunya macet nggak bisa dibuka',
-    saboteurEvent: 'AC-nya bocor parah sampai banjir',
+    saboteurEvent: 'Pintunya macet nggak bisa dibuka',
     crewClues: [
       'udah ditarik sama didorong kuat2 tetep nyangkut ga gerak',
       'mulai keringet dingin takut kejebak lama di dalem',
       'langsung gedor2 atau panggil petugas biar dibukain dr luar',
     ],
-    saboteurClues: [
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'AC-nya bocor parah sampai lantai banjir',
+    saboteurEvent: 'AC-nya bocor parah sampai lantai banjir',
+    crewClues: [
       'airnya netes deres bgt dr atas sampe bikin lantai becek parah',
       'langsung geser tas sama sepatu biar ga kena basah',
       'dingin2 basah bikin risih bgt harus jinjit2 jalannya',
     ],
+    saboteurClues: [],
   },
   {
     crewEvent: 'Ada barang misterius ketinggalan',
-    saboteurEvent: 'Ada orang asing salah duduk',
+    saboteurEvent: 'Ada barang misterius ketinggalan',
     crewClues: [
       'bengong liatin benda asing itu bingung mau dipegang atau lapor petugas',
       'keliatannya udah lama di situ ga ada yg ngaku punya siapa',
       'agak curiga tp penasaran juga isinya apa',
     ],
-    saboteurClues: [
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Ada orang asing salah duduk di tempat kita',
+    saboteurEvent: 'Ada orang asing salah duduk di tempat kita',
+    crewClues: [
       'canggung bgt mau negur tp tempat kita udah diambil santai aja',
       'dia malah keliatan ga sadar salah tempat sambil main hp',
       'akhirnya bilang permisi pelan2 biar ga bikin drama',
     ],
+    saboteurClues: [],
   },
   {
     crewEvent: 'Sinyal HP mendadak hilang semua',
-    saboteurEvent: 'Uang cash / HP ketinggalan',
+    saboteurEvent: 'Sinyal HP mendadak hilang semua',
     crewClues: [
       'langsung nyalain airplane mode trs matiin lagi berharap bar muncul',
       'ga bisa chat siapa2 atau buka maps padahal lagi butuh bgt',
       'angkat hp tinggi2 cari sudut yg ada koneksinya',
     ],
-    saboteurClues: [
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Dompet atau HP ketinggalan pas mau bayar',
+    saboteurEvent: 'Dompet atau HP ketinggalan pas mau bayar',
+    crewClues: [
       'panik ngecek semua saku tas bolak balik tp beneran kosong',
       'keringet dingin mikir gimana caranya pulang atau bayar nanti',
       'langsung inget terakhir kali ditaruh di mana sebelum berangkat',
     ],
+    saboteurClues: [],
   },
   {
     crewEvent: 'Tiba-tiba ada orang teriak minta tolong',
-    saboteurEvent: 'Tiba-tiba ada barang besar jatuh keras',
+    saboteurEvent: 'Tiba-tiba ada orang teriak minta tolong',
     crewClues: [
       'jantung langsung deg2an bingung mau nyamperin atau panggil sekuriti',
       'suaranya bikin semua orang langsung nengok ke satu arah',
       'suasana langsung tegang bgt ga ada yg berani bercanda',
     ],
-    saboteurClues: [
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Tiba-tiba ada barang besar jatuh keras',
+    saboteurEvent: 'Tiba-tiba ada barang besar jatuh keras',
+    crewClues: [
       'suara brak nya kenceng bgt bikin semua orang langsung loncat kaget',
       'langsung mundur selangkah takut ada yg nimpa lagi dr atas',
       'abis kaget malah pada bengong liatin barangnya berantakan di lantai',
     ],
+    saboteurClues: [],
   },
   {
     crewEvent: 'Pembayaran QRIS error nggak bisa scan',
-    saboteurEvent: 'Antrean diserobot orang tanpa rasa bersalah',
+    saboteurEvent: 'Pembayaran QRIS error nggak bisa scan',
     crewClues: [
       'udah scan berkali2 muter terus sementara belakang udah nungguin',
       'senyum kikuk ke kasir sambil cari aplikasi bayar cadangan',
       'malu bgt dikira saldo kurang padahal sistemnya lagi gangguan',
     ],
-    saboteurClues: [
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Antrean diserobot orang tanpa rasa bersalah',
+    saboteurEvent: 'Antrean diserobot orang tanpa rasa bersalah',
+    crewClues: [
       'langsung lirik sinis kesel bgt padahal kita udah nunggu lama',
       'mikir mau tegur halus atau langsung ngomong agak keras',
       'bikin mood langsung turun drastis di tempat',
     ],
+    saboteurClues: [],
   },
   {
     crewEvent: 'Ketemu kenalan lama tapi lupa namanya',
-    saboteurEvent: 'Salah nyapa orang asing dikira teman',
+    saboteurEvent: 'Ketemu kenalan lama tapi lupa namanya',
     crewClues: [
       'sok akrab senyum lebar sambil manggil bro/kak biar aman',
       'muter otak keras bgt ini dulu ketemu di mana ya',
       'nunggu dia nyebut clue biar inget tanpa bikin tersinggung',
     ],
-    saboteurClues: [
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Salah nyapa orang asing dikira teman',
+    saboteurEvent: 'Salah nyapa orang asing dikira teman',
+    crewClues: [
       'langsung belokin tangan pura2 benerin rambut biar ga keliatan malu',
       'muka langsung panas pengen cepet2 jalan ngejauh dr situ',
       'orangnya cuma bengong ngeliatin balik bikin tambah canggung',
     ],
+    saboteurClues: [],
   },
   {
     crewEvent: 'Bau asap aneh tiba-tiba tercium kuat',
-    saboteurEvent: 'Lantai mendadak licin banget hampir terpeleset',
+    saboteurEvent: 'Bau asap aneh tiba-tiba tercium kuat',
     crewClues: [
       'langsung tutup hidung sambil celingak celinguk nyari sumbernya',
       'khawatir ada korsleting atau sesuatu yg kebakar di deket situ',
       'langsung siap2 ngejauh ke arah udara terbuka',
     ],
-    saboteurClues: [
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Lantai mendadak licin banget hampir terpeleset',
+    saboteurEvent: 'Lantai mendadak licin banget hampir terpeleset',
+    crewClues: [
       'tangan refleks ngepak cari pegangan biar ga jatuh tengkurap',
       'jantung mau copot hampir aja bikin malu dilihat banyak orang',
       'jalannya langsung pelan2 bgt kayak penguin biar aman',
     ],
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Ada kucing liar masuk bikin heboh',
+    saboteurEvent: 'Ada kucing liar masuk bikin heboh',
+    crewClues: [
+      'malah gemes sendiri liat tingkahnya lari sana sini',
+      'orang2 langsung heboh ada yg ngusir halus ada yg malah fotoin',
+      'suasana yg tadinya serius langsung pecah gara2 dia',
+    ],
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Baterai HP tinggal 1% padahal lagi penting',
+    saboteurEvent: 'Baterai HP tinggal 1% padahal lagi penting',
+    crewClues: [
+      'langsung turunin brightness mentok sama matiin semua aplikasi',
+      'celingak celinguk nyari colokan terdekat kayak nyari harta karun',
+      'buru2 kirim chat terakhir sebelum layar beneran mati total',
+    ],
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Tiba-tiba ada pasangan bertengkar keras di sebelah',
+    saboteurEvent: 'Tiba-tiba ada pasangan bertengkar keras di sebelah',
+    crewClues: [
+      'pura2 fokus liat hp padahal kuping otomatis ikut dengerin',
+      'bingung mau pindah tempat atau diem aja biar ga ikutan kena',
+      'suasana sekitar langsung jadi super canggung dan hening',
+    ],
+    saboteurClues: [],
+  },
+  {
+    crewEvent: 'Minuman tumpah kena baju atau meja',
+    saboteurEvent: 'Minuman tumpah kena baju atau meja',
+    crewClues: [
+      'refleks langsung lompat mundur biar celana sama sepatu selamat',
+      'buru2 cari tisu sebanyak mungkin buat ngelap sebelum merembes',
+      'lengket banget rasanya bikin langsung pengen cari wastafel',
+    ],
+    saboteurClues: [],
   },
 ];
 
@@ -523,6 +747,8 @@ export const TIMES: string[] = [
   '5 menit sebelum tutup',
   'saat sendirian',
   'bareng teman lama',
+  'pas mati lampu sekota',
+  'pas lagi buru-buru banget',
 ];
 
 export const QUESTIONS: string[] = [
@@ -534,6 +760,10 @@ export const QUESTIONS: string[] = [
   'Menurutmu, situasi ini bakal kelar dalam berapa menit?',
   'Orang di sekitar kamu reaksinya kayak gimana?',
   'Setelah kejadian beres, hal pertama yang langsung kamu lakukan?',
+  'Kamu milih tetap diam di tempat atau langsung kabur?',
+  'Suara atau bau apa yang paling kerasa saat itu?',
+  'Kalau kejadian ini keulang lagi besok, kamu bakal siapin apa?',
+  'Satu kata yang paling pas buat menggambarkan perasaanmu waktu itu?',
 ];
 
 export const PROCEDURAL_SCENE_TOTAL =
@@ -686,7 +916,9 @@ export function pickRandomWordPair(
     category === 'food' ||
     category === 'hangout' ||
     category === 'popculture' ||
-    category === 'activity'
+    category === 'activity' ||
+    category === 'travel' ||
+    category === 'everyday'
   ) {
     return pickRandomWordClusterPair(category, options);
   }
