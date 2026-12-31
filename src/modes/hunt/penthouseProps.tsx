@@ -21,6 +21,7 @@ interface PenthouseTexturePack {
   serverScreen: THREE.CanvasTexture;
   artGoldNoir: THREE.CanvasTexture;
   nightSkyline: THREE.CanvasTexture;
+  meetingScreen: THREE.CanvasTexture;
 }
 
 let cachedPack: PenthouseTexturePack | null = null;
@@ -248,6 +249,55 @@ export function getPenthouseTextures(): PenthouseTexturePack {
   const nightSkyline = new THREE.CanvasTexture(skCan);
   nightSkyline.colorSpace = THREE.SRGBColorSpace;
 
+  // 12. Grand Meeting Hall Executive Briefing Screen Texture
+  const [msCan, msCtx] = makeCanvas(512, 224);
+  const msGrad = msCtx.createLinearGradient(0, 0, 512, 224);
+  msGrad.addColorStop(0, '#07111f');
+  msGrad.addColorStop(1, '#0f1f36');
+  msCtx.fillStyle = msGrad;
+  msCtx.fillRect(0, 0, 512, 224);
+  // Gold header bar
+  msCtx.fillStyle = '#e8b853';
+  msCtx.fillRect(20, 18, 472, 3);
+  msCtx.fillStyle = '#fde68a';
+  msCtx.font = 'bold 20px monospace';
+  msCtx.fillText('PROTOCOL ZERO // TOWER BRIEFING', 24, 48);
+  msCtx.fillStyle = '#38bdf8';
+  msCtx.font = 'bold 12px monospace';
+  msCtx.fillText('SECTOR STATUS: 11 ROOMS ONLINE', 24, 70);
+  // Left radar ring diagram
+  msCtx.strokeStyle = '#38bdf8';
+  msCtx.lineWidth = 2;
+  msCtx.beginPath();
+  msCtx.arc(100, 148, 48, 0, Math.PI * 2);
+  msCtx.stroke();
+  msCtx.beginPath();
+  msCtx.arc(100, 148, 26, 0, Math.PI * 2);
+  msCtx.stroke();
+  msCtx.fillStyle = '#ef4444';
+  msCtx.beginPath();
+  msCtx.arc(118, 134, 5, 0, Math.PI * 2);
+  msCtx.fill();
+  // Right sector telemetry bars
+  const bars = [
+    ['SERVER VAULT', 0.85, '#38bdf8'],
+    ['POWER GEN', 0.92, '#22c55e'],
+    ['SKY LOUNGE', 0.74, '#e879f9'],
+    ['ARCHIVE SAFE', 0.96, '#fbbf24'],
+  ] as const;
+  bars.forEach(([lbl, pct, col], i) => {
+    const by = 104 + i * 27;
+    msCtx.fillStyle = '#cbd5e1';
+    msCtx.font = 'bold 11px monospace';
+    msCtx.fillText(lbl, 180, by + 10);
+    msCtx.fillStyle = '#1e293b';
+    msCtx.fillRect(295, by, 185, 13);
+    msCtx.fillStyle = col;
+    msCtx.fillRect(295, by, Math.round(185 * pct), 13);
+  });
+  const meetingScreen = new THREE.CanvasTexture(msCan);
+  meetingScreen.colorSpace = THREE.SRGBColorSpace;
+
   cachedPack = {
     midnightMarble,
     navyCarpet,
@@ -260,6 +310,7 @@ export function getPenthouseTextures(): PenthouseTexturePack {
     serverScreen,
     artGoldNoir,
     nightSkyline,
+    meetingScreen,
   };
   return cachedPack;
 }
@@ -1130,6 +1181,116 @@ export function WallSconce3D({
       </mesh>
       <mesh position={[0, 0, 0.13]} material={isOffline ? PH_MATS.obsidian : PH_MATS.warmGlow}>
         <cylinderGeometry args={[0.045, 0.045, 0.44, 10]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Wall-Mounted Grand Presentation Screen + Soundbar (Grand Meeting Hall) */
+export function MeetingPresentationScreen3D({
+  position,
+  rotationY = 0,
+  isOffline = false,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  isOffline?: boolean;
+}) {
+  const tex = useMemo(() => getPenthouseTextures(), []);
+  const screenMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ map: tex.meetingScreen }),
+    [tex.meetingScreen]
+  );
+
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Outer Brushed Gold & Obsidian Frame */}
+      <mesh material={PH_MATS.gold}>
+        <boxGeometry args={[5.84, 2.38, 0.1]} />
+      </mesh>
+      <mesh position={[0, 0, 0.03]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[5.68, 2.22, 0.08]} />
+      </mesh>
+      {/* Glowing Briefing Display (turns dark during Lights Out) */}
+      <mesh position={[0, 0, 0.08]} material={isOffline ? PH_MATS.obsidian : screenMat}>
+        <planeGeometry args={[5.48, 2.04]} />
+      </mesh>
+      {/* Sleek Soundbar Mounted Below Screen */}
+      <mesh position={[0, -1.36, 0.08]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[2.8, 0.14, 0.14]} />
+      </mesh>
+      <mesh position={[0, -1.36, 0.16]} material={isOffline ? PH_MATS.obsidian : PH_MATS.ledCyan}>
+        <boxGeometry args={[0.35, 0.025, 0.02]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Ceiling-Mounted 3D Conference Projector */
+export function CeilingProjector3D({
+  position,
+  rotationY = 0,
+  isOffline = false,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  isOffline?: boolean;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.24, 0]} material={PH_MATS.chrome}>
+        <cylinderGeometry args={[0.04, 0.04, 0.48, 8]} />
+      </mesh>
+      <mesh position={[0, 0.46, 0]} material={PH_MATS.obsidian}>
+        <cylinderGeometry args={[0.14, 0.14, 0.05, 12]} />
+      </mesh>
+      <mesh material={PH_MATS.whiteAppliance}>
+        <boxGeometry args={[0.64, 0.2, 0.52]} />
+      </mesh>
+      <mesh position={[0, 0, -0.27]} rotation={[Math.PI / 2, 0, 0]} material={PH_MATS.obsidian}>
+        <cylinderGeometry args={[0.08, 0.09, 0.06, 12]} />
+      </mesh>
+      <mesh
+        position={[0, 0, -0.305]}
+        rotation={[Math.PI / 2, 0, 0]}
+        material={isOffline ? PH_MATS.obsidian : PH_MATS.ledCyan}
+      >
+        <cylinderGeometry args={[0.055, 0.055, 0.02, 12]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Per-Seat Tabletop Dossier Folder + Water Glass + Conference Mic (Grand Meeting Hall) */
+export function TablePlaceSetting3D({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Dark Dossier Folder + Crisp Paper Sheet */}
+      <mesh position={[0, 0.012, 0]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[0.38, 0.018, 0.28]} />
+      </mesh>
+      <mesh position={[0.01, 0.024, 0]} rotation={[0, 0.06, 0]} material={PH_MATS.creamMarble}>
+        <boxGeometry args={[0.33, 0.01, 0.23]} />
+      </mesh>
+      {/* Glass of Water to the right */}
+      <mesh position={[0.28, 0.065, -0.04]} material={PH_MATS.waterGallon}>
+        <cylinderGeometry args={[0.042, 0.036, 0.12, 10]} />
+      </mesh>
+      {/* Tabletop Conference Gooseneck Microphone */}
+      <mesh position={[-0.25, 0.02, -0.08]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[0.09, 0.03, 0.11]} />
+      </mesh>
+      <mesh position={[-0.25, 0.12, -0.04]} rotation={[0.35, 0, 0]} material={PH_MATS.darkSteel}>
+        <cylinderGeometry args={[0.009, 0.012, 0.22, 6]} />
+      </mesh>
+      <mesh position={[-0.25, 0.21, 0.01]} material={PH_MATS.ledGreen}>
+        <sphereGeometry args={[0.016, 6, 6]} />
       </mesh>
     </group>
   );

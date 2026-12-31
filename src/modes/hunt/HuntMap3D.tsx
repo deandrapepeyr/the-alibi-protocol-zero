@@ -18,11 +18,13 @@ import { getNameplateTexture, getRoomSignTexture } from './officeTextures';
 import {
   AutoSlidingDoor3D,
   CctvCameraProp3D,
+  CeilingProjector3D,
   ExecutiveChair3D,
   ExecutiveWorkstation3D,
   FireExtinguisher3D,
   FramedPainting3D,
   LoungeSofaSet3D,
+  MeetingPresentationScreen3D,
   PH_MATS,
   Photocopier3D,
   PottedPlant3D,
@@ -33,6 +35,7 @@ import {
   SkylineWindow3D,
   SteelVaultSafe3D,
   StorageCargoRack3D,
+  TablePlaceSetting3D,
   VipPantryKitchen3D,
   WallSconce3D,
   getPenthouseTextures,
@@ -341,16 +344,40 @@ export function HuntMap3D({
           />
         </mesh>
 
-        {/* 12 Executive Leather Chairs matching exact spawn angles */}
+        {/* 12 Executive Leather Chairs + Tabletop Dossier, Glass & Mic at Every Seat! */}
         {MEETING_CHAIR_ANGLES.map((ang, i) => (
-          <ExecutiveChair3D
-            key={`gm-chair-${i}`}
-            position={[Math.cos(ang) * 3.55, 0, Math.sin(ang) * 3.55]}
-            rotationY={-ang + Math.PI / 2}
-          />
+          <group key={`gm-seat-${i}`}>
+            <ExecutiveChair3D
+              position={[Math.cos(ang) * 3.55, 0, Math.sin(ang) * 3.55]}
+              rotationY={-ang + Math.PI / 2}
+            />
+            <TablePlaceSetting3D
+              position={[Math.cos(ang) * 1.98, 0.995, Math.sin(ang) * 1.98]}
+              rotationY={-ang - Math.PI / 2}
+            />
+          </group>
         ))}
 
-        {/* Clean Corner Potted Plants only (NO obstructing pillars & NO yellow floor ring!) */}
+        {/* Wall-Mounted Executive Briefing Screen (North Wall) + Ceiling Projector */}
+        <MeetingPresentationScreen3D
+          position={[0, 2.02, -9.42]}
+          rotationY={0}
+          isOffline={isLightsOut}
+        />
+        <CeilingProjector3D
+          position={[0, WALL_HEIGHT - 0.45, -3.4]}
+          rotationY={0}
+          isOffline={isLightsOut}
+        />
+
+        {/* South Wall Framed Gold-Noir Artworks & Warm Wall Sconces */}
+        <FramedPainting3D position={[-4.8, 2.05, 9.42]} rotationY={Math.PI} />
+        <FramedPainting3D position={[4.8, 2.05, 9.42]} rotationY={Math.PI} />
+        <WallSconce3D position={[-4.4, 2.1, -9.44]} rotationY={0} isOffline={isLightsOut} />
+        <WallSconce3D position={[4.4, 2.1, -9.44]} rotationY={0} isOffline={isLightsOut} />
+        <WallSconce3D position={[0, 2.1, 9.44]} rotationY={Math.PI} isOffline={isLightsOut} />
+
+        {/* Clean Corner Potted Plants */}
         <PottedPlant3D position={[-10.6, 0, -7.8]} />
         <PottedPlant3D position={[10.6, 0, -7.8]} />
         <PottedPlant3D position={[-10.6, 0, 7.8]} />
