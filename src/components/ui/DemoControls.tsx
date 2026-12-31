@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   BookOpen,
   Eye,
-  Flag,
   LogOut,
   MoreVertical,
   RotateCcw,
@@ -11,15 +10,12 @@ import {
   Vote,
   Zap,
 } from 'lucide-react';
-import { SUBJECT_IDS, getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
 import { ConnectionMode, SceneMode, SubjectId } from '../../types/game';
 
 interface DemoControlsProps {
   sceneMode: SceneMode;
   connectionMode: ConnectionMode;
-  activeSeats: SubjectId[];
-  aliveSeats: SubjectId[];
   localSubjectId: SubjectId;
   getDisplayName: (id: SubjectId) => string;
   spotlightTarget: SubjectId;
@@ -29,7 +25,6 @@ interface DemoControlsProps {
   onToggleAudioMute: () => void;
   onReplayIntro: () => void;
   onMainView: () => void;
-  onEmergencySpotlight: (target: SubjectId) => void;
   onRevealGlitch: (target: SubjectId) => void;
   onOpenVoting: () => void;
   onOpenTutorial: () => void;
@@ -39,8 +34,6 @@ interface DemoControlsProps {
 export function DemoControls({
   sceneMode,
   connectionMode,
-  activeSeats,
-  aliveSeats,
   localSubjectId,
   getDisplayName,
   spotlightTarget,
@@ -50,13 +43,11 @@ export function DemoControls({
   onToggleAudioMute,
   onReplayIntro,
   onMainView,
-  onEmergencySpotlight,
   onRevealGlitch,
   onOpenVoting,
   onOpenTutorial,
   onLeaveRoom,
 }: DemoControlsProps) {
-  const [flagMenuOpen, setFlagMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const glassBtn =
@@ -84,38 +75,11 @@ export function DemoControls({
     return <div className="fixed top-3 right-3 sm:top-4 sm:right-4 z-50 font-sans">{audioButton}</div>;
   }
 
-  const flagTargets = aliveSeats.length > 0 ? aliveSeats : activeSeats.length > 0 ? activeSeats : SUBJECT_IDS;
-  const isEmergency = sceneMode === 'emergency';
-
   return (
     <div className="fixed top-3 right-3 sm:top-4 sm:right-4 z-30 flex flex-col items-end gap-2 font-sans">
       <div className="flex items-center gap-1.5 sm:gap-2">
         {/* Audio Mute/Unmute */}
         {audioButton}
-
-        {/* Flag / Spotlight Icon Button */}
-        <button
-          type="button"
-          onClick={() => {
-            audioEngine.playUiClick();
-            setMoreMenuOpen(false);
-            if (isEmergency) {
-              setFlagMenuOpen(false);
-              onMainView();
-            } else {
-              setFlagMenuOpen((prev) => !prev);
-            }
-          }}
-          title={isEmergency ? 'Tutup Spotlight' : 'Flag / Sorot Pemain'}
-          aria-label="Flag player"
-          className={`${glassBtn} ${
-            isEmergency || flagMenuOpen
-              ? 'bg-red-600/35 border-red-400/50 text-red-200 shadow-[0_0_20px_rgba(220,38,38,0.35)]'
-              : ''
-          }`}
-        >
-          <Flag className="w-4 h-4" />
-        </button>
 
         {/* Voting Button — ONLY shown after Round 2 completes (votingReady) */}
         {votingReady && (
@@ -123,7 +87,6 @@ export function DemoControls({
             type="button"
             onClick={() => {
               audioEngine.playUiClick();
-              setFlagMenuOpen(false);
               setMoreMenuOpen(false);
               onOpenVoting();
             }}
@@ -143,7 +106,6 @@ export function DemoControls({
           type="button"
           onClick={() => {
             audioEngine.playUiClick();
-            setFlagMenuOpen(false);
             setMoreMenuOpen((prev) => !prev);
           }}
           title="Menu"
@@ -158,7 +120,6 @@ export function DemoControls({
           type="button"
           onClick={() => {
             audioEngine.playUiClick();
-            setFlagMenuOpen(false);
             setMoreMenuOpen(false);
             onLeaveRoom();
           }}
@@ -169,38 +130,6 @@ export function DemoControls({
           <LogOut className="w-4 h-4" />
         </button>
       </div>
-
-      {/* Floating Flag Target Picker Popover */}
-      {flagMenuOpen && (
-        <div className="w-48 rounded-2xl bg-neutral-950/75 backdrop-blur-2xl border border-white/10 shadow-2xl p-2 space-y-1">
-          <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
-            Sorot Pemain
-          </div>
-          <div className="max-h-56 overflow-y-auto terminal-scroll space-y-0.5">
-            {flagTargets.map((id) => {
-              const accent = getSubjectAccentColor(id);
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => {
-                    audioEngine.playUiConfirm();
-                    setFlagMenuOpen(false);
-                    onEmergencySpotlight(id);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium text-neutral-200 hover:bg-red-500/20 hover:text-white transition-colors text-left cursor-pointer"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: accent }}
-                  />
-                  <span className="truncate">{getDisplayName(id)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* Overflow / Demo Menu Popover */}
       {moreMenuOpen && (

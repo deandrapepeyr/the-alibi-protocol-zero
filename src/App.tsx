@@ -222,7 +222,6 @@ export function App() {
     typingSubjects,
     triggerReplayIntro,
     triggerMainView,
-    triggerEmergencySpotlight,
     triggerRevealGlitch,
     sendPlayerMessage,
     setPlayerTyping,
@@ -447,11 +446,12 @@ export function App() {
         getDisplayName={getDisplayName}
       />
 
-      {/* Floating Circular Skill Action Buttons (Bottom-Right) */}
+      {/* Disguised Neutral Notes & Covert Action Dock (Bottom-Right — identical for all roles) */}
       <SkillDock
         sceneMode={sceneMode}
         localSubjectId={localSubjectId}
         localRole={localRole}
+        aliveSeats={aliveSeats}
         turnRound={turnRound}
         isSpectator={isSpectator}
         sabotageUsed={sabotageUsed}
@@ -512,8 +512,6 @@ export function App() {
       <DemoControls
         sceneMode={sceneMode}
         connectionMode={connectionMode}
-        activeSeats={activeSeats}
-        aliveSeats={aliveSeats}
         localSubjectId={localSubjectId}
         spotlightTarget={spotlightTarget}
         votingReady={votingReady}
@@ -523,7 +521,6 @@ export function App() {
         onToggleAudioMute={toggleAudioMute}
         onReplayIntro={triggerReplayIntro}
         onMainView={triggerMainView}
-        onEmergencySpotlight={triggerEmergencySpotlight}
         onRevealGlitch={triggerRevealGlitch}
         onOpenVoting={() => toggleVotingPanel(true)}
         onOpenTutorial={() => setTutorialOpen(true)}
