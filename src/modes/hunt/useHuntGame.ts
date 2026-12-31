@@ -54,8 +54,8 @@ interface UseHuntGameParams {
   getDisplayName: (id: SubjectId) => string;
 }
 
-const KILL_COOLDOWN_SEC = 20;
-const SABOTAGE_COOLDOWN_SEC = 25;
+const KILL_COOLDOWN_SEC = 40;
+const SABOTAGE_COOLDOWN_SEC = 30;
 const REACTOR_MELTDOWN_SEC = 35;
 const MEETING_DURATION_SEC = 45;
 
@@ -74,8 +74,8 @@ export function useHuntGame({
   const [completedTasksByPlayer, setCompletedTasksByPlayer] = useState<
     Record<string, string[]>
   >({});
-  const [killCooldown, setKillCooldown] = useState<number>(0);
-  const [sabotageCooldown, setSabotageCooldown] = useState<number>(10);
+  const [killCooldown, setKillCooldown] = useState<number>(KILL_COOLDOWN_SEC);
+  const [sabotageCooldown, setSabotageCooldown] = useState<number>(15);
   const [emergencyUsed, setEmergencyUsed] = useState<boolean>(false);
   const [activeSabotage, setActiveSabotage] = useState<HuntActiveSabotage | null>(null);
   const [meeting, setMeeting] = useState<HuntMeetingState | null>(null);
@@ -347,7 +347,7 @@ export function useHuntGame({
       }
       window.setTimeout(() => {
         setMeeting(null);
-        setKillCooldown(12);
+        setKillCooldown(KILL_COOLDOWN_SEC);
         setSabotageCooldown(15);
       }, 3600);
     });
@@ -483,7 +483,7 @@ export function useHuntGame({
 
     window.setTimeout(() => {
       setMeeting(null);
-      setKillCooldown(12);
+      setKillCooldown(KILL_COOLDOWN_SEC);
       setSabotageCooldown(15);
     }, 3600);
   }, [
