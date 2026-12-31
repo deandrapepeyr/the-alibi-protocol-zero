@@ -95,27 +95,14 @@ function shuffleSubjects(list: SubjectId[]): SubjectId[] {
 }
 
 /**
- * Shuffles turn order while ensuring an Impostor doesn't speak first in Round 1
- * (since Impostors only receive the category/location and need to read at least 1 Crew alibi first).
+ * Pure unbiased Fisher-Yates shuffle for speaking order — everyone (including Impostors!)
+ * has an equal chance to speak first so 3-player games stay completely unpredictable.
  */
 function shuffleTurnOrderFair(
   list: SubjectId[],
-  saboteurIds: SubjectId[]
+  _saboteurIds: SubjectId[]
 ): SubjectId[] {
-  const shuffled = shuffleSubjects(list);
-  if (shuffled.length <= 1 || saboteurIds.length === 0) return shuffled;
-  if (saboteurIds.includes(shuffled[0])) {
-    const firstNonSaboteurIdx = shuffled.findIndex(
-      (id) => !saboteurIds.includes(id)
-    );
-    if (firstNonSaboteurIdx > 0) {
-      [shuffled[0], shuffled[firstNonSaboteurIdx]] = [
-        shuffled[firstNonSaboteurIdx],
-        shuffled[0],
-      ];
-    }
-  }
-  return shuffled;
+  return shuffleSubjects(list);
 }
 
 function formatElapsedTime(seconds: number): string {
@@ -384,6 +371,12 @@ export function useMultiplayerGame() {
   const cycleRef = useRef(cycle);
   const activeTurnRef = useRef(activeTurnSubjectId);
   const totalTurnsCompletedRef = useRef(totalTurnsCompleted);
+  const votingOpenRef = useRef(votingOpen);
+  const votingOpenedCycleRef = useRef<number>(0);
+
+  useEffect(() => {
+    votingOpenRef.current = votingOpen;
+  }, [votingOpen]);
 
   useEffect(() => {
     isHostRef.current = isHost;
@@ -703,7 +696,9 @@ export function useMultiplayerGame() {
       setVotingReady(payload.votingReady);
 
       if (payload.votingReady) {
-        setVotingCountdown(4);
+        if (!votingOpenRef.current && votingOpenedCycleRef.current !== cycleRef.current) {
+          setVotingCountdown((prev) => (prev === null ? 4 : prev));
+        }
       } else {
         setVotingCountdown(null);
       }
@@ -882,6 +877,8 @@ export function useMultiplayerGame() {
       setVotingReady(false);
 
       setEndingOutcome(null);
+      votingOpenedCycleRef.current = 0;
+      votingOpenRef.current = false;
       setVotingOpen(false);
       setVotingCountdown(null);
       setVotingTimeLeft(30);
@@ -1586,6 +1583,8 @@ export function useMultiplayerGame() {
     dismissRoleReveal();
     setEliminatedSubjectIds([]);
     setCycle(1);
+    votingOpenedCycleRef.current = 0;
+    votingOpenRef.current = false;
     setVotingOpen(false);
     setVotingCountdown(null);
     setVotingTimeLeft(30);
@@ -1805,6 +1804,8 @@ export function useMultiplayerGame() {
       subtitleVisible: false,
       completed: false,
     });
+    votingOpenedCycleRef.current = 0;
+    votingOpenRef.current = false;
     setVotingOpen(false);
     setVotingCountdown(null);
     setVotingReady(false);
@@ -2420,8 +2421,18 @@ export function useMultiplayerGame() {
           open: boolean;
           votingTimeLeft?: number;
         };
-        setVotingOpen(open);
         if (open) {
+          // Guard against duplicate vote:open broadcasts wiping votes or popping up a 2nd voting modal!
+          if (
+            votingOpenRef.current ||
+            votingOpenedCycleRef.current === cycleRef.current ||
+            (sceneModeRef.current !== 'main' && sceneModeRef.current !== 'emergency')
+          ) {
+            return;
+          }
+          votingOpenedCycleRef.current = cycleRef.current;
+          votingOpenRef.current = true;
+          setVotingOpen(true);
           setVotes({});
           votesRef.current = {};
           setVotesRevealed(false);
@@ -2430,6 +2441,9 @@ export function useMultiplayerGame() {
           setResolveCountdown(null);
           hasResolvedVoteRef.current = false;
           voteRevealBroadcastedRef.current = false;
+        } else {
+          votingOpenRef.current = false;
+          setVotingOpen(false);
         }
       });
 
@@ -2982,8 +2996,14 @@ export function useMultiplayerGame() {
 
   const toggleVotingPanel = useCallback(
     (open: boolean) => {
-      setVotingOpen(open);
       if (open) {
+        // Prevent duplicate open / resetting active votes if voting is already open for this cycle!
+        if (votingOpenRef.current || votingOpenedCycleRef.current === cycleRef.current) {
+          return;
+        }
+        votingOpenedCycleRef.current = cycleRef.current;
+        votingOpenRef.current = true;
+        setVotingOpen(true);
         setVotes({});
         votesRef.current = {};
         setVotesRevealed(false);
@@ -2992,6 +3012,9 @@ export function useMultiplayerGame() {
         setResolveCountdown(null);
         hasResolvedVoteRef.current = false;
         voteRevealBroadcastedRef.current = false;
+      } else {
+        votingOpenRef.current = false;
+        setVotingOpen(false);
       }
       broadcastEvent('vote:open', {
         open,
@@ -3281,7 +3304,13 @@ export function useMultiplayerGame() {
 
     if (votingCountdown <= 0) {
       setVotingCountdown(null);
-      if (isHostRef.current) {
+      if (
+        isHostRef.current &&
+        !votingOpenRef.current &&
+        votingOpenedCycleRef.current !== cycleRef.current
+      ) {
+        votingOpenedCycleRef.current = cycleRef.current;
+        votingOpenRef.current = true;
         audioEngine.playUiConfirm();
         setVotes({});
         votesRef.current = {};
