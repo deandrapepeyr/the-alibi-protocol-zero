@@ -637,19 +637,19 @@ function HuntFirstPersonController({
 
   return (
     <>
-      {/* Player-attached personal vision light (moody tight vision radius for normal play; tiny ~2m glow for Crew during Lights Out!) */}
+      {/* Player-attached personal vision light (crisp readable normal lighting; ultra-dark ~2m glow during Lights Out!) */}
       <pointLight
         ref={playerLightRef}
         position={[0, EYE_HEIGHT + 0.55, 3.5]}
-        color={activeSabotage?.type === 'reactor' ? '#fecaca' : '#eef5ff'}
+        color={activeSabotage?.type === 'reactor' ? '#fecaca' : '#fff5e4'}
         intensity={
           isLightsOutForMe
             ? 1.5
             : isImpostorVision
               ? isLightsOutActive
                 ? 7.5
-                : 14.5
-              : 11
+                : 26
+              : 22
         }
         distance={
           isLightsOutForMe
@@ -657,10 +657,10 @@ function HuntFirstPersonController({
             : isImpostorVision
               ? isLightsOutActive
                 ? 9.0
-                : 13.5
-              : 9.5
+                : 17.5
+              : 14.5
         }
-        decay={isLightsOutForMe ? 2.4 : isLightsOutActive ? 1.9 : isImpostorVision ? 1.65 : 1.75}
+        decay={isLightsOutForMe ? 2.4 : isLightsOutActive ? 1.9 : 1.45}
       />
 
       <HuntMap3D
@@ -703,24 +703,24 @@ export function HuntScene(props: HuntSceneProps) {
   const isReactorAlert = props.activeSabotage?.type === 'reactor';
   const isImpostorVision = props.localRole === 'SABOTEUR' || props.isLocalDead;
 
-  // Tight Among Us-style vision radius fog:
-  // - Crew normal: clear up to ~2.4m, fades into deep midnight shadow by 9.2m
-  // - Impostor / Ghost: moderately wider vision (3.8m..13.5m, or 1.8m..7.5m during Lights Out)
-  // - Lights Out Sabotage (Crew): pitch-black ultra-tight ~2m tunnel (just enough to see doorway/wall to walk!)
+  // Balanced vision radius fog:
+  // - Crew normal: clearly lit & readable inside your room (4.2m..13.5m), far corridors fade to midnight
+  // - Impostor / Ghost: moderately wider vision (5.5m..17.5m, or 1.8m..7.5m during Lights Out)
+  // - Lights Out Sabotage (Crew): pitch-black ultra-tight ~2m tunnel!
   const fogNear = isLightsOutForMe
     ? 0.25
     : isImpostorVision
       ? isLightsOutActive
         ? 1.8
-        : 3.8
-      : 2.4;
+        : 5.5
+      : 4.2;
   const fogFar = isLightsOutForMe
     ? 2.05
     : isImpostorVision
       ? isLightsOutActive
         ? 7.5
-        : 13.5
-      : 9.2;
+        : 17.5
+      : 13.5;
 
   return (
     <div
@@ -792,7 +792,7 @@ export function HuntScene(props: HuntSceneProps) {
           ]}
         />
 
-        {/* Moody Late-Night Office Ambience — tighter normal vision & pitch black during Lights Out! */}
+        {/* Balanced Penthouse Lighting — crisp & readable in normal play, pitch black during Lights Out! */}
         <ambientLight
           intensity={
             isLightsOutForMe
@@ -800,28 +800,28 @@ export function HuntScene(props: HuntSceneProps) {
               : isImpostorVision
                 ? isLightsOutActive
                   ? 0.08
-                  : 0.24
-                : 0.16
+                  : 0.52
+                : 0.44
           }
-          color={isReactorAlert ? '#f87171' : '#b8cceb'}
+          color={isReactorAlert ? '#f87171' : '#e2e8f0'}
         />
         <hemisphereLight
           args={[
-            isReactorAlert ? '#ef4444' : '#cbdcf7',
-            '#18202e',
+            isReactorAlert ? '#ef4444' : '#f1f5f9',
+            '#293548',
             isLightsOutForMe
               ? 0.005
               : isImpostorVision
                 ? isLightsOutActive
                   ? 0.08
-                  : 0.2
-                : 0.14
+                  : 0.44
+                : 0.36,
           ]}
         />
         <directionalLight
           position={[14, 24, 16]}
-          intensity={isLightsOutActive ? 0 : 0.1}
-          color={isReactorAlert ? '#fecaca' : '#e2ecff'}
+          intensity={isLightsOutActive ? 0 : 0.26}
+          color={isReactorAlert ? '#fecaca' : '#fff7ed'}
         />
 
         <Suspense fallback={null}>

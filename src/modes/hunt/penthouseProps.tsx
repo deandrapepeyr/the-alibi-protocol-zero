@@ -2,9 +2,9 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 
 /* ============================================================================
- * MIDNIGHT PENTHOUSE TOWER — 3D ENVIRONMENT DESIGN KIT
- * Handcrafted procedural luxury noir-tech textures & reusable 3D room assets.
- * Zero extra dynamic pointLights -> stays buttery smooth on mobile & desktop!
+ * MIDNIGHT PENTHOUSE TOWER — HIGH-CONTRAST 3D ENVIRONMENT DESIGN KIT
+ * Crisp, readable luxury noir-tech textures & detailed landmark room props.
+ * Zero extra dynamic pointLights -> maintains high FPS on mobile & desktop!
  * ============================================================================ */
 
 interface PenthouseTexturePack {
@@ -13,10 +13,12 @@ interface PenthouseTexturePack {
   walnutParquet: THREE.CanvasTexture;
   industrialSteel: THREE.CanvasTexture;
   noirFlutedWall: THREE.CanvasTexture;
+  hazardStripe: THREE.CanvasTexture;
   cctvScreen: THREE.CanvasTexture;
   radarScreen: THREE.CanvasTexture;
   serverScreen: THREE.CanvasTexture;
   artGoldNoir: THREE.CanvasTexture;
+  nightSkyline: THREE.CanvasTexture;
 }
 
 let cachedPack: PenthouseTexturePack | null = null;
@@ -40,11 +42,14 @@ function configureRepeat(tex: THREE.CanvasTexture, rx: number, ry: number): THRE
 export function getPenthouseTextures(): PenthouseTexturePack {
   if (cachedPack) return cachedPack;
 
-  // 1. Midnight Obsidian Marble Tile with subtle gold veining (Corridors)
+  // 1. Crisp Slate-Marble Corridor Tile with subtle gold veining (clearly readable under normal light!)
   const [mCan, mCtx] = makeCanvas(256, 256);
-  mCtx.fillStyle = '#1b2230';
+  mCtx.fillStyle = '#4c5b70';
   mCtx.fillRect(0, 0, 256, 256);
-  mCtx.strokeStyle = 'rgba(245, 185, 81, 0.14)';
+  mCtx.fillStyle = '#55657c';
+  mCtx.fillRect(4, 4, 120, 120);
+  mCtx.fillRect(132, 132, 120, 120);
+  mCtx.strokeStyle = 'rgba(245, 198, 102, 0.22)';
   mCtx.lineWidth = 2;
   mCtx.beginPath();
   mCtx.moveTo(0, 62);
@@ -52,7 +57,7 @@ export function getPenthouseTextures(): PenthouseTexturePack {
   mCtx.moveTo(20, 210);
   mCtx.bezierCurveTo(110, 175, 175, 240, 256, 190);
   mCtx.stroke();
-  mCtx.strokeStyle = '#0e131d';
+  mCtx.strokeStyle = '#2a3545';
   mCtx.lineWidth = 3;
   mCtx.strokeRect(1.5, 1.5, 125, 125);
   mCtx.strokeRect(129.5, 1.5, 125, 125);
@@ -60,40 +65,40 @@ export function getPenthouseTextures(): PenthouseTexturePack {
   mCtx.strokeRect(129.5, 129.5, 125, 125);
   const midnightMarble = configureRepeat(new THREE.CanvasTexture(mCan), 14, 14);
 
-  // 2. Navy Velvet Executive Carpet (Grand Meeting Hall & Workspace)
+  // 2. Executive Royal-Slate Carpet (Grand Meeting Hall & Main Workspace)
   const [cCan, cCtx] = makeCanvas(128, 128);
-  cCtx.fillStyle = '#24344d';
+  cCtx.fillStyle = '#3b5375';
   cCtx.fillRect(0, 0, 128, 128);
-  cCtx.fillStyle = 'rgba(255,255,255,0.035)';
+  cCtx.fillStyle = 'rgba(255,255,255,0.06)';
   for (let y = 0; y < 128; y += 8) {
     for (let x = (y % 16 === 0 ? 0 : 4); x < 128; x += 8) {
       cCtx.fillRect(x, y, 2, 2);
     }
   }
-  cCtx.strokeStyle = 'rgba(15,23,42,0.45)';
+  cCtx.strokeStyle = 'rgba(20,30,48,0.45)';
   cCtx.lineWidth = 2;
   cCtx.strokeRect(0, 0, 128, 128);
   const navyCarpet = configureRepeat(new THREE.CanvasTexture(cCan), 10, 10);
 
-  // 3. Dark Walnut Herringbone Parquet (CEO, Sky Lounge, VIP Pantry)
+  // 3. Warm Golden-Walnut Herringbone Parquet (CEO, Sky Lounge, VIP Pantry)
   const [wCan, wCtx] = makeCanvas(256, 256);
-  wCtx.fillStyle = '#5c3c24';
+  wCtx.fillStyle = '#8b5e3c';
   wCtx.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 32) {
-    wCtx.fillStyle = y % 64 === 0 ? '#68452a' : '#53351f';
+    wCtx.fillStyle = y % 64 === 0 ? '#9c6b45' : '#7d5334';
     wCtx.fillRect(0, y, 256, 30);
-    wCtx.strokeStyle = '#382213';
+    wCtx.strokeStyle = '#4f321c';
     wCtx.lineWidth = 2;
     wCtx.strokeRect(0, y, 128, 32);
     wCtx.strokeRect(128, y, 128, 32);
   }
   const walnutParquet = configureRepeat(new THREE.CanvasTexture(wCan), 8, 8);
 
-  // 4. Industrial Steel Grating (Server Vault, Power Generator, Helipad, Storage)
+  // 4. Crisp Brushed Industrial Steel Grating (Server Vault, Power Generator, Helipad, Storage)
   const [sCan, sCtx] = makeCanvas(128, 128);
-  sCtx.fillStyle = '#252e3c';
+  sCtx.fillStyle = '#424e61';
   sCtx.fillRect(0, 0, 128, 128);
-  sCtx.strokeStyle = '#384457';
+  sCtx.strokeStyle = '#5a6a82';
   sCtx.lineWidth = 2;
   for (let i = 0; i < 128; i += 16) {
     sCtx.beginPath();
@@ -103,30 +108,44 @@ export function getPenthouseTextures(): PenthouseTexturePack {
     sCtx.lineTo(128, i);
     sCtx.stroke();
   }
-  sCtx.strokeStyle = '#131922';
+  sCtx.strokeStyle = '#252f3d';
   sCtx.lineWidth = 4;
   sCtx.strokeRect(0, 0, 128, 128);
   const industrialSteel = configureRepeat(new THREE.CanvasTexture(sCan), 8, 8);
 
-  // 5. Noir Fluted Architectural Wall Panel with Gold Accent Strip
+  // 5. Architectural Fluted Wall Panel with Crisp Gold Trim (lighter upper panel so rooms pop cleanly!)
   const [wlCan, wlCtx] = makeCanvas(256, 256);
-  wlCtx.fillStyle = '#232b3a';
+  wlCtx.fillStyle = '#4c596e';
   wlCtx.fillRect(0, 0, 256, 256);
-  wlCtx.fillStyle = '#1b2230';
+  wlCtx.fillStyle = '#3f4c60';
   for (let x = 0; x < 256; x += 24) {
-    wlCtx.fillRect(x, 0, 10, 210);
+    wlCtx.fillRect(x, 0, 10, 198);
   }
-  // Lower dark wainscot
-  wlCtx.fillStyle = '#151b26';
-  wlCtx.fillRect(0, 206, 256, 50);
-  // Crisp brushed gold trim line
-  wlCtx.fillStyle = '#d4a348';
-  wlCtx.fillRect(0, 202, 256, 5);
+  wlCtx.fillStyle = '#2b3546';
+  wlCtx.fillRect(0, 204, 256, 52);
+  wlCtx.fillStyle = '#eab308';
+  wlCtx.fillRect(0, 198, 256, 6);
   const noirFlutedWall = configureRepeat(new THREE.CanvasTexture(wlCan), 2, 1);
 
-  // 6. CCTV Multi-Cam Grid Screen
+  // 6. Yellow-Black Diagonal Hazard Stripe (Doorway thresholds & Generator borders)
+  const [hCan, hCtx] = makeCanvas(128, 128);
+  hCtx.fillStyle = '#eab308';
+  hCtx.fillRect(0, 0, 128, 128);
+  hCtx.fillStyle = '#111827';
+  for (let i = -128; i < 256; i += 32) {
+    hCtx.beginPath();
+    hCtx.moveTo(i, 0);
+    hCtx.lineTo(i + 16, 0);
+    hCtx.lineTo(i - 112, 128);
+    hCtx.lineTo(i - 128, 128);
+    hCtx.closePath();
+    hCtx.fill();
+  }
+  const hazardStripe = configureRepeat(new THREE.CanvasTexture(hCan), 3, 1);
+
+  // 7. CCTV Multi-Cam Grid Screen
   const [ccCan, ccCtx] = makeCanvas(256, 144);
-  ccCtx.fillStyle = '#07131e';
+  ccCtx.fillStyle = '#071826';
   ccCtx.fillRect(0, 0, 256, 144);
   ccCtx.strokeStyle = '#38bdf8';
   ccCtx.lineWidth = 2;
@@ -134,7 +153,7 @@ export function getPenthouseTextures(): PenthouseTexturePack {
   ccCtx.strokeRect(134, 8, 114, 60);
   ccCtx.strokeRect(8, 76, 114, 60);
   ccCtx.strokeRect(134, 76, 114, 60);
-  ccCtx.fillStyle = '#38bdf8';
+  ccCtx.fillStyle = '#7dd3fc';
   ccCtx.font = 'bold 11px monospace';
   ccCtx.fillText('CAM-01 HALL', 16, 24);
   ccCtx.fillText('CAM-02 VAULT', 142, 24);
@@ -145,11 +164,11 @@ export function getPenthouseTextures(): PenthouseTexturePack {
   const cctvScreen = new THREE.CanvasTexture(ccCan);
   cctvScreen.colorSpace = THREE.SRGBColorSpace;
 
-  // 7. Helipad / Security Radar Screen
+  // 8. Helipad / Security Radar Screen
   const [rdCan, rdCtx] = makeCanvas(256, 144);
-  rdCtx.fillStyle = '#061a14';
+  rdCtx.fillStyle = '#062018';
   rdCtx.fillRect(0, 0, 256, 144);
-  rdCtx.strokeStyle = '#10b981';
+  rdCtx.strokeStyle = '#34d399';
   rdCtx.lineWidth = 2;
   for (const r of [20, 42, 62]) {
     rdCtx.beginPath();
@@ -163,37 +182,65 @@ export function getPenthouseTextures(): PenthouseTexturePack {
   const radarScreen = new THREE.CanvasTexture(rdCan);
   radarScreen.colorSpace = THREE.SRGBColorSpace;
 
-  // 8. Server Diagnostic Screen
+  // 9. Server Diagnostic Screen
   const [svCan, svCtx] = makeCanvas(256, 144);
-  svCtx.fillStyle = '#090e1a';
+  svCtx.fillStyle = '#0b1426';
   svCtx.fillRect(0, 0, 256, 144);
   svCtx.fillStyle = '#38bdf8';
   svCtx.font = 'bold 13px monospace';
   svCtx.fillText('PROTOCOL ZERO // CORE', 16, 26);
   for (let i = 0; i < 6; i++) {
-    svCtx.fillStyle = i % 2 === 0 ? '#10b981' : '#f59e0b';
+    svCtx.fillStyle = i % 2 === 0 ? '#22c55e' : '#fbbf24';
     svCtx.fillRect(16, 42 + i * 15, 80 + ((i * 37) % 130), 8);
   }
   const serverScreen = new THREE.CanvasTexture(svCan);
   serverScreen.colorSpace = THREE.SRGBColorSpace;
 
-  // 9. Luxury Gold-Noir Abstract Painting (CEO & Sky Lounge)
+  // 10. Luxury Gold-Noir Abstract Painting
   const [arCan, arCtx] = makeCanvas(256, 160);
   const grad = arCtx.createLinearGradient(0, 0, 256, 160);
-  grad.addColorStop(0, '#0f172a');
-  grad.addColorStop(0.5, '#1e293b');
-  grad.addColorStop(1, '#090d16');
+  grad.addColorStop(0, '#1e293b');
+  grad.addColorStop(0.5, '#334155');
+  grad.addColorStop(1, '#0f172a');
   arCtx.fillStyle = grad;
   arCtx.fillRect(0, 0, 256, 160);
-  arCtx.strokeStyle = '#f5b951';
-  arCtx.lineWidth = 5;
+  arCtx.strokeStyle = '#fbbf24';
+  arCtx.lineWidth = 6;
   arCtx.beginPath();
-  arCtx.arc(128, 80, 44, 0, Math.PI * 2);
+  arCtx.arc(128, 78, 44, 0, Math.PI * 2);
   arCtx.stroke();
-  arCtx.fillStyle = 'rgba(245, 185, 81, 0.32)';
-  arCtx.fillRect(36, 108, 184, 14);
+  arCtx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+  arCtx.fillRect(36, 110, 184, 14);
   const artGoldNoir = new THREE.CanvasTexture(arCan);
   artGoldNoir.colorSpace = THREE.SRGBColorSpace;
+
+  // 11. Panoramic Midnight City Skyline Window (for Sky Lounge & Helipad Access!)
+  const [skCan, skCtx] = makeCanvas(512, 192);
+  const sGrad = skCtx.createLinearGradient(0, 0, 0, 192);
+  sGrad.addColorStop(0, '#0a162e');
+  sGrad.addColorStop(0.65, '#172a4f');
+  sGrad.addColorStop(1, '#263b5e');
+  skCtx.fillStyle = sGrad;
+  skCtx.fillRect(0, 0, 512, 192);
+  // City silhouette skyscrapers + glowing golden/cyan windows
+  const buildings = [
+    [10, 68, 48], [66, 44, 56], [130, 82, 44], [182, 34, 64],
+    [256, 58, 52], [316, 28, 68], [392, 72, 46], [446, 48, 58],
+  ];
+  for (const [bx, by, bw] of buildings) {
+    skCtx.fillStyle = '#09111f';
+    skCtx.fillRect(bx, by, bw, 192 - by);
+    for (let wy = by + 10; wy < 180; wy += 14) {
+      for (let wx = bx + 6; wx < bx + bw - 8; wx += 11) {
+        if ((wx + wy) % 3 !== 0) {
+          skCtx.fillStyle = (wx * wy) % 5 === 0 ? '#38bdf8' : '#fbbf24';
+          skCtx.fillRect(wx, wy, 5, 6);
+        }
+      }
+    }
+  }
+  const nightSkyline = new THREE.CanvasTexture(skCan);
+  nightSkyline.colorSpace = THREE.SRGBColorSpace;
 
   cachedPack = {
     midnightMarble,
@@ -201,45 +248,52 @@ export function getPenthouseTextures(): PenthouseTexturePack {
     walnutParquet,
     industrialSteel,
     noirFlutedWall,
+    hazardStripe,
     cctvScreen,
     radarScreen,
     serverScreen,
     artGoldNoir,
+    nightSkyline,
   };
   return cachedPack;
 }
 
 /* ================= SHARED LUXURY NOIR MATERIALS ================= */
 export const PH_MATS = {
-  mahogany: new THREE.MeshStandardMaterial({ color: '#5c341f', roughness: 0.36, metalness: 0.16 }),
-  darkOak: new THREE.MeshStandardMaterial({ color: '#472c1c', roughness: 0.45, metalness: 0.12 }),
-  gold: new THREE.MeshStandardMaterial({ color: '#d8a648', roughness: 0.28, metalness: 0.78 }),
-  chrome: new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.85 }),
-  darkSteel: new THREE.MeshStandardMaterial({ color: '#273142', roughness: 0.42, metalness: 0.62 }),
-  obsidian: new THREE.MeshStandardMaterial({ color: '#111622', roughness: 0.32, metalness: 0.4 }),
-  leather: new THREE.MeshStandardMaterial({ color: '#292226', roughness: 0.52, metalness: 0.12 }),
-  burgundyVelvet: new THREE.MeshStandardMaterial({ color: '#5b1f2e', roughness: 0.72, metalness: 0.08 }),
-  creamMarble: new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.3, metalness: 0.2 }),
-  hazardYellow: new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.45, metalness: 0.2 }),
-  crateWood: new THREE.MeshStandardMaterial({ color: '#9c7344', roughness: 0.82 }),
-  leafGreen: new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.75 }),
-  potDark: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.5, metalness: 0.3 }),
+  mahogany: new THREE.MeshStandardMaterial({ color: '#7c4728', roughness: 0.36, metalness: 0.14 }),
+  darkOak: new THREE.MeshStandardMaterial({ color: '#613c24', roughness: 0.45, metalness: 0.12 }),
+  gold: new THREE.MeshStandardMaterial({ color: '#e8b853', roughness: 0.26, metalness: 0.78 }),
+  chrome: new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.22, metalness: 0.85 }),
+  darkSteel: new THREE.MeshStandardMaterial({ color: '#39465a', roughness: 0.4, metalness: 0.58 }),
+  obsidian: new THREE.MeshStandardMaterial({ color: '#1b2333', roughness: 0.34, metalness: 0.38 }),
+  leather: new THREE.MeshStandardMaterial({ color: '#3c3034', roughness: 0.5, metalness: 0.1 }),
+  burgundyVelvet: new THREE.MeshStandardMaterial({ color: '#7f2940', roughness: 0.68, metalness: 0.08 }),
+  creamMarble: new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.28, metalness: 0.18 }),
+  whiteAppliance: new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.32, metalness: 0.15 }),
+  hazardYellow: new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.42, metalness: 0.2 }),
+  crateWood: new THREE.MeshStandardMaterial({ color: '#b88953', roughness: 0.8 }),
+  leafGreen: new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.72 }),
+  potDark: new THREE.MeshStandardMaterial({ color: '#2d3748', roughness: 0.48, metalness: 0.28 }),
+  binBlue: new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.48 }),
+  binYellow: new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.48 }),
+  binGreen: new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.48 }),
+  waterGallon: new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.2, transparent: true, opacity: 0.82 }),
   glassTint: new THREE.MeshStandardMaterial({
     color: '#7dd3fc',
     roughness: 0.12,
     metalness: 0.25,
     transparent: true,
-    opacity: 0.32,
+    opacity: 0.34,
   }),
   ledCyan: new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
   ledGreen: new THREE.MeshBasicMaterial({ color: '#22c55e' }),
-  ledAmber: new THREE.MeshBasicMaterial({ color: '#f5b951' }),
+  ledAmber: new THREE.MeshBasicMaterial({ color: '#fbbf24' }),
   ledRed: new THREE.MeshBasicMaterial({ color: '#ef4444' }),
+  warmGlow: new THREE.MeshBasicMaterial({ color: '#fde68a' }),
 };
 
 /* ================= REUSABLE 3D ENVIRONMENT PROPS ================= */
 
-/** 1. Luxury Executive Swivel Chair (used in Grand Meeting Hall, CEO, Security, Workspace) */
 export function ExecutiveChair3D({
   position,
   rotationY = 0,
@@ -257,7 +311,6 @@ export function ExecutiveChair3D({
       <mesh position={[0, 0.88, 0.23]} material={mat}>
         <boxGeometry args={[0.52, 0.74, 0.09]} />
       </mesh>
-      {/* Gold trim crest on chair back */}
       <mesh position={[0, 1.24, 0.23]} material={PH_MATS.gold}>
         <boxGeometry args={[0.46, 0.04, 0.1]} />
       </mesh>
@@ -277,7 +330,6 @@ export function ExecutiveChair3D({
   );
 }
 
-/** 2. Server Vault Data Rack with LED Blade Strips */
 export function ServerVaultRack3D({
   position,
   rotationY = 0,
@@ -295,7 +347,6 @@ export function ServerVaultRack3D({
       <mesh position={[0, 2.57, 0]} material={PH_MATS.darkSteel}>
         <boxGeometry args={[1.22, 0.06, 0.96]} />
       </mesh>
-      {/* 5 horizontal server blade LED bars */}
       {[0.55, 0.95, 1.35, 1.75, 2.15].map((y, idx) => (
         <group key={y}>
           <mesh position={[0, y, 0.47]} material={PH_MATS.darkSteel}>
@@ -318,7 +369,6 @@ export function ServerVaultRack3D({
   );
 }
 
-/** 3. Heavy Industrial Power Generator Turbine & Copper Coil Unit */
 export function PowerGeneratorUnit3D({
   position,
   rotationY = 0,
@@ -330,15 +380,12 @@ export function PowerGeneratorUnit3D({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Hazard Plinth Base */}
       <mesh position={[0, 0.16, 0]} material={PH_MATS.hazardYellow}>
         <boxGeometry args={[2.6, 0.32, 1.55]} />
       </mesh>
-      {/* Main Steel Generator Core */}
       <mesh position={[0, 1.0, 0]} rotation={[0, 0, Math.PI / 2]} material={PH_MATS.darkSteel}>
         <cylinderGeometry args={[0.62, 0.62, 2.2, 16]} />
       </mesh>
-      {/* Glowing Energy Coils */}
       {[-0.65, 0, 0.65].map((x) => (
         <mesh
           key={x}
@@ -349,7 +396,6 @@ export function PowerGeneratorUnit3D({
           <cylinderGeometry args={[0.66, 0.66, 0.14, 16]} />
         </mesh>
       ))}
-      {/* Top Exhaust Stack */}
       <mesh position={[0.75, 1.85, 0]} material={PH_MATS.obsidian}>
         <cylinderGeometry args={[0.16, 0.2, 0.85, 12]} />
       </mesh>
@@ -357,7 +403,6 @@ export function PowerGeneratorUnit3D({
   );
 }
 
-/** 4. Curved 3-Monitor CCTV Surveillance Console */
 export function SecurityCctvConsole3D({
   position,
   rotationY = 0,
@@ -377,7 +422,6 @@ export function SecurityCctvConsole3D({
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Sleek Dark Console Desk */}
       <mesh position={[0, 0.78, 0]} material={PH_MATS.obsidian}>
         <boxGeometry args={[3.4, 0.12, 1.1]} />
       </mesh>
@@ -387,7 +431,6 @@ export function SecurityCctvConsole3D({
       <mesh position={[1.45, 0.38, 0]} material={PH_MATS.darkSteel}>
         <boxGeometry args={[0.25, 0.76, 0.95]} />
       </mesh>
-      {/* 3 Angled Surveillance Monitors */}
       {[
         { x: -1.05, rot: 0.28, mat: cctvMat },
         { x: 0, rot: 0, mat: radarMat },
@@ -407,7 +450,6 @@ export function SecurityCctvConsole3D({
   );
 }
 
-/** 5. Luxury Velvet Lounge Sofa + Gold-Trim Glass Coffee Table */
 export function LoungeSofaSet3D({
   position,
   rotationY = 0,
@@ -417,7 +459,6 @@ export function LoungeSofaSet3D({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Sofa Base & Cushions */}
       <mesh position={[0, 0.32, 0]} material={PH_MATS.burgundyVelvet}>
         <boxGeometry args={[2.8, 0.42, 0.95]} />
       </mesh>
@@ -430,11 +471,9 @@ export function LoungeSofaSet3D({
       <mesh position={[1.32, 0.56, 0]} material={PH_MATS.burgundyVelvet}>
         <boxGeometry args={[0.2, 0.45, 0.95]} />
       </mesh>
-      {/* Gold Trim Base */}
       <mesh position={[0, 0.08, 0]} material={PH_MATS.gold}>
         <boxGeometry args={[2.76, 0.08, 0.9]} />
       </mesh>
-      {/* Glass Coffee Table in front */}
       <mesh position={[0, 0.44, 1.25]} material={PH_MATS.glassTint}>
         <boxGeometry args={[1.65, 0.05, 0.85]} />
       </mesh>
@@ -445,7 +484,6 @@ export function LoungeSofaSet3D({
   );
 }
 
-/** 6. Sky Lounge Cocktail Bar Counter + Barstools */
 export function SkyLoungeBar3D({
   position,
   rotationY = 0,
@@ -455,22 +493,22 @@ export function SkyLoungeBar3D({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Obsidian Bar Body */}
       <mesh position={[0, 0.56, 0]} material={PH_MATS.obsidian}>
         <boxGeometry args={[5.2, 1.12, 0.95]} />
       </mesh>
-      {/* Cream Marble Countertop */}
       <mesh position={[0, 1.15, 0]} material={PH_MATS.creamMarble}>
         <boxGeometry args={[5.4, 0.08, 1.15]} />
       </mesh>
-      {/* Brushed Gold Footrail */}
+      {/* Warm gold under-counter glow strip */}
+      <mesh position={[0, 1.07, 0.5]} material={PH_MATS.warmGlow}>
+        <boxGeometry args={[5.1, 0.05, 0.03]} />
+      </mesh>
       <mesh position={[0, 0.16, 0.62]} rotation={[0, 0, Math.PI / 2]} material={PH_MATS.gold}>
         <cylinderGeometry args={[0.03, 0.03, 5.1, 8]} />
       </mesh>
-      {/* 4 High Barstools */}
       {[-1.8, -0.6, 0.6, 1.8].map((x) => (
         <group key={x} position={[x, 0, 1.15]}>
-          <mesh position={[0, 0.78, 0]} material={PH_MATS.leather}>
+          <mesh position={[0, 0.78, 0]} material={PH_MATS.burgundyVelvet}>
             <cylinderGeometry args={[0.24, 0.22, 0.09, 14]} />
           </mesh>
           <mesh position={[0, 0.38, 0]} material={PH_MATS.gold}>
@@ -485,7 +523,83 @@ export function SkyLoungeBar3D({
   );
 }
 
-/** 7. Heavy Steel Bank Vault Safe / Archive Vault Door */
+/** Real VIP Pantry Kitchen Suite: Espresso Counter + Chrome Espresso Machine + Fridge + Gallon Dispenser + 3 Bins */
+export function VipPantryKitchen3D({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Main Marble Kitchen Counter */}
+      <mesh position={[-0.8, 0.5, 0]} material={PH_MATS.mahogany}>
+        <boxGeometry args={[4.2, 1.0, 0.92]} />
+      </mesh>
+      <mesh position={[-0.8, 1.03, 0]} material={PH_MATS.creamMarble}>
+        <boxGeometry args={[4.3, 0.07, 1.0]} />
+      </mesh>
+      {/* Commercial Espresso Machine */}
+      <mesh position={[-1.9, 1.35, -0.05]} material={PH_MATS.chrome}>
+        <boxGeometry args={[0.72, 0.56, 0.5]} />
+      </mesh>
+      <mesh position={[-1.9, 1.48, 0.22]} material={PH_MATS.ledAmber}>
+        <boxGeometry args={[0.42, 0.06, 0.03]} />
+      </mesh>
+      {/* Stainless Double-Door Fridge */}
+      <mesh position={[2.25, 1.15, 0]} material={PH_MATS.chrome}>
+        <boxGeometry args={[1.15, 2.3, 0.95]} />
+      </mesh>
+      <mesh position={[2.25, 1.15, 0.49]} material={PH_MATS.darkSteel}>
+        <boxGeometry args={[0.04, 2.1, 0.04]} />
+      </mesh>
+      {/* Water Dispenser + Blue Gallon */}
+      <group position={[3.35, 0, 0]}>
+        <mesh position={[0, 0.55, 0]} material={PH_MATS.whiteAppliance}>
+          <boxGeometry args={[0.52, 1.1, 0.52]} />
+        </mesh>
+        <mesh position={[0, 1.35, 0]} material={PH_MATS.waterGallon}>
+          <cylinderGeometry args={[0.19, 0.19, 0.52, 14]} />
+        </mesh>
+      </group>
+      {/* 3 Color-Coded Recycling Bins (Blue / Yellow / Green) */}
+      <mesh position={[4.3, 0.42, 0]} material={PH_MATS.binBlue}>
+        <boxGeometry args={[0.44, 0.84, 0.44]} />
+      </mesh>
+      <mesh position={[4.85, 0.42, 0]} material={PH_MATS.binYellow}>
+        <boxGeometry args={[0.44, 0.84, 0.44]} />
+      </mesh>
+      <mesh position={[5.4, 0.42, 0]} material={PH_MATS.binGreen}>
+        <boxGeometry args={[0.44, 0.84, 0.44]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Commercial Office Photocopier / Printer */
+export function Photocopier3D({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.56, 0]} material={PH_MATS.whiteAppliance}>
+        <boxGeometry args={[1.15, 1.12, 0.85]} />
+      </mesh>
+      <mesh position={[0, 1.18, -0.05]} material={PH_MATS.darkSteel}>
+        <boxGeometry args={[1.08, 0.12, 0.72]} />
+      </mesh>
+      <mesh position={[0.35, 1.16, 0.35]} material={PH_MATS.ledCyan}>
+        <boxGeometry args={[0.26, 0.05, 0.14]} />
+      </mesh>
+    </group>
+  );
+}
+
 export function SteelVaultSafe3D({
   position,
   rotationY = 0,
@@ -503,7 +617,6 @@ export function SteelVaultSafe3D({
       <mesh position={[0, 1.05, 0.59]} material={PH_MATS.obsidian}>
         <boxGeometry args={[1.22, 1.85, 0.06]} />
       </mesh>
-      {/* Gold Vault Wheel */}
       <mesh position={[0, 1.05, 0.66]} rotation={[Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
         <torusGeometry args={[0.26, 0.045, 10, 20]} />
       </mesh>
@@ -517,7 +630,6 @@ export function SteelVaultSafe3D({
   );
 }
 
-/** 8. Dual-Monitor Executive Workstation Desk */
 export function ExecutiveWorkstation3D({
   position,
   rotationY = 0,
@@ -542,7 +654,6 @@ export function ExecutiveWorkstation3D({
       <mesh position={[1.12, 0.38, 0]} material={PH_MATS.obsidian}>
         <boxGeometry args={[0.14, 0.76, 0.96]} />
       </mesh>
-      {/* Dual Monitors */}
       {[-0.46, 0.46].map((x) => (
         <group key={x} position={[x, 1.15, -0.2]}>
           <mesh material={PH_MATS.obsidian}>
@@ -561,7 +672,6 @@ export function ExecutiveWorkstation3D({
   );
 }
 
-/** 9. Heavy Cargo Storage Rack with Wooden Crates */
 export function StorageCargoRack3D({
   position,
   rotationY = 0,
@@ -571,7 +681,6 @@ export function StorageCargoRack3D({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* 4 Vertical Steel Posts */}
       {[
         [-1.3, -0.48],
         [1.3, -0.48],
@@ -582,7 +691,6 @@ export function StorageCargoRack3D({
           <boxGeometry args={[0.08, 2.5, 0.08]} />
         </mesh>
       ))}
-      {/* 3 Shelf Levels + Stacked Crates */}
       {[0.3, 1.15, 2.0].map((y, idx) => (
         <group key={y}>
           <mesh position={[0, y, 0]} material={PH_MATS.darkSteel}>
@@ -593,7 +701,7 @@ export function StorageCargoRack3D({
           </mesh>
           <mesh
             position={[0.58, y + 0.32, 0]}
-            material={idx === 1 ? PH_MATS.obsidian : PH_MATS.crateWood}
+            material={idx === 1 ? PH_MATS.darkSteel : PH_MATS.crateWood}
           >
             <boxGeometry args={[0.92, 0.56, 0.74]} />
           </mesh>
@@ -603,7 +711,6 @@ export function StorageCargoRack3D({
   );
 }
 
-/** 10. Decorative Potted Indoor Plant (Gold Rim Noir Planter) */
 export function PottedPlant3D({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
@@ -623,7 +730,6 @@ export function PottedPlant3D({ position }: { position: [number, number, number]
   );
 }
 
-/** 11. Wall-Mounted Framed Gold-Noir Artwork */
 export function FramedPainting3D({
   position,
   rotationY = 0,
@@ -648,7 +754,33 @@ export function FramedPainting3D({
   );
 }
 
-/** 12. Ceiling-Mounted CCTV Security Camera Prop */
+/** Panoramic Midnight City Skyline Window (for Sky Lounge & Helipad Access!) */
+export function SkylineWindow3D({
+  position,
+  rotationY = 0,
+  width = 8.5,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  width?: number;
+}) {
+  const tex = useMemo(() => getPenthouseTextures(), []);
+  const skyMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ map: tex.nightSkyline }),
+    [tex.nightSkyline]
+  );
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh material={PH_MATS.gold}>
+        <boxGeometry args={[width + 0.24, 2.34, 0.08]} />
+      </mesh>
+      <mesh position={[0, 0, 0.05]} material={skyMat}>
+        <planeGeometry args={[width, 2.12]} />
+      </mesh>
+    </group>
+  );
+}
+
 export function CctvCameraProp3D({
   position,
   rotationY = 0,
