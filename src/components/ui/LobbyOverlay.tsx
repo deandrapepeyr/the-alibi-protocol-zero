@@ -183,18 +183,9 @@ export function LobbyOverlay({
 
   /* ================= STATE A: SUPER CLEAN CREATE / JOIN CARD ================= */
   if (!roomCode) {
-    // While auto-reconnecting on page refresh, never flash the Create/Join Room card!
+    // While auto-reconnecting on page refresh, the smooth full-screen curtain in App.tsx covers the transition
     if (isAutoReconnecting) {
-      return (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none font-sans">
-          <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full border border-white/15 bg-[#0a0c12]/85 backdrop-blur-2xl shadow-2xl">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping" />
-            <span className="text-xs font-semibold tracking-wide text-amber-100">
-              Menghubungkan kembali ke Room...
-            </span>
-          </div>
-        </div>
-      );
+      return null;
     }
 
     return (

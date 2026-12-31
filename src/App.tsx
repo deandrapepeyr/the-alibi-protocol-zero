@@ -241,6 +241,33 @@ export function App() {
     devTriggerScenario,
   } = useMultiplayerGame();
 
+  const [reconnectCurtain, setReconnectCurtain] = useState<'solid' | 'fading' | 'hidden'>(() =>
+    isAutoReconnecting ? 'solid' : 'hidden'
+  );
+
+  // Smoothly dissolve the reconnect curtain ONLY after room + presence players + 3D frame are settled
+  useEffect(() => {
+    if (reconnectCurtain !== 'solid') return;
+    const isReady = !isAutoReconnecting && (!roomCode || lobbyPlayers.length > 0);
+    if (!isReady) return;
+    const settleTimer = window.setTimeout(() => {
+      setReconnectCurtain('fading');
+    }, 320);
+    return () => window.clearTimeout(settleTimer);
+  }, [isAutoReconnecting, lobbyPlayers.length, reconnectCurtain, roomCode]);
+
+  useEffect(() => {
+    if (reconnectCurtain === 'solid') {
+      // Safety fallback so curtain never blocks on slow networks
+      const maxTimer = window.setTimeout(() => setReconnectCurtain('fading'), 2800);
+      return () => window.clearTimeout(maxTimer);
+    }
+    if (reconnectCurtain === 'fading') {
+      const doneTimer = window.setTimeout(() => setReconnectCurtain('hidden'), 520);
+      return () => window.clearTimeout(doneTimer);
+    }
+  }, [reconnectCurtain]);
+
   const currentLocalNickname = roomCode ? getDisplayName(localSubjectId) : 'Guest';
 
   // Periodically refresh respawned parkour coins so coins pop back in smoothly after 10s
@@ -681,6 +708,35 @@ export function App() {
         onSendChat={sendLobbyChat}
         onSendEmote={sendLobbyEmote}
       />
+      {/* Smooth Full-Screen Reconnect Curtain (zero Create-Room flash & butter-smooth fade-in on refresh) */}
+      {reconnectCurtain !== 'hidden' && (
+        <div
+          className={`fixed inset-0 z-[70] flex flex-col items-center justify-center bg-[#050608] font-sans transition-all duration-500 ease-out ${
+            reconnectCurtain === 'fading'
+              ? 'opacity-0 scale-[1.02] pointer-events-none'
+              : 'opacity-100 scale-100'
+          }`}
+        >
+          <div className="flex flex-col items-center gap-3.5 text-center px-6">
+            <div className="space-y-1">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-[0.14em] text-white">
+                THE ALIBI
+              </h1>
+              <p className="text-[10px] font-medium tracking-[0.28em] text-amber-300/80 uppercase">
+                PROTOCOL ZERO
+              </p>
+            </div>
+            <div className="w-40 h-1 rounded-full bg-white/10 overflow-hidden">
+              <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-amber-400 to-rose-500 animate-pulse" />
+            </div>
+            <span className="text-[11px] font-medium text-neutral-400 tracking-wide">
+              {roomCode
+                ? `Memuat Room #${roomCode}...`
+                : 'Menghubungkan kembali ke Room...'}
+            </span>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
