@@ -802,3 +802,215 @@ export function CctvCameraProp3D({
     </group>
   );
 }
+
+/** Exact Blueprint Prop: Wall-Mounted Electrical Switchboard / Breaker Cabinets (Power Generator) */
+export function ElectricalBreakerRow3D({
+  position,
+  rotationY = 0,
+  isOffline = false,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  isOffline?: boolean;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {[-2.2, 0, 2.2].map((x, idx) => (
+        <group key={x} position={[x, 0, 0]}>
+          <mesh position={[0, 0.95, 0]} material={PH_MATS.darkSteel}>
+            <boxGeometry args={[1.65, 1.9, 0.55]} />
+          </mesh>
+          <mesh position={[0, 1.15, 0.29]} material={PH_MATS.obsidian}>
+            <boxGeometry args={[1.3, 0.65, 0.04]} />
+          </mesh>
+          <mesh
+            position={[-0.3, 1.25, 0.32]}
+            material={isOffline ? PH_MATS.ledRed : PH_MATS.ledGreen}
+          >
+            <boxGeometry args={[0.38, 0.1, 0.02]} />
+          </mesh>
+          <mesh
+            position={[0.3, 1.25, 0.32]}
+            material={idx === 1 ? PH_MATS.ledAmber : PH_MATS.ledCyan}
+          >
+            <boxGeometry args={[0.32, 0.1, 0.02]} />
+          </mesh>
+          <mesh position={[0, 0.55, 0.29]} material={PH_MATS.hazardYellow}>
+            <boxGeometry args={[1.2, 0.14, 0.03]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Exact Blueprint Prop: Pegboard Tool Wall (CCTV Security) */
+export function ToolPegboard3D({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh material={PH_MATS.creamMarble}>
+        <boxGeometry args={[2.4, 1.2, 0.08]} />
+      </mesh>
+      <mesh position={[0, 0, 0.045]} material={PH_MATS.darkSteel}>
+        <boxGeometry args={[2.22, 1.04, 0.03]} />
+      </mesh>
+      {[-0.8, -0.4, 0, 0.4, 0.8].map((x, i) => (
+        <mesh key={x} position={[x, i % 2 === 0 ? 0.12 : -0.1, 0.08]} material={PH_MATS.chrome}>
+          <boxGeometry args={[0.1, 0.55, 0.04]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** Exact Blueprint Prop: Tall Steel Filing Cabinet Row (Archive & Brankas) */
+export function FilingCabinetRow3D({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {[-1.35, -0.45, 0.45, 1.35].map((x) => (
+        <group key={x} position={[x, 0, 0]}>
+          <mesh position={[0, 0.9, 0]} material={PH_MATS.darkSteel}>
+            <boxGeometry args={[0.82, 1.8, 0.72]} />
+          </mesh>
+          {[0.38, 0.86, 1.34].map((y) => (
+            <group key={y}>
+              <mesh position={[0, y, 0.37]} material={PH_MATS.obsidian}>
+                <boxGeometry args={[0.68, 0.36, 0.02]} />
+              </mesh>
+              <mesh position={[0, y + 0.04, 0.39]} material={PH_MATS.chrome}>
+                <boxGeometry args={[0.24, 0.05, 0.03]} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Exact Blueprint Prop: Heavy Circular Bank-Vault Wall Door (Archive & Brankas) */
+export function BankVaultDoor3D({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 1.05, 0]} material={PH_MATS.darkSteel}>
+        <boxGeometry args={[2.3, 2.1, 0.38]} />
+      </mesh>
+      <mesh position={[0, 1.05, 0.22]} rotation={[Math.PI / 2, 0, 0]} material={PH_MATS.chrome}>
+        <cylinderGeometry args={[0.82, 0.85, 0.14, 24]} />
+      </mesh>
+      <mesh position={[0, 1.05, 0.32]} rotation={[Math.PI / 2, 0, 0]} material={PH_MATS.obsidian}>
+        <cylinderGeometry args={[0.62, 0.62, 0.06, 20]} />
+      </mesh>
+      <mesh position={[0, 1.05, 0.38]} rotation={[Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
+        <torusGeometry args={[0.34, 0.05, 10, 20]} />
+      </mesh>
+      <mesh position={[0, 1.05, 0.38]} material={PH_MATS.gold}>
+        <boxGeometry args={[0.64, 0.06, 0.05]} />
+      </mesh>
+      <mesh position={[0, 1.05, 0.38]} material={PH_MATS.gold}>
+        <boxGeometry args={[0.06, 0.64, 0.05]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Exact Blueprint Prop: Wooden Shipping Crate Stack (Storage Basement) */
+export function WoodenCrateCluster3D({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.52, 0]} material={PH_MATS.crateWood}>
+        <boxGeometry args={[1.05, 1.04, 1.05]} />
+      </mesh>
+      <mesh position={[0, 0.52, 0]} material={PH_MATS.darkOak}>
+        <boxGeometry args={[1.08, 0.12, 1.08]} />
+      </mesh>
+      <mesh position={[1.12, 0.38, 0.18]} rotation={[0, 0.2, 0]} material={PH_MATS.crateWood}>
+        <boxGeometry args={[0.76, 0.76, 0.76]} />
+      </mesh>
+      <mesh position={[0.12, 1.38, -0.05]} rotation={[0, -0.15, 0]} material={PH_MATS.crateWood}>
+        <boxGeometry args={[0.7, 0.68, 0.7]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Exact Blueprint Prop: Square Bistro Dining Table + 2 Chairs (VIP Pantry) */
+export function BistroDiningSet3D({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.76, 0]} material={PH_MATS.crateWood}>
+        <boxGeometry args={[1.15, 0.08, 1.15]} />
+      </mesh>
+      <mesh position={[0, 0.38, 0]} material={PH_MATS.darkOak}>
+        <cylinderGeometry args={[0.08, 0.14, 0.76, 10]} />
+      </mesh>
+      <ExecutiveChair3D position={[-0.95, 0, 0]} rotationY={-Math.PI / 2} mat={PH_MATS.darkOak} />
+      <ExecutiveChair3D position={[0.95, 0, 0]} rotationY={Math.PI / 2} mat={PH_MATS.darkOak} />
+    </group>
+  );
+}
+
+/** Exact Blueprint Prop: Helipad Airlock Glass Sliding Doors + Gear Lockers */
+export function HelipadAirlockBay3D({
+  position,
+}: {
+  position: [number, number, number];
+}) {
+  return (
+    <group position={position}>
+      {/* 4 Grey Flight-Gear Lockers on left */}
+      {[-3.2, -2.55, -1.9, -1.25].map((x) => (
+        <group key={x} position={[x, 0, 0]}>
+          <mesh position={[0, 1.0, 0]} material={PH_MATS.darkSteel}>
+            <boxGeometry args={[0.58, 2.0, 0.62]} />
+          </mesh>
+          <mesh position={[0, 1.45, 0.32]} material={PH_MATS.obsidian}>
+            <boxGeometry args={[0.38, 0.18, 0.02]} />
+          </mesh>
+        </group>
+      ))}
+      {/* Center Double Glass Airlock Doors */}
+      <mesh position={[0.8, 1.05, 0]} material={PH_MATS.chrome}>
+        <boxGeometry args={[2.5, 2.1, 0.18]} />
+      </mesh>
+      <mesh position={[0.2, 1.05, 0.02]} material={PH_MATS.glassTint}>
+        <boxGeometry args={[1.05, 1.85, 0.16]} />
+      </mesh>
+      <mesh position={[1.4, 1.05, 0.02]} material={PH_MATS.glassTint}>
+        <boxGeometry args={[1.05, 1.85, 0.16]} />
+      </mesh>
+      {/* Red Emergency Equipment Box on right */}
+      <mesh position={[2.8, 0.55, 0.1]} material={PH_MATS.ledRed}>
+        <boxGeometry args={[0.55, 0.9, 0.45]} />
+      </mesh>
+    </group>
+  );
+}

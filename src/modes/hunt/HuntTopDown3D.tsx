@@ -29,10 +29,14 @@ import {
 } from './mapConfig';
 import { getNameplateTexture } from './officeTextures';
 import {
+  BankVaultDoor3D,
+  BistroDiningSet3D,
   CctvCameraProp3D,
+  ElectricalBreakerRow3D,
   ExecutiveChair3D,
   ExecutiveWorkstation3D,
-  FramedPainting3D,
+  FilingCabinetRow3D,
+  HelipadAirlockBay3D,
   LoungeSofaSet3D,
   PH_MATS,
   Photocopier3D,
@@ -44,7 +48,9 @@ import {
   SkylineWindow3D,
   SteelVaultSafe3D,
   StorageCargoRack3D,
+  ToolPegboard3D,
   VipPantryKitchen3D,
+  WoodenCrateCluster3D,
   getPenthouseTextures,
 } from './penthouseProps';
 import { HuntHudTickInfo } from './HuntCanvas2D';
@@ -347,15 +353,18 @@ function PenthouseTopDownWorld({
         );
       })}
 
-      {/* 10 Rectangular Wing Room Floors */}
+      {/* 10 Rectangular Wing Room Floors (1:1 material match to the blueprint!) */}
       {HUNT_ROOMS.filter((r) => r.id !== 'meeting').map((room) => {
         const w = (room.maxX - room.minX) * S;
         const d = (room.maxZ - room.minZ) * S;
         const mat =
-          room.id === 'ceo' || room.id === 'sky_lounge' || room.id === 'pantry'
+          room.id === 'ceo'
             ? mats.parquet
-            : room.id === 'workspace'
-              ? mats.carpet
+            : room.id === 'sky_lounge' ||
+                room.id === 'helipad' ||
+                room.id === 'pantry' ||
+                room.id === 'workspace'
+              ? mats.marble
               : mats.steel;
         return (
           <mesh
@@ -431,65 +440,126 @@ function PenthouseTopDownWorld({
         })}
       </group>
 
-      {/* ================= DETAILED 3D PROPS IN ALL 10 WING ROOMS ================= */}
-      {/* 1. Server Vault */}
-      <ServerVaultRack3D position={[wx(18), 0, wz(25.5)]} alertRed={isReactor} />
-      <ServerVaultRack3D position={[wx(24), 0, wz(25.5)]} alertRed={isReactor} />
-      <ServerVaultRack3D position={[wx(30), 0, wz(25.5)]} alertRed={isReactor} />
-      <ServerVaultRack3D position={[wx(18), 0, wz(33.5)]} rotationY={Math.PI} alertRed={isReactor} />
-      <ServerVaultRack3D position={[wx(24), 0, wz(33.5)]} rotationY={Math.PI} alertRed={isReactor} />
+      {/* ================= 1:1 BLUEPRINT PROPS IN ALL 10 WING ROOMS ================= */}
+      {/* Doorway Yellow-Black Hazard Floor Stripes (matching every doorway in the artwork!) */}
+      {[
+        [39.8, 28.6, true],
+        [39.8, 48.0, true],
+        [39.8, 66.2, true],
+        [120.2, 28.6, true],
+        [120.2, 48.0, true],
+        [120.2, 66.2, true],
+        [48.0, 21.8, true],
+        [112.0, 21.8, true],
+        [48.0, 75.2, true],
+        [112.0, 75.2, true],
+      ].map(([hx, hz, vert], i) => (
+        <mesh
+          key={`hz-${i}`}
+          position={[wx(hx as number), 0.022, wz(hz as number)]}
+          rotation={[-Math.PI / 2, 0, vert ? Math.PI / 2 : 0]}
+          material={mats.hazard}
+        >
+          <planeGeometry args={[2.1, 0.36]} />
+        </mesh>
+      ))}
 
-      {/* 2. Power Generator */}
-      <PowerGeneratorUnit3D position={[wx(17), 0, wz(51.2)]} isOffline={isLightsOut} />
-      <PowerGeneratorUnit3D position={[wx(27), 0, wz(51.2)]} isOffline={isLightsOut} />
-
-      {/* 3. CCTV Security */}
-      <SecurityCctvConsole3D position={[wx(20.5), 0, wz(65.5)]} rotationY={0.25} />
-      <PottedPlant3D position={[wx(35.5), 0, wz(60.5)]} />
-
-      {/* 4. Sky Lounge */}
-      <SkyLoungeBar3D position={[wx(57), 0, wz(17.5)]} rotationY={0.2} />
-      <LoungeSofaSet3D position={[wx(74), 0, wz(17.8)]} />
-      <SkylineWindow3D position={[wx(66), 1.35, wz(13.8)]} width={10.5} />
-
-      {/* 5. Helipad Access */}
-      <SkylineWindow3D position={[wx(98), 1.35, wz(13.8)]} width={8.0} />
-      <mesh position={[wx(98), 0.03, wz(21.5)]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
-        <ringGeometry args={[1.45, 1.65, 32]} />
+      {/* 1. SERVER VAULT (2 rows of 4 server racks + red/blue floor cable conduits!) */}
+      {[16, 20.5, 25, 29.5].map((rx) => (
+        <ServerVaultRack3D key={`srv-t-${rx}`} position={[wx(rx), 0, wz(24.5)]} alertRed={isReactor} />
+      ))}
+      {[16, 20.5, 25].map((rx) => (
+        <ServerVaultRack3D
+          key={`srv-b-${rx}`}
+          position={[wx(rx), 0, wz(34.2)]}
+          rotationY={Math.PI}
+          alertRed={isReactor}
+        />
+      ))}
+      <mesh position={[wx(24), 0.025, wz(29.2)]} material={PH_MATS.ledRed}>
+        <boxGeometry args={[8.5, 0.03, 0.12]} />
       </mesh>
-      <mesh position={[wx(91), 1.0, wz(16.2)]} material={PH_MATS.darkSteel}>
-        <boxGeometry args={[2.2, 2.0, 0.8]} />
+      <mesh position={[wx(24), 0.025, wz(29.7)]} material={PH_MATS.ledCyan}>
+        <boxGeometry args={[8.5, 0.03, 0.12]} />
       </mesh>
 
-      {/* 6. Ruang CEO */}
-      <ExecutiveWorkstation3D position={[wx(135), 0, wz(26.5)]} />
-      <SteelVaultSafe3D position={[wx(144.5), 0, wz(24.5)]} rotationY={-Math.PI / 4} />
-      <LoungeSofaSet3D position={[wx(143.5), 0, wz(32.5)]} rotationY={-Math.PI / 2} />
-      <FramedPainting3D position={[wx(135), 1.35, wz(21.9)]} />
-      <PottedPlant3D position={[wx(124.5), 0, wz(24.0)]} />
+      {/* 2. POWER GENERATOR (3 electrical breaker cabinets on North wall + 2 yellow-black generators on South!) */}
+      <ElectricalBreakerRow3D position={[wx(23.5), 0, wz(42.2)]} isOffline={isLightsOut} />
+      <PowerGeneratorUnit3D position={[wx(16.5), 0, wz(52.4)]} isOffline={isLightsOut} />
+      <PowerGeneratorUnit3D position={[wx(26.5), 0, wz(52.4)]} isOffline={isLightsOut} />
 
-      {/* 7. Archive & Brankas */}
-      <StorageCargoRack3D position={[wx(127.5), 0, wz(43.5)]} />
-      <SteelVaultSafe3D position={[wx(142.5), 0, wz(43.8)]} scale={1.15} />
-      <ExecutiveWorkstation3D position={[wx(135.5), 0, wz(51.5)]} rotationY={Math.PI} />
+      {/* 3. CCTV SECURITY (curved multi-monitor desk + tool pegboard on North-East + secondary desk on South!) */}
+      <SecurityCctvConsole3D position={[wx(19.5), 0, wz(64.5)]} rotationY={0.32} />
+      <ToolPegboard3D position={[wx(33.2), 1.25, wz(58.8)]} />
+      <ExecutiveWorkstation3D position={[wx(23.5), 0, wz(71.5)]} rotationY={Math.PI} />
 
-      {/* 8. Main Workspace */}
-      <ExecutiveWorkstation3D position={[wx(133), 0, wz(62.2)]} />
-      <ExecutiveWorkstation3D position={[wx(133), 0, wz(69.8)]} />
-      <Photocopier3D position={[wx(145), 0, wz(62.8)]} rotationY={-Math.PI / 2} />
+      {/* 4. SKY LOUNGE (panoramic skyline window + curved cocktail bar + 2 cozy velvet sofa clusters + plant!) */}
+      <SkylineWindow3D position={[wx(66), 1.25, wz(13.9)]} width={11.5} />
+      <SkyLoungeBar3D position={[wx(56.5), 0, wz(17.5)]} rotationY={0.28} />
+      <LoungeSofaSet3D position={[wx(75.5), 0, wz(17.2)]} />
+      <LoungeSofaSet3D position={[wx(67.5), 0, wz(26.2)]} rotationY={Math.PI} />
+      <PottedPlant3D position={[wx(51.2), 0, wz(26.5)]} />
 
-      {/* 9. VIP Pantry */}
+      {/* 5. HELIPAD ACCESS (4 gear lockers + double glass airlock doors + yellow hazard border + red box!) */}
+      <HelipadAirlockBay3D position={[wx(98.5), 0, wz(15.2)]} />
+      <mesh position={[wx(100.5), 0.025, wz(17.5)]} rotation={[-Math.PI / 2, 0, 0]} material={mats.hazard}>
+        <planeGeometry args={[2.8, 0.36]} />
+      </mesh>
+      <mesh position={[wx(92), 0.45, wz(25.8)]} material={PH_MATS.hazardYellow}>
+        <boxGeometry args={[1.6, 0.9, 0.8]} />
+      </mesh>
+
+      {/* 6. RUANG CEO (herringbone oak parquet + skyline window + mahogany desk + safe + brown leather sofa + plant!) */}
+      <SkylineWindow3D position={[wx(135), 1.25, wz(21.9)]} width={6.8} />
+      <ExecutiveWorkstation3D position={[wx(135), 0, wz(26.8)]} />
+      <SteelVaultSafe3D position={[wx(145.2), 0, wz(24.8)]} rotationY={-Math.PI / 4} />
+      <LoungeSofaSet3D position={[wx(144.8), 0, wz(32.5)]} rotationY={-Math.PI / 2} />
+      <PottedPlant3D position={[wx(124.2), 0, wz(24.2)]} />
+
+      {/* 7. ARCHIVE & BRANKAS (4 steel filing cabinets + huge circular bank-vault door + central evidence table!) */}
+      <FilingCabinetRow3D position={[wx(127.8), 0, wz(42.2)]} />
+      <BankVaultDoor3D position={[wx(142.2), 0, wz(42.0)]} />
+      <mesh position={[wx(135.5), 0.78, wz(51.2)]} material={PH_MATS.creamMarble}>
+        <boxGeometry args={[2.8, 0.1, 1.3]} />
+      </mesh>
+      <mesh position={[wx(135.5), 0.38, wz(51.2)]} material={PH_MATS.darkSteel}>
+        <boxGeometry args={[2.4, 0.76, 1.0]} />
+      </mesh>
+      <WoodenCrateCluster3D position={[wx(147.2), 0, wz(52.5)]} />
+
+      {/* 8. MAIN WORKSPACE (2 rows of dual-monitor desks + 2 white photocopiers on East + blue water dispenser!) */}
+      <ExecutiveWorkstation3D position={[wx(134), 0, wz(62.2)]} />
+      <ExecutiveWorkstation3D position={[wx(134), 0, wz(70.0)]} />
+      <Photocopier3D position={[wx(145.5), 0, wz(62.6)]} rotationY={-Math.PI / 2} />
+      <Photocopier3D position={[wx(145.5), 0, wz(70.2)]} rotationY={-Math.PI / 2} />
+      {/* Blue Gallon Water Dispenser at South-West */}
+      <group position={[wx(123.8), 0, wz(71.2)]}>
+        <mesh position={[0, 0.52, 0]} material={PH_MATS.whiteAppliance}>
+          <boxGeometry args={[0.5, 1.04, 0.5]} />
+        </mesh>
+        <mesh position={[0, 1.28, 0]} material={PH_MATS.waterGallon}>
+          <cylinderGeometry args={[0.18, 0.18, 0.5, 14]} />
+        </mesh>
+      </group>
+
+      {/* 9. VIP PANTRY (espresso counter + stainless fridge + 3 colored recycling bins + 2 square wooden dining sets!) */}
       <VipPantryKitchen3D position={[wx(61.5), 0, wz(70.6)]} />
-      <PottedPlant3D position={[wx(51.5), 0, wz(82.0)]} />
+      <BistroDiningSet3D position={[wx(56.5), 0, wz(80.6)]} />
+      <BistroDiningSet3D position={[wx(66.5), 0, wz(80.6)]} />
 
-      {/* 10. Storage Basement */}
-      <StorageCargoRack3D position={[wx(97), 0, wz(71.2)]} />
-      <StorageCargoRack3D position={[wx(105), 0, wz(71.2)]} />
-      <StorageCargoRack3D position={[wx(85), 0, wz(80.8)]} rotationY={Math.PI / 2} />
+      {/* 10. STORAGE BASEMENT (3 metal cargo shelves on North-East + wooden shipping crates on West & South-East!) */}
+      <StorageCargoRack3D position={[wx(95.5), 0, wz(70.8)]} />
+      <StorageCargoRack3D position={[wx(104.5), 0, wz(70.8)]} />
+      <WoodenCrateCluster3D position={[wx(84.2), 0, wz(79.8)]} />
+      <WoodenCrateCluster3D position={[wx(104.5), 0, wz(80.8)]} rotationY={0.8} />
 
-      {/* Corridor Corner CCTV Cameras */}
+      {/* Corridor Corner CCTV Cameras (all 6 corridor intersections!) */}
       <CctvCameraProp3D position={[wx(47.2), WALL_H, wz(28.5)]} rotationY={Math.PI / 4} />
+      <CctvCameraProp3D position={[wx(47.2), WALL_H, wz(53.5)]} rotationY={(3 * Math.PI) / 4} />
+      <CctvCameraProp3D position={[wx(47.2), WALL_H, wz(71.0)]} rotationY={(3 * Math.PI) / 4} />
       <CctvCameraProp3D position={[wx(112.8), WALL_H, wz(28.5)]} rotationY={-Math.PI / 4} />
+      <CctvCameraProp3D position={[wx(112.8), WALL_H, wz(53.5)]} rotationY={(-3 * Math.PI) / 4} />
+      <CctvCameraProp3D position={[wx(112.8), WALL_H, wz(71.0)]} rotationY={(-3 * Math.PI) / 4} />
 
       {/* 9 Metal Floor Vents */}
       {HUNT_VENTS.map((v) => (
@@ -577,8 +647,8 @@ function PenthouseTopDownWorld({
         );
       })}
 
-      {/* 2D Raycasted Among Us Fog-of-War Shadow Plane hovering right over wall caps */}
-      <mesh position={[0, WALL_H + 0.12, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      {/* 2D Raycasted Among Us Fog-of-War Shadow Plane flush on the floor (ZERO parallax at 40° full-body camera angle!) */}
+      <mesh position={[0, 0.048, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[160 * S, 90 * S]} />
         <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
       </mesh>
@@ -884,15 +954,15 @@ function HuntTopDownController(props: HuntTopDown3DProps) {
             : 30
           : 23;
 
-    // Smooth Top-Down 2.5D Follow Camera (Intro over Grand Meeting Hall -> Tight Among Us Play -> Vent Spy)
+    // Smooth 40° Full-Body 2.5D Follow Camera (clearly shows OperativeCharacter head-to-toe, cloak, visor & walk animation!)
     const focusX = props.introActive
       ? wx(HUNT_MEETING_CENTER.x)
       : wx(visionOriginRef.current.x);
     const focusZ = props.introActive
       ? wz(HUNT_MEETING_CENTER.z)
       : wz(visionOriginRef.current.z);
-    const camHeight = props.introActive ? 22.5 : activeVent ? 16.5 : 14.8;
-    const camOffsetZ = props.introActive ? 11.5 : activeVent ? 8.2 : 7.4;
+    const camHeight = props.introActive ? 14.5 : activeVent ? 10.2 : 9.2;
+    const camOffsetZ = props.introActive ? 15.5 : activeVent ? 11.4 : 10.6;
 
     const alpha = 1 - Math.exp(-dt * 7.5);
     camPosRef.current.x = THREE.MathUtils.lerp(camPosRef.current.x, focusX, alpha);
@@ -902,7 +972,7 @@ function HuntTopDownController(props: HuntTopDown3DProps) {
     camLookRef.current.z = THREE.MathUtils.lerp(camLookRef.current.z, focusZ, alpha);
 
     camera.position.copy(camPosRef.current);
-    camera.lookAt(camLookRef.current.x, 0.4, camLookRef.current.z);
+    camera.lookAt(camLookRef.current.x, 0.85, camLookRef.current.z);
 
     // Throttled HUD & Proximity Sync (~10 Hz)
     const now = performance.now();
@@ -1048,7 +1118,7 @@ export function HuntTopDown3D(props: HuntTopDown3DProps) {
     <div className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#0b111c] touch-none select-none">
       <Canvas
         dpr={isMobile ? [1, 1.5] : [1, 2]}
-        camera={{ fov: 38, near: 0.5, far: 120, position: [0, 20, 11] }}
+        camera={{ fov: 40, near: 0.5, far: 120, position: [0, 14.5, 15.5] }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
         <color attach="background" args={[isReactor ? '#1c070d' : '#0b111c']} />
