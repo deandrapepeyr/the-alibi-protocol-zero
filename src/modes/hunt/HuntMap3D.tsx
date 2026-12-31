@@ -19,6 +19,7 @@ import {
   AutoSlidingDoor3D,
   CctvCameraProp3D,
   CeilingProjector3D,
+  ElectricalBreakerRow3D,
   ExecutiveChair3D,
   ExecutiveWorkstation3D,
   FireExtinguisher3D,
@@ -36,6 +37,7 @@ import {
   SteelVaultSafe3D,
   StorageCargoRack3D,
   TablePlaceSetting3D,
+  ToolPegboard3D,
   VipPantryKitchen3D,
   WallSconce3D,
   getPenthouseTextures,
@@ -136,6 +138,12 @@ export function HuntMap3D({
       }),
       hazard: new THREE.MeshBasicMaterial({
         map: tex.hazardStripe,
+      }),
+      cctvWall: new THREE.MeshBasicMaterial({
+        map: tex.cctvScreen,
+      }),
+      serverTerm: new THREE.MeshBasicMaterial({
+        map: tex.serverScreen,
       }),
     }),
     [tex]
@@ -384,37 +392,105 @@ export function HuntMap3D({
         <PottedPlant3D position={[10.6, 0, 7.8]} />
       </group>
 
-      {/* ================= 6. ROOM 1: SERVER VAULT (WEST-TOP) ================= */}
+      {/* ================= 6. ROOM 1: SERVER VAULT (STAGE 3 UPGRADE · 6 Racks + Overhead Cable Trays + Terminal) ================= */}
       <group>
+        {/* 2 Rows × 3 Full Server Racks with wide walkable aisles */}
         <ServerVaultRack3D position={[-36.5, 0, -21.2]} alertRed={isReactor} />
         <ServerVaultRack3D position={[-32.5, 0, -21.2]} alertRed={isReactor} />
+        <ServerVaultRack3D position={[-28.8, 0, -21.2]} alertRed={isReactor} />
         <ServerVaultRack3D position={[-36.5, 0, -14.8]} rotationY={Math.PI} alertRed={isReactor} />
         <ServerVaultRack3D position={[-32.5, 0, -14.8]} rotationY={Math.PI} alertRed={isReactor} />
-        {/* Floor fiber optic cable runs */}
-        <mesh position={[-34.5, 0.02, -18.0]} material={PH_MATS.ledCyan}>
-          <boxGeometry args={[7.2, 0.025, 0.14]} />
+        <ServerVaultRack3D position={[-28.8, 0, -14.8]} rotationY={Math.PI} alertRed={isReactor} />
+
+        {/* Overhead Industrial Cable Trays connecting both server rows */}
+        <mesh position={[-32.6, 3.15, -21.2]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[9.4, 0.14, 0.65]} />
         </mesh>
-        <mesh position={[-34.5, 0.02, -17.6]} material={PH_MATS.ledRed}>
-          <boxGeometry args={[7.2, 0.025, 0.1]} />
+        <mesh position={[-32.6, 3.15, -14.8]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[9.4, 0.14, 0.65]} />
+        </mesh>
+        <mesh position={[-34.5, 3.15, -18.0]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[0.65, 0.14, 6.4]} />
+        </mesh>
+        <mesh position={[-30.5, 3.15, -18.0]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[0.65, 0.14, 6.4]} />
+        </mesh>
+
+        {/* Dedicated Wall Diagnostic Terminal at West Wall (task-server-sync) */}
+        <group position={[-39.35, 1.35, -18.0]} rotation={[0, Math.PI / 2, 0]}>
+          <mesh material={PH_MATS.obsidian}>
+            <boxGeometry args={[2.1, 1.35, 0.25]} />
+          </mesh>
+          <mesh position={[0, 0.05, 0.14]} material={isLightsOut ? PH_MATS.obsidian : floorMats.serverTerm}>
+            <planeGeometry args={[1.88, 1.08]} />
+          </mesh>
+        </group>
+
+        {/* Floor fiber optic cable runs */}
+        <mesh position={[-33.5, 0.02, -18.0]} material={PH_MATS.ledCyan}>
+          <boxGeometry args={[10.5, 0.025, 0.16]} />
+        </mesh>
+        <mesh position={[-33.5, 0.02, -17.55]} material={PH_MATS.ledRed}>
+          <boxGeometry args={[10.5, 0.025, 0.12]} />
         </mesh>
       </group>
 
-      {/* ================= 7. ROOM 2: POWER GENERATOR (WEST-MID) ================= */}
+      {/* ================= 7. ROOM 2: POWER GENERATOR (STAGE 3 UPGRADE · 3 Breaker Cabinets + Twin Turbines + Pipes) ================= */}
       <group>
+        {/* 3 Electrical Breaker Switchboard Cabinets along North Wall */}
+        <ElectricalBreakerRow3D position={[-31.2, 0, -5.85]} isOffline={isLightsOut} />
+
+        {/* Twin Heavy Power Generator Turbines + Vertical Exhaust Stacks to Ceiling */}
         <PowerGeneratorUnit3D position={[-35.4, 0, -3.3]} isOffline={isLightsOut} />
         <PowerGeneratorUnit3D position={[-35.4, 0, 3.3]} isOffline={isLightsOut} />
-        {/* Wall-mounted Breaker Switchboard */}
-        <mesh position={[-39.4, 1.45, 0]} material={PH_MATS.darkSteel}>
-          <boxGeometry args={[0.45, 1.9, 2.2]} />
+        <mesh position={[-34.65, 2.95, -3.3]} material={PH_MATS.darkSteel}>
+          <cylinderGeometry args={[0.16, 0.16, 1.65, 10]} />
         </mesh>
-        <mesh position={[-39.15, 1.65, 0]} material={isLightsOut ? PH_MATS.ledRed : PH_MATS.ledGreen}>
-          <boxGeometry args={[0.05, 0.18, 1.4]} />
+        <mesh position={[-34.65, 2.95, 3.3]} material={PH_MATS.darkSteel}>
+          <cylinderGeometry args={[0.16, 0.16, 1.65, 10]} />
+        </mesh>
+
+        {/* High-Voltage Floor Cable Conduits connecting Turbines -> West Main Switchboard */}
+        <mesh position={[-37.8, 0.025, -3.3]} material={PH_MATS.hazardYellow}>
+          <boxGeometry args={[2.8, 0.04, 0.2]} />
+        </mesh>
+        <mesh position={[-37.8, 0.025, 3.3]} material={PH_MATS.hazardYellow}>
+          <boxGeometry args={[2.8, 0.04, 0.2]} />
+        </mesh>
+
+        {/* Main West Wall Breaker Switchboard (task-generator-wires) */}
+        <mesh position={[-39.4, 1.45, 0]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[0.45, 2.1, 2.8]} />
+        </mesh>
+        <mesh position={[-39.15, 1.75, 0]} material={isLightsOut ? PH_MATS.ledRed : PH_MATS.ledGreen}>
+          <boxGeometry args={[0.05, 0.22, 1.8]} />
+        </mesh>
+        <mesh position={[-39.15, 1.15, 0]} material={PH_MATS.hazardYellow}>
+          <boxGeometry args={[0.05, 0.16, 2.2]} />
         </mesh>
       </group>
 
-      {/* ================= 8. ROOM 3: CCTV SECURITY (WEST-BOTTOM) ================= */}
+      {/* ================= 8. ROOM 3: CCTV SECURITY (STAGE 3 UPGRADE · Curved Desk + Wall Cam Screen + Pegboard + 2nd Desk) ================= */}
       <group>
         <SecurityCctvConsole3D position={[-34.4, 0, 16.9]} rotationY={0} />
+
+        {/* Large Wall-Mounted Multi-Camera Live Display on West Wall */}
+        <group position={[-39.45, 2.05, 16.9]} rotation={[0, Math.PI / 2, 0]}>
+          <mesh material={PH_MATS.obsidian}>
+            <boxGeometry args={[3.4, 1.85, 0.14]} />
+          </mesh>
+          <mesh position={[0, 0, 0.08]} material={isLightsOut ? PH_MATS.obsidian : floorMats.cctvWall}>
+            <planeGeometry args={[3.15, 1.62]} />
+          </mesh>
+        </group>
+
+        {/* Wall-Mounted Pegboard Tool Wall on North Wall */}
+        <ToolPegboard3D position={[-30.8, 1.65, 9.88]} rotationY={0} />
+
+        {/* Secondary Operator Desk along South Wall */}
+        <ExecutiveWorkstation3D position={[-31.6, 0, 23.2]} rotationY={Math.PI} />
+
+        {/* Security Recording Server Rack & Corner Plant */}
         <ServerVaultRack3D position={[-38.2, 0, 22.8]} rotationY={Math.PI / 2} />
         <PottedPlant3D position={[-26.2, 0, 11.4]} />
       </group>
