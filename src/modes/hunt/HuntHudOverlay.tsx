@@ -17,11 +17,14 @@ import {
 import { audioEngine } from '../../lib/audioEngine';
 import { PlayerRole, SubjectId } from '../../types/game';
 import {
+  HUNT_CORRIDORS,
+  HUNT_EMERGENCY_BUTTON,
   HUNT_MAP_BOUNDS,
-  HUNT_MAP_IMAGE_URL,
+  HUNT_ROOMS,
   HUNT_SABOTAGE_STATIONS,
   HUNT_TASK_STATIONS,
   HUNT_VENTS,
+  HUNT_WALLS,
 } from './mapConfig';
 import { HuntRoomId, HuntTaskStation, HuntVent } from './types';
 import { HuntActiveSabotage, HuntBody } from './useHuntGame';
@@ -73,6 +76,8 @@ export function HuntHudOverlay({
   isHost,
   playerX,
   playerZ,
+  playerYaw,
+  currentRoomId,
   currentRoomName,
   completedTaskIds,
   taskProgressPercent,
@@ -118,8 +123,15 @@ export function HuntHudOverlay({
   const activeVentRoomName = activeVent ? activeVent.label : '';
   const targetVentRoomName = targetVent ? targetVent.label : '';
 
+  const isLightsOutForMe =
+    activeSabotage?.type === 'lights' && !isImpostor && !isLocalDead;
+
   return (
     <div className="pointer-events-none fixed inset-0 z-30 font-sans select-none">
+      {/* Pitch-black ultra-tight peripheral flashlight tunnel vignette for Crew during Lights Out sabotage */}
+      {isLightsOutForMe && (
+        <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0)_8%,rgba(0,0,0,0.88)_36%,rgba(0,0,0,0.99)_62%)] transition-opacity duration-300" />
+      )}
       {/* Top-Left: Room Badge, Task Progress Bar & Anti-Peek Role */}
       <div className="pointer-events-auto fixed top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5 w-[185px] sm:w-[235px]">
         <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-950/75 border border-white/12 backdrop-blur-xl shadow-lg">
@@ -240,74 +252,156 @@ export function HuntHudOverlay({
           </button>
         </div>
 
-        {/* 1:1 Live Artwork Mini-Map (shows the exact Penthouse Tower image with live player, tasks, vents & sabotage!) */}
+        {/* Crisp Architectural SVG Blueprint Mini-Map (shows exact corridors, walls, doorways, table, tasks & vents!) */}
         <div
           onClick={() => setMapExpanded((v) => !v)}
-          className={`relative rounded-2xl border border-amber-400/35 bg-[#0c121e]/95 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
+          className={`relative rounded-2xl border border-sky-400/30 bg-[#0c121e]/95 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-200 cursor-pointer ${
             mapExpanded
-              ? 'w-[300px] h-[169px] sm:w-[400px] sm:h-[225px]'
-              : 'w-[156px] h-[88px] sm:w-[208px] sm:h-[117px]'
+              ? 'w-[270px] h-[192px] sm:w-[330px] sm:h-[235px]'
+              : 'w-[144px] h-[104px] sm:w-[184px] sm:h-[132px]'
           }`}
         >
-          <img
-            src={HUNT_MAP_IMAGE_URL}
-            alt="Midnight Penthouse Tower Map"
-            draggable={false}
-            className="w-full h-full object-cover opacity-95"
-          />
-
-          {/* Impostor Vent Dots */}
-          {isImpostor &&
-            HUNT_VENTS.map((vent) => (
-              <span
-                key={vent.id}
-                style={{
-                  left: `${toMapPercentX(vent.x)}%`,
-                  top: `${toMapPercentZ(vent.z)}%`,
-                }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-[2px] bg-sky-400 border border-slate-950"
+          <svg
+            viewBox={`${HUNT_MAP_BOUNDS.minX} ${HUNT_MAP_BOUNDS.minZ} ${
+              HUNT_MAP_BOUNDS.maxX - HUNT_MAP_BOUNDS.minX
+            } ${HUNT_MAP_BOUNDS.maxZ - HUNT_MAP_BOUNDS.minZ}`}
+            className="w-full h-full"
+          >
+            {/* 360° Ring Corridors */}
+            {HUNT_CORRIDORS.map((cor) => (
+              <rect
+                key={cor.id}
+                x={cor.minX}
+                y={cor.minZ}
+                width={cor.maxX - cor.minX}
+                height={cor.maxZ - cor.minZ}
+                fill="#334155"
               />
             ))}
 
-          {/* Crew Task Markers (Yellow = pending, Green = done) */}
-          {!isImpostor &&
-            HUNT_TASK_STATIONS.map((task) => {
-              const done = completedTaskIds.includes(task.id);
+            {/* 6 Color-Coded Rooms */}
+            {HUNT_ROOMS.map((room) => {
+              const active = room.id === currentRoomId;
+              const cx = (room.minX + room.maxX) / 2;
+              const cz = (room.minZ + room.maxZ) / 2;
               return (
-                <span
-                  key={task.id}
-                  style={{
-                    left: `${toMapPercentX(task.x)}%`,
-                    top: `${toMapPercentZ(task.z)}%`,
-                  }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-950 ${
-                    done ? 'w-2 h-2 bg-emerald-400' : 'w-2.5 h-2.5 bg-amber-300 animate-pulse'
-                  }`}
-                />
+                <g key={room.id}>
+                  <rect
+                    x={room.minX}
+                    y={room.minZ}
+                    width={room.maxX - room.minX}
+                    height={room.maxZ - room.minZ}
+                    fill={room.floorColor}
+                    fillOpacity={active ? 0.92 : 0.62}
+                    stroke={active ? room.accentColor : 'rgba(255,255,255,0.18)'}
+                    strokeWidth={active ? 0.45 : 0.18}
+                  />
+                  <text
+                    x={cx}
+                    y={room.id === 'meeting' ? cz + 5.8 : cz + 0.9}
+                    textAnchor="middle"
+                    fill="#f8fafc"
+                    fontSize={2.7}
+                    fontWeight={800}
+                    style={{ letterSpacing: '0.06em' }}
+                  >
+                    {room.shortName}
+                  </text>
+                </g>
               );
             })}
 
-          {/* Active Sabotage Flashing Beacon */}
-          {activeSabotage &&
-            HUNT_SABOTAGE_STATIONS.filter((s) => s.type === activeSabotage.type).map((s) => (
-              <span
-                key={s.id}
-                style={{
-                  left: `${toMapPercentX(s.x)}%`,
-                  top: `${toMapPercentZ(s.z)}%`,
-                }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-red-500 border-2 border-white animate-ping"
+            {/* Exact Architectural Walls (automatically shows EVERY open doorway clearly!) */}
+            {HUNT_WALLS.map((wall) => (
+              <rect
+                key={wall.id}
+                x={wall.minX}
+                y={wall.minZ}
+                width={wall.maxX - wall.minX}
+                height={wall.maxZ - wall.minZ}
+                fill="#0f172a"
+                stroke="#64748b"
+                strokeWidth={0.14}
               />
             ))}
 
-          {/* Live Local Player Dot */}
+            {/* Central Meeting Table + Red Emergency Button */}
+            <circle
+              cx={HUNT_EMERGENCY_BUTTON.x}
+              cy={HUNT_EMERGENCY_BUTTON.z}
+              r={2.8}
+              fill="#5c341f"
+              stroke="#f5b951"
+              strokeWidth={0.35}
+            />
+            <circle
+              cx={HUNT_EMERGENCY_BUTTON.x}
+              cy={HUNT_EMERGENCY_BUTTON.z}
+              r={0.9}
+              fill="#ef4444"
+            />
+
+            {/* Impostor Vent Squares */}
+            {isImpostor &&
+              HUNT_VENTS.map((vent) => (
+                <rect
+                  key={vent.id}
+                  x={vent.x - 1.1}
+                  y={vent.z - 1.1}
+                  width={2.2}
+                  height={2.2}
+                  rx={0.35}
+                  fill="#38bdf8"
+                  stroke="#0f172a"
+                  strokeWidth={0.3}
+                />
+              ))}
+
+            {/* Task Object Markers (Amber = pending, Green = completed) */}
+            {!isImpostor &&
+              HUNT_TASK_STATIONS.map((task) => {
+                const done = completedTaskIds.includes(task.id);
+                return (
+                  <circle
+                    key={task.id}
+                    cx={task.x}
+                    cy={task.z}
+                    r={done ? 1.05 : 1.45}
+                    fill={done ? '#22c55e' : '#facc15'}
+                    stroke="#0f172a"
+                    strokeWidth={0.3}
+                  />
+                );
+              })}
+
+            {/* Active Sabotage Flashing Beacon */}
+            {activeSabotage &&
+              HUNT_SABOTAGE_STATIONS.filter((s) => s.type === activeSabotage.type).map((s) => (
+                <circle
+                  key={s.id}
+                  cx={s.x}
+                  cy={s.z}
+                  r={2.2}
+                  fill="#ef4444"
+                  fillOpacity={0.9}
+                  stroke="#ffffff"
+                  strokeWidth={0.4}
+                />
+              ))}
+          </svg>
+
+          {/* Live Local Player Dot with First-Person Facing Direction Arrow */}
           <span
             style={{
               left: `${toMapPercentX(playerX)}%`,
               top: `${toMapPercentZ(playerZ)}%`,
+              transform: `translate(-50%, -50%) rotate(${(-playerYaw * 180) / Math.PI}deg)`,
             }}
-            className="absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-white border-2 border-emerald-400 shadow-[0_0_10px_rgba(52,211,153,1)]"
-          />
+            className="absolute flex flex-col items-center justify-center"
+          >
+            <span className="w-0 h-0 border-l-[3.5px] border-r-[3.5px] border-b-[6px] border-l-transparent border-r-transparent border-b-emerald-300 -mb-0.5" />
+            <span className="w-2.5 h-2.5 rounded-full bg-white border-2 border-emerald-400 shadow-[0_0_8px_rgba(52,211,153,1)]" />
+          </span>
         </div>
       </div>
 
@@ -339,19 +433,29 @@ export function HuntHudOverlay({
 
       {/* Vent Hiding Top-Center Status Badge */}
       {activeVent && !introActive && (
-        <div className="fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-[#091524]/92 border border-sky-400/60 text-center shadow-[0_0_24px_rgba(56,189,248,0.4)] backdrop-blur-xl flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-          <span className="text-[11px] sm:text-xs font-extrabold tracking-wider text-sky-200 uppercase whitespace-nowrap">
-            SEMBUNYI DI VENT · {activeVentRoomName}
+        <div className="fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5">
+          <div className="px-4 py-2 rounded-full bg-[#091524]/92 border border-sky-400/60 text-center shadow-[0_0_24px_rgba(56,189,248,0.4)] backdrop-blur-xl flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+            <span className="text-[11px] sm:text-xs font-extrabold tracking-wider text-sky-200 uppercase whitespace-nowrap">
+              SEMBUNYI DI VENT · {activeVentRoomName}
+            </span>
+          </div>
+          <span className="px-3 py-0.5 rounded-full bg-black/55 border border-white/10 text-[10px] text-neutral-300 backdrop-blur-md">
+            Geser layar untuk melihat sekeliling vent
           </span>
         </div>
       )}
 
-      {/* Subtle Desktop Movement Hint (hidden while in Vent or Intro) */}
+      {/* Subtle First-Person Center Crosshair Dot + Look Hint (hidden while in Vent or Intro) */}
       {!activeVent && !introActive && (
-        <div className="hidden sm:block fixed bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/55 border border-white/10 text-[10px] text-neutral-300/90 backdrop-blur-md whitespace-nowrap">
-          WASD / Panah untuk bergerak
-        </div>
+        <>
+          <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
+            <span className="w-1.5 h-1.5 rounded-full bg-white/45 ring-2 ring-black/30" />
+          </div>
+          <div className="hidden sm:block fixed bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/50 border border-white/10 text-[10px] text-neutral-300/85 backdrop-blur-md whitespace-nowrap">
+            Geser layar kanan untuk menoleh · WASD untuk jalan
+          </div>
+        </>
       )}
 
       {/* Vent Hiding Controls (Large ergonomic Move & Exit Vent buttons!) */}

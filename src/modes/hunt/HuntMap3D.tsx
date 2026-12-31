@@ -240,7 +240,8 @@ export function HuntMap3D({
         { pos: [12.0, 2.95, -16.8] as [number, number, number], rot: 0, label: 'HELIPAD ACCESS', hz: [12.0, -17.2, false] as const },
         { pos: [-12.0, 2.95, 16.8] as [number, number, number], rot: Math.PI, label: 'VIP PANTRY', hz: [-12.0, 17.2, false] as const },
         { pos: [12.0, 2.95, 16.8] as [number, number, number], rot: Math.PI, label: 'STORAGE BASEMENT', hz: [12.0, 17.2, false] as const },
-        { pos: [0, 2.95, -9.1] as [number, number, number], rot: 0, label: 'GRAND MEETING HALL', hz: [0, -9.5, false] as const },
+        { pos: [-12.2, 2.95, 0] as [number, number, number], rot: Math.PI / 2, label: 'GRAND MEETING HALL', hz: [-12.5, 0, true] as const },
+        { pos: [12.2, 2.95, 0] as [number, number, number], rot: -Math.PI / 2, label: 'GRAND MEETING HALL', hz: [12.5, 0, true] as const },
       ].map((s, idx) => (
         <group key={idx}>
           <WallSignboard3D label={s.label} position={s.pos} rotationY={s.rot} />
