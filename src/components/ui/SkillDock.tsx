@@ -6,7 +6,6 @@ import {
   Radio,
   RotateCcw,
   X,
-  ZapOff,
 } from 'lucide-react';
 import { getSubjectAccentColor } from '../../config/subjects';
 import { audioEngine } from '../../lib/audioEngine';
@@ -19,11 +18,9 @@ interface SkillDockProps {
   aliveSeats: SubjectId[];
   turnRound: number;
   isSpectator: boolean;
-  sabotageUsed: boolean;
   skipSkillUsed: boolean;
   eligibleSkipTargets: SubjectId[];
   getDisplayName: (id: SubjectId) => string;
-  onTriggerGlitchScreen: () => void;
   onTriggerSignalJam: (targetId: SubjectId) => void;
 }
 
@@ -43,11 +40,9 @@ export function SkillDock({
   aliveSeats,
   turnRound,
   isSpectator,
-  sabotageUsed,
   skipSkillUsed,
   eligibleSkipTargets,
   getDisplayName,
-  onTriggerGlitchScreen,
   onTriggerSignalJam,
 }: SkillDockProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -90,9 +85,6 @@ export function SkillDock({
     !skipSkillUsed &&
     sceneMode === 'main' &&
     eligibleSkipTargets.length > 0;
-
-  const canUseGlitch = localRole === 'SABOTEUR' && !sabotageUsed;
-  const hasCovertSkills = canUseGlitch || canUseSignalJam;
 
   const otherAlivePlayers = aliveSeats.filter((id) => id !== localSubjectId);
   const hasAnyMark = Object.keys(marks).length > 0;
@@ -203,34 +195,14 @@ export function SkillDock({
             )}
           </div>
 
-          {/* Covert Impostor Actions (Discreetly tucked inside drawer — zero red buttons on main screen) */}
-          {hasCovertSkills && (
+          {/* Covert Impostor Action: Signal Jam (Discreetly tucked inside drawer — zero red buttons on main screen) */}
+          {canUseSignalJam && (
             <div className="pt-2 border-t border-white/10 space-y-1.5">
               <div className="px-1.5 text-[9px] font-semibold tracking-[0.14em] text-neutral-400 uppercase">
                 Aksi Khusus
               </div>
 
-              {canUseGlitch && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    audioEngine.playUiClick();
-                    setJamPickerOpen(false);
-                    setDrawerOpen(false);
-                    onTriggerGlitchScreen();
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-xs font-medium text-neutral-200 hover:text-white transition-all cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <ZapOff className="w-3.5 h-3.5 text-neutral-300" />
-                    <span>Glitch Layar</span>
-                  </span>
-                  <span className="text-[10px] text-neutral-400">1x</span>
-                </button>
-              )}
-
-              {canUseSignalJam && (
-                <div className="space-y-1">
+              <div className="space-y-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -287,7 +259,6 @@ export function SkillDock({
                     </div>
                   )}
                 </div>
-              )}
             </div>
           )}
         </div>

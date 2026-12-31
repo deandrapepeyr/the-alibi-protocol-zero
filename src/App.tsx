@@ -202,9 +202,7 @@ export function App() {
     dismissRoleReveal,
     wordRevealPulseId,
     executeSaboteurKill,
-    sabotageUsed,
     sabotageGlitchActive,
-    triggerSabotageLog,
     skipSkillUsed,
     jammedSubjectId,
     eligibleSkipTargets,
@@ -454,11 +452,9 @@ export function App() {
         aliveSeats={aliveSeats}
         turnRound={turnRound}
         isSpectator={isSpectator}
-        sabotageUsed={sabotageUsed}
         skipSkillUsed={skipSkillUsed}
         eligibleSkipTargets={eligibleSkipTargets}
         getDisplayName={getDisplayName}
-        onTriggerGlitchScreen={triggerSabotageLog}
         onTriggerSignalJam={triggerSignalJam}
       />
 
