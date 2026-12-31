@@ -67,6 +67,7 @@ import {
 
 interface PresencePayload {
   clientId: string;
+  tabId?: string;
   nickname: string;
   joinedAt: number;
   colorId?: CharacterColorId;
@@ -84,6 +85,24 @@ interface TurnChangePayload {
 const MAX_INTERROGATION_ROUNDS = 2;
 const MIDNIGHT_KILL_SECONDS = 15;
 const ACTIVE_ROOM_SESSION_KEY = 'alibi_active_room_session_v1';
+const TAB_INSTANCE_KEY = 'alibi_tab_instance_id_v1';
+
+/** Unique per-tab ID that persists across refreshes of the SAME tab, but differs in a 2nd tab */
+function getTabInstanceId(): string {
+  try {
+    let id = sessionStorage.getItem(TAB_INSTANCE_KEY);
+    if (!id) {
+      id =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      sessionStorage.setItem(TAB_INSTANCE_KEY, id);
+    }
+    return id;
+  } catch {
+    return `tab-${Date.now()}`;
+  }
+}
 
 interface SavedRoomSession {
   roomCode: string;
@@ -222,11 +241,15 @@ function createCaseOpeningMessages(wordPair: WordPairCase, turnSeconds: number):
 
 export function useMultiplayerGame() {
   const clientId = useMemo(() => getSessionClientId(), []);
+  const tabId = useMemo(() => getTabInstanceId(), []);
   const connectionMode: ConnectionMode = isSupabaseConfigured ? 'realtime' : 'offline';
 
   // Room & Lobby State
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [isJoining, setIsJoining] = useState(false);
+  const [isAutoReconnecting, setIsAutoReconnecting] = useState<boolean>(
+    () => loadSavedRoomSession() !== null
+  );
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [lobbyPlayers, setLobbyPlayers] = useState<LobbyPlayer[]>([]);
   const [lobbyChatMessages, setLobbyChatMessages] = useState<LobbyChatMessage[]>([]);
@@ -728,6 +751,7 @@ export function useMultiplayerGame() {
         if (channelRef.current) {
           void channelRef.current.track({
             clientId,
+            tabId,
             nickname: presenceTrackMetaRef.current.nickname,
             joinedAt: presenceTrackMetaRef.current.joinedAt,
             colorId: nextColorId,
@@ -1857,6 +1881,7 @@ export function useMultiplayerGame() {
     }
     setRoomCode(null);
     clearActiveRoomSession();
+    setIsAutoReconnecting(false);
     setLobbyPlayers([]);
     setLobbyChatMessages([]);
     setLobbyBubbles({});
@@ -1932,6 +1957,7 @@ export function useMultiplayerGame() {
         setLobbyPlayers([localPlayer]);
         lobbyPlayersRef.current = [localPlayer];
         setIsJoining(false);
+        setIsAutoReconnecting(false);
         return;
       }
 
@@ -1951,27 +1977,34 @@ export function useMultiplayerGame() {
         if (duplicateRejected) return;
         const state = channel.presenceState<PresencePayload>();
 
-        // Anti-multi-tab check: if this same browser/device (same clientId) is already in this room
-        // in an earlier tab, reject this newer tab immediately!
+        // Anti-multi-tab check: ONLY reject if this same browser/device (same clientId) is already
+        // in this room from a DIFFERENT tab (different tabId). Rapidly refreshing the SAME tab
+        // shares the exact same tabId so it is NEVER falsely rejected!
         const myPresenceEntries = state[clientId];
         if (myPresenceEntries && myPresenceEntries.length > 1) {
-          const earliestJoinedAt = Math.min(
-            ...myPresenceEntries.map((e) => e.joinedAt)
+          const otherTabEntries = myPresenceEntries.filter(
+            (e) => e.tabId && e.tabId !== tabId
           );
-          if (joinedAt > earliestJoinedAt) {
-            duplicateRejected = true;
-            void supabase?.removeChannel(channel);
-            if (channelRef.current === channel) {
-              channelRef.current = null;
-            }
-            setRoomCode(null);
-            clearActiveRoomSession();
-            setLobbyPlayers([]);
-            setIsJoining(false);
-            setLobbyError(
-              'Perangkat/browser ini sudah bergabung di room ini pada tab lain.'
+          if (otherTabEntries.length > 0) {
+            const earliestOtherJoinedAt = Math.min(
+              ...otherTabEntries.map((e) => e.joinedAt)
             );
-            return;
+            if (joinedAt > earliestOtherJoinedAt) {
+              duplicateRejected = true;
+              void supabase?.removeChannel(channel);
+              if (channelRef.current === channel) {
+                channelRef.current = null;
+              }
+              setRoomCode(null);
+              clearActiveRoomSession();
+              setLobbyPlayers([]);
+              setIsJoining(false);
+              setIsAutoReconnecting(false);
+              setLobbyError(
+                'Perangkat/browser ini sudah bergabung di room ini pada tab lain.'
+              );
+              return;
+            }
           }
         }
 
@@ -2008,6 +2041,7 @@ export function useMultiplayerGame() {
               clearActiveRoomSession();
               setLobbyPlayers([]);
               setIsJoining(false);
+              setIsAutoReconnecting(false);
               setLobbyError(
                 `Nickname "${limited[myIndex].nickname}" sudah dipakai di room ini. Gunakan nama lain.`
               );
@@ -2643,6 +2677,7 @@ export function useMultiplayerGame() {
         if (status === 'SUBSCRIBED') {
           await channel.track({
             clientId,
+            tabId,
             nickname: displayNick,
             joinedAt,
             colorId: localColorIdRef.current,
@@ -2655,11 +2690,13 @@ export function useMultiplayerGame() {
             isCreator,
           });
           setIsJoining(false);
+          setIsAutoReconnecting(false);
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           setLobbyError(
             'Gagal terhubung ke Supabase Realtime. Periksa konfigurasi .env Anda.'
           );
           setIsJoining(false);
+          setIsAutoReconnecting(false);
         }
       });
     },
@@ -2731,8 +2768,25 @@ export function useMultiplayerGame() {
     const saved = loadSavedRoomSession();
     if (saved) {
       void connectToRoom(saved.roomCode, saved.nickname, saved.isCreator);
+    } else {
+      setIsAutoReconnecting(false);
     }
   }, [connectToRoom]);
+
+  // Cleanly untrack presence on page unload/refresh so stale socket clears immediately
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (channelRef.current) {
+        void channelRef.current.untrack();
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -4008,6 +4062,7 @@ export function useMultiplayerGame() {
     connectionMode,
     roomCode,
     isJoining,
+    isAutoReconnecting,
     lobbyError,
     lobbyPlayers,
     localSubjectId,

@@ -147,6 +147,7 @@ export function App() {
     connectionMode,
     roomCode,
     isJoining,
+    isAutoReconnecting,
     lobbyError,
     lobbyPlayers,
     localSubjectId,
@@ -438,6 +439,7 @@ export function App() {
           connectionMode={connectionMode}
           roomCode={roomCode}
           isJoining={isJoining}
+          isAutoReconnecting={isAutoReconnecting}
           lobbyError={lobbyError}
           lobbyPlayers={lobbyPlayers}
           localSubjectId={localSubjectId}
