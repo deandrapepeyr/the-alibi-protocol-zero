@@ -113,12 +113,10 @@ export function DossierPanel({
                 <>
                   <Eye className="w-3 h-3 text-amber-300 animate-pulse" />
                   <span className="text-amber-300">
-                    {localRole === 'SABOTEUR'
-                      ? isSceneMode
-                        ? 'LOKASI BARU'
-                        : 'KATEGORI BARU'
-                      : isSceneMode
-                        ? 'SCENE BARU'
+                    {isSceneMode
+                      ? 'SCENE BARU'
+                      : localRole === 'SABOTEUR'
+                        ? 'KATEGORI BARU'
                         : 'KATA BARU'}{' '}
                     · C{cycle}
                   </span>
@@ -127,12 +125,10 @@ export function DossierPanel({
                 <>
                   <Eye className="w-3 h-3 text-amber-300" />
                   <span className="text-neutral-300">
-                    {localRole === 'SABOTEUR'
-                      ? isSceneMode
-                        ? 'PETUNJUK LOKASI'
-                        : 'KATEGORI KATA'
-                      : isSceneMode
-                        ? 'SCENE RAHASIA'
+                    {isSceneMode
+                      ? 'SCENE RAHASIA'
+                      : localRole === 'SABOTEUR'
+                        ? 'KATEGORI KATA'
                         : 'KATA RAHASIA'}
                   </span>
                 </>
@@ -167,7 +163,7 @@ export function DossierPanel({
               {localRole === 'SABOTEUR' && (
                 <span className="block text-[9px] text-red-200/80">
                   {isSceneMode
-                    ? 'Kejadian & waktu dirahasiakan — tebak dari alibi Crew!'
+                    ? 'Detail kejadianmu sedikit beda dari Crew — samarkan alibimu!'
                     : 'Kata asli dirahasiakan — tebak dari alibi Crew!'}
                 </span>
               )}

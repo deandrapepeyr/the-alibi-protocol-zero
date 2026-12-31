@@ -550,33 +550,54 @@ function pickRandomWordClusterPair(
 }
 
 /* ============================================================================
- * 2. PROCEDURAL SCENE GENERATOR (18 Locations × 20 Events × 8 Times = 2,880 Scenes)
+ * 2. SMART PROCEDURAL SCENE GENERATOR (Tag-Matched Locations × Similar Event Pairs × Logical Times)
+ *    - Crew & Impostor share the EXACT same Location & Time, with a closely related decoy Event
+ *    - Strict tag matching prevents nonsensical combos (e.g., no AC leak on an outdoor rooftop,
+ *      no "jam 2 pagi" at a library/cinema, no "salah duduk" inside an elevator!)
  * ============================================================================ */
 
-export const LOCATIONS: string[] = [
-  'Lift Gedung Tua',
-  'Warkop Pinggir Jalan',
-  'Parkiran Basement',
-  'Rooftop Apartemen',
-  'Kafe 24 Jam',
-  'Bioskop',
-  'Stasiun Terakhir',
-  'Kamar Mandi Umum',
-  'Restoran All-You-Can-Eat',
-  'Minimarket',
-  'KRL Jam Pulang Kerja',
-  'Ruang Tunggu Bandara',
-  'Gym Malam Hari',
-  'Ruang Karaoke',
-  'Lorong Rumah Sakit',
-  'Pasar Malam',
-  'Pantai Sore Hari',
-  'Perpustakaan Sepi',
+export type LocationTag =
+  | 'indoor'
+  | 'ac'
+  | 'seating'
+  | 'payment'
+  | 'food'
+  | 'public_crowd'
+  | 'late_night'
+  | 'closing_soon';
+
+export interface SceneLocationDef {
+  name: string;
+  tags: LocationTag[];
+}
+
+export const SCENE_LOCATIONS: SceneLocationDef[] = [
+  { name: 'Lift Gedung Tua', tags: ['indoor', 'late_night'] },
+  { name: 'Warkop Pinggir Jalan', tags: ['seating', 'payment', 'food', 'public_crowd', 'late_night'] },
+  { name: 'Parkiran Basement', tags: ['indoor', 'late_night'] },
+  { name: 'Rooftop Apartemen', tags: ['seating', 'late_night'] },
+  { name: 'Kafe 24 Jam', tags: ['indoor', 'ac', 'seating', 'payment', 'food', 'public_crowd', 'late_night'] },
+  { name: 'Bioskop', tags: ['indoor', 'ac', 'seating', 'payment', 'food', 'public_crowd', 'closing_soon'] },
+  { name: 'Stasiun Kereta', tags: ['seating', 'payment', 'public_crowd', 'closing_soon'] },
+  { name: 'Kamar Mandi Mall', tags: ['indoor', 'ac', 'public_crowd', 'closing_soon'] },
+  { name: 'Restoran All-You-Can-Eat', tags: ['indoor', 'ac', 'seating', 'payment', 'food', 'public_crowd', 'closing_soon'] },
+  { name: 'Minimarket 24 Jam', tags: ['indoor', 'ac', 'payment', 'food', 'public_crowd', 'late_night'] },
+  { name: 'Gerbong KRL', tags: ['indoor', 'ac', 'seating', 'public_crowd'] },
+  { name: 'Ruang Tunggu Bandara', tags: ['indoor', 'ac', 'seating', 'public_crowd', 'late_night'] },
+  { name: 'Gym', tags: ['indoor', 'ac', 'public_crowd', 'closing_soon'] },
+  { name: 'Ruang Karaoke', tags: ['indoor', 'ac', 'seating', 'food', 'closing_soon'] },
+  { name: 'Lorong Rumah Sakit', tags: ['indoor', 'ac', 'seating', 'public_crowd', 'late_night'] },
+  { name: 'Pasar Malam', tags: ['payment', 'food', 'public_crowd', 'closing_soon'] },
+  { name: 'Pantai', tags: ['seating', 'public_crowd'] },
+  { name: 'Perpustakaan', tags: ['indoor', 'ac', 'seating', 'public_crowd', 'closing_soon'] },
 ];
+
+export const LOCATIONS: string[] = SCENE_LOCATIONS.map((l) => l.name);
 
 export interface ProceduralEventPair {
   crewEvent: string;
   saboteurEvent: string;
+  requiredTags?: LocationTag[];
   crewClues: string[];
   saboteurClues: string[];
 }
@@ -584,216 +605,259 @@ export interface ProceduralEventPair {
 export const EVENT_PAIRS: ProceduralEventPair[] = [
   {
     crewEvent: 'Lampu tiba-tiba mati total',
-    saboteurEvent: 'Lampu tiba-tiba mati total',
+    saboteurEvent: 'Lampu mendadak kedip-kedip aneh kayak film horor',
+    requiredTags: ['indoor'],
     crewClues: [
       'langsung gelap gulita ga keliatan apa2 di depan muka',
       'refleks raba kantong cari senter hp biar bisa liat sekitar',
       'suasana langsung hening bikin merinding bgt',
     ],
-    saboteurClues: [],
+    saboteurClues: [
+      'cahayanya nyala mati nyala mati bikin mata sakit dan merinding',
+      'langsung liat ke atas plafon takut lampunya konslet atau meledak',
+      'suasananya mendadak serem bgt kayak mau ada jumpscare',
+    ],
   },
   {
-    crewEvent: 'Alarm kebakaran tiba-tiba bunyi keras',
-    saboteurEvent: 'Alarm kebakaran tiba-tiba bunyi keras',
+    crewEvent: 'Alarm kebakaran tiba-tiba bunyi nyaring',
+    saboteurEvent: 'Pengumuman darurat lewat speaker tiba-tiba bunyi keras',
+    requiredTags: ['indoor', 'public_crowd'],
     crewClues: [
       'suaranya nyaring bgt bikin kuping sakit sama semua orang panik',
       'langsung liat sekeliling nyari pintu keluar terdekat',
       'orang2 langsung buru2 berdiri ninggalin barangnya',
     ],
-    saboteurClues: [],
+    saboteurClues: [
+      'semua orang langsung diem dengerin suara dari pengeras suara',
+      'langsung siap2 beresin barang takut disuruh evakuasi mendadak',
+      'suasana yg tadinya santai langsung berubah tegang bgt',
+    ],
   },
   {
-    crewEvent: 'Pintunya macet nggak bisa dibuka',
-    saboteurEvent: 'Pintunya macet nggak bisa dibuka',
+    crewEvent: 'Pintunya macet nggak bisa dibuka dari dalam',
+    saboteurEvent: 'Kunci atau sensor pintu mendadak error nggak mau kebuka',
+    requiredTags: ['indoor'],
     crewClues: [
       'udah ditarik sama didorong kuat2 tetep nyangkut ga gerak',
       'mulai keringet dingin takut kejebak lama di dalem',
       'langsung gedor2 atau panggil petugas biar dibukain dr luar',
     ],
-    saboteurClues: [],
+    saboteurClues: [
+      'udah dicoba tap dan pencet tombolnya berkali2 tetep merah terus',
+      'panik dikit sambil liat sekitar nyari petugas buat reset sistemnya',
+      'rasanya pengen dobrak tp takut malah makin rusak',
+    ],
   },
   {
-    crewEvent: 'AC-nya bocor parah sampai lantai banjir',
-    saboteurEvent: 'AC-nya bocor parah sampai lantai banjir',
+    crewEvent: 'AC-nya bocor parah sampai lantai basah',
+    saboteurEvent: 'Plafon atap mendadak bocor netes air deras',
+    requiredTags: ['ac'],
     crewClues: [
-      'airnya netes deres bgt dr atas sampe bikin lantai becek parah',
+      'airnya netes deres bgt dari mesin dingin di atas sampe becek',
       'langsung geser tas sama sepatu biar ga kena basah',
       'dingin2 basah bikin risih bgt harus jinjit2 jalannya',
     ],
-    saboteurClues: [],
+    saboteurClues: [
+      'tetesan air dr atas makin kenceng bikin lantai langsung tergenang',
+      'langsung mundur cepet takut plafonnya ikut ambrol ke bawah',
+      'refleks nutup kepala sama nyelametin barang bawaan dulu',
+    ],
   },
   {
-    crewEvent: 'Ada barang misterius ketinggalan',
-    saboteurEvent: 'Ada barang misterius ketinggalan',
+    crewEvent: 'Ada tas misterius ketinggalan tanpa pemilik',
+    saboteurEvent: 'Ada dompet tergeletak di lantai nggak ada yang ngaku',
+    requiredTags: ['public_crowd'],
     crewClues: [
-      'bengong liatin benda asing itu bingung mau dipegang atau lapor petugas',
+      'bengong liatin barang asing itu bingung mau dipegang atau lapor petugas',
       'keliatannya udah lama di situ ga ada yg ngaku punya siapa',
       'agak curiga tp penasaran juga isinya apa',
     ],
-    saboteurClues: [],
+    saboteurClues: [
+      'ragu mau langsung diambil takut malah dituduh macem2',
+      'langsung nanya ke orang sekitar ada yg merasa kehilangan ga',
+      'akhirnya milih serahin ke petugas atau kasir biar aman',
+    ],
   },
   {
     crewEvent: 'Ada orang asing salah duduk di tempat kita',
-    saboteurEvent: 'Ada orang asing salah duduk di tempat kita',
+    saboteurEvent: 'Tempat duduk kita sudah ditempati barang orang lain',
+    requiredTags: ['seating'],
     crewClues: [
       'canggung bgt mau negur tp tempat kita udah diambil santai aja',
       'dia malah keliatan ga sadar salah tempat sambil main hp',
       'akhirnya bilang permisi pelan2 biar ga bikin drama',
     ],
-    saboteurClues: [],
+    saboteurClues: [
+      'bingung mau mindahin barangnya langsung takut orangnya marah',
+      'celingak celinguk nyari pemiliknya di sekitar situ dulu',
+      'mau ga mau berdiri nunggu sebentar sambil agak kesel',
+    ],
   },
   {
-    crewEvent: 'Sinyal HP mendadak hilang semua',
-    saboteurEvent: 'Sinyal HP mendadak hilang semua',
+    crewEvent: 'Sinyal HP mendadak hilang total nggak ada bar',
+    saboteurEvent: 'Baterai HP tiba-tiba sisa 1% padahal lagi penting',
     crewClues: [
       'langsung nyalain airplane mode trs matiin lagi berharap bar muncul',
       'ga bisa chat siapa2 atau buka maps padahal lagi butuh bgt',
       'angkat hp tinggi2 cari sudut yg ada koneksinya',
     ],
-    saboteurClues: [],
+    saboteurClues: [
+      'langsung turunin brightness mentok sama matiin semua aplikasi',
+      'celingak celinguk nyari colokan terdekat kayak nyari harta karun',
+      'buru2 kirim chat terakhir sebelum layar beneran mati total',
+    ],
   },
   {
-    crewEvent: 'Dompet atau HP ketinggalan pas mau bayar',
-    saboteurEvent: 'Dompet atau HP ketinggalan pas mau bayar',
+    crewEvent: 'Dompet ketinggalan pas sudah di depan kasir',
+    saboteurEvent: 'Pembayaran QRIS error terus nggak bisa ke-scan',
+    requiredTags: ['payment'],
     crewClues: [
       'panik ngecek semua saku tas bolak balik tp beneran kosong',
-      'keringet dingin mikir gimana caranya pulang atau bayar nanti',
-      'langsung inget terakhir kali ditaruh di mana sebelum berangkat',
+      'keringet dingin mikir gimana caranya bayar sementara belakang udah ngantre',
+      'senyum kikuk ke kasir sambil nyari opsi bayar lewat hp',
     ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Tiba-tiba ada orang teriak minta tolong',
-    saboteurEvent: 'Tiba-tiba ada orang teriak minta tolong',
-    crewClues: [
-      'jantung langsung deg2an bingung mau nyamperin atau panggil sekuriti',
-      'suaranya bikin semua orang langsung nengok ke satu arah',
-      'suasana langsung tegang bgt ga ada yg berani bercanda',
-    ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Tiba-tiba ada barang besar jatuh keras',
-    saboteurEvent: 'Tiba-tiba ada barang besar jatuh keras',
-    crewClues: [
-      'suara brak nya kenceng bgt bikin semua orang langsung loncat kaget',
-      'langsung mundur selangkah takut ada yg nimpa lagi dr atas',
-      'abis kaget malah pada bengong liatin barangnya berantakan di lantai',
-    ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Pembayaran QRIS error nggak bisa scan',
-    saboteurEvent: 'Pembayaran QRIS error nggak bisa scan',
-    crewClues: [
+    saboteurClues: [
       'udah scan berkali2 muter terus sementara belakang udah nungguin',
       'senyum kikuk ke kasir sambil cari aplikasi bayar cadangan',
       'malu bgt dikira saldo kurang padahal sistemnya lagi gangguan',
     ],
-    saboteurClues: [],
   },
   {
     crewEvent: 'Antrean diserobot orang tanpa rasa bersalah',
-    saboteurEvent: 'Antrean diserobot orang tanpa rasa bersalah',
+    saboteurEvent: 'Orang di depan antrean lama banget bikin antrean macet',
+    requiredTags: ['payment'],
     crewClues: [
       'langsung lirik sinis kesel bgt padahal kita udah nunggu lama',
       'mikir mau tegur halus atau langsung ngomong agak keras',
       'bikin mood langsung turun drastis di tempat',
     ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Ketemu kenalan lama tapi lupa namanya',
-    saboteurEvent: 'Ketemu kenalan lama tapi lupa namanya',
-    crewClues: [
-      'sok akrab senyum lebar sambil manggil bro/kak biar aman',
-      'muter otak keras bgt ini dulu ketemu di mana ya',
-      'nunggu dia nyebut clue biar inget tanpa bikin tersinggung',
+    saboteurClues: [
+      'udah ngecek jam berkali2 sambil hela napas panjang bgt',
+      'pengen pindah jalur tp tanggung udah deket banget',
+      'kaki udah pegel berdiri lama gara2 proses di depan ga kelar2',
     ],
-    saboteurClues: [],
   },
   {
-    crewEvent: 'Salah nyapa orang asing dikira teman',
-    saboteurEvent: 'Salah nyapa orang asing dikira teman',
-    crewClues: [
-      'langsung belokin tangan pura2 benerin rambut biar ga keliatan malu',
-      'muka langsung panas pengen cepet2 jalan ngejauh dr situ',
-      'orangnya cuma bengong ngeliatin balik bikin tambah canggung',
-    ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Bau asap aneh tiba-tiba tercium kuat',
-    saboteurEvent: 'Bau asap aneh tiba-tiba tercium kuat',
-    crewClues: [
-      'langsung tutup hidung sambil celingak celinguk nyari sumbernya',
-      'khawatir ada korsleting atau sesuatu yg kebakar di deket situ',
-      'langsung siap2 ngejauh ke arah udara terbuka',
-    ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Lantai mendadak licin banget hampir terpeleset',
-    saboteurEvent: 'Lantai mendadak licin banget hampir terpeleset',
-    crewClues: [
-      'tangan refleks ngepak cari pegangan biar ga jatuh tengkurap',
-      'jantung mau copot hampir aja bikin malu dilihat banyak orang',
-      'jalannya langsung pelan2 bgt kayak penguin biar aman',
-    ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Ada kucing liar masuk bikin heboh',
-    saboteurEvent: 'Ada kucing liar masuk bikin heboh',
-    crewClues: [
-      'malah gemes sendiri liat tingkahnya lari sana sini',
-      'orang2 langsung heboh ada yg ngusir halus ada yg malah fotoin',
-      'suasana yg tadinya serius langsung pecah gara2 dia',
-    ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Baterai HP tinggal 1% padahal lagi penting',
-    saboteurEvent: 'Baterai HP tinggal 1% padahal lagi penting',
-    crewClues: [
-      'langsung turunin brightness mentok sama matiin semua aplikasi',
-      'celingak celinguk nyari colokan terdekat kayak nyari harta karun',
-      'buru2 kirim chat terakhir sebelum layar beneran mati total',
-    ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Tiba-tiba ada pasangan bertengkar keras di sebelah',
-    saboteurEvent: 'Tiba-tiba ada pasangan bertengkar keras di sebelah',
-    crewClues: [
-      'pura2 fokus liat hp padahal kuping otomatis ikut dengerin',
-      'bingung mau pindah tempat atau diem aja biar ga ikutan kena',
-      'suasana sekitar langsung jadi super canggung dan hening',
-    ],
-    saboteurClues: [],
-  },
-  {
-    crewEvent: 'Minuman tumpah kena baju atau meja',
-    saboteurEvent: 'Minuman tumpah kena baju atau meja',
+    crewEvent: 'Minuman tumpah kena baju dan meja',
+    saboteurEvent: 'Makanan jatuh berantakan ke lantai',
+    requiredTags: ['food'],
     crewClues: [
       'refleks langsung lompat mundur biar celana sama sepatu selamat',
       'buru2 cari tisu sebanyak mungkin buat ngelap sebelum merembes',
       'lengket banget rasanya bikin langsung pengen cari wastafel',
     ],
-    saboteurClues: [],
+    saboteurClues: [
+      'langsung bengong nyesel bgt padahal baru aja mau dinikmatin',
+      'malu diliatin orang sekitar sambil buru2 beresin pakai tisu',
+      'langsung panggil petugas minta bantuan sapu atau lap',
+    ],
+  },
+  {
+    crewEvent: 'Tiba-tiba ada orang teriak minta tolong',
+    saboteurEvent: 'Tiba-tiba ada dua orang bertengkar keras di sebelah',
+    requiredTags: ['public_crowd'],
+    crewClues: [
+      'jantung langsung deg2an bingung mau nyamperin atau panggil sekuriti',
+      'suaranya bikin semua orang langsung nengok ke satu arah',
+      'suasana langsung tegang bgt ga ada yg berani bercanda',
+    ],
+    saboteurClues: [
+      'pura2 fokus liat hp padahal kuping otomatis ikut dengerin',
+      'bingung mau pindah tempat atau diem aja biar ga ikutan kena',
+      'suasana sekitar langsung jadi super canggung dan tegang',
+    ],
+  },
+  {
+    crewEvent: 'Bau asap hangus tiba-tiba tercium kuat',
+    saboteurEvent: 'Bau aneh menyengat tiba-tiba muncul dari sudut ruangan',
+    requiredTags: ['indoor'],
+    crewClues: [
+      'langsung tutup hidung sambil celingak celinguk nyari sumbernya',
+      'khawatir ada korsleting atau sesuatu yg kebakar di deket situ',
+      'langsung siap2 ngejauh ke arah udara terbuka',
+    ],
+    saboteurClues: [
+      'langsung nutup hidung pakai baju karena baunya bikin mual',
+      'saling tatap sama orang sebelah bingung baunya dateng dari mana',
+      'otomatis geser menjauh cari tempat yg udaranya lebih segar',
+    ],
+  },
+  {
+    crewEvent: 'Lantai mendadak licin banget hampir terpeleset',
+    saboteurEvent: 'Tiba-tiba ada barang besar jatuh keras di dekat kita',
+    crewClues: [
+      'tangan refleks ngepak cari pegangan biar ga jatuh tengkurap',
+      'jantung mau copot hampir aja bikin malu dilihat banyak orang',
+      'jalannya langsung pelan2 bgt kayak penguin biar aman',
+    ],
+    saboteurClues: [
+      'suara brak nya kenceng bgt bikin semua orang langsung loncat kaget',
+      'langsung mundur selangkah takut ada yg nimpa lagi dr atas',
+      'abis kaget malah pada bengong liatin barangnya berantakan di lantai',
+    ],
+  },
+  {
+    crewEvent: 'Ketemu kenalan lama tapi lupa banget namanya',
+    saboteurEvent: 'Salah nyapa orang asing yang mirip banget sama teman',
+    requiredTags: ['public_crowd'],
+    crewClues: [
+      'sok akrab senyum lebar sambil manggil bro/kak biar aman',
+      'muter otak keras bgt ini dulu ketemu di mana ya',
+      'nunggu dia nyebut clue biar inget tanpa bikin tersinggung',
+    ],
+    saboteurClues: [
+      'langsung belokin tangan pura2 benerin rambut biar ga keliatan malu',
+      'muka langsung panas pengen cepet2 jalan ngejauh dr situ',
+      'orangnya cuma bengong ngeliatin balik bikin tambah canggung',
+    ],
+  },
+  {
+    crewEvent: 'Ada kucing liar nyelonong masuk bikin heboh',
+    saboteurEvent: 'Ada kecoa terbang tiba-tiba lewat di depan muka',
+    crewClues: [
+      'malah gemes sendiri liat tingkahnya lari sana sini',
+      'orang2 langsung heboh ada yg ngusir halus ada yg malah fotoin',
+      'suasana yg tadinya serius langsung pecah gara2 dia',
+    ],
+    saboteurClues: [
+      'langsung loncat mundur sambil teriak kaget ga pake mikir',
+      'semua orang di sekitar langsung bubar nyari tempat aman',
+      'merinding parah sambil terus ngawasin arah terbangnya',
+    ],
+  },
+  {
+    crewEvent: 'HP hampir jatuh dan layarnya nyaris pecah',
+    saboteurEvent: 'Kunci atau barang kecil jatuh nyelip ke kolong',
+    crewClues: [
+      'jantung langsung berhenti sedetik pas refleks nangkap di udara',
+      'langsung ngecek layar depan belakang takut ada retak halus',
+      'akhirnya pegang super erat biar ga keulang lagi',
+    ],
+    saboteurClues: [
+      'langsung jongkok ngintip ke bawah pakai senter hp nyariin',
+      'agak panik takut ga bisa diambil karena tempatnya sempit bgt',
+      'tangan sampe kotor gara2 ngerogoh kolong lantai',
+    ],
   },
 ];
 
-export const TIMES: string[] = [
-  'jam 2 pagi',
-  'pas hujan deras',
-  'pas lagi rame banget',
-  '5 menit sebelum tutup',
-  'saat sendirian',
-  'bareng teman lama',
-  'pas mati lampu sekota',
-  'pas lagi buru-buru banget',
+export interface SceneTimeDef {
+  label: string;
+  requiredTag?: LocationTag;
+}
+
+export const SCENE_TIMES: SceneTimeDef[] = [
+  { label: 'jam 2 pagi', requiredTag: 'late_night' },
+  { label: 'pas hujan deras' },
+  { label: 'pas lagi rame banget', requiredTag: 'public_crowd' },
+  { label: '5 menit sebelum tutup', requiredTag: 'closing_soon' },
+  { label: 'saat sendirian' },
+  { label: 'bareng teman lama' },
+  { label: 'pas lagi sepi banget' },
+  { label: 'pas lagi buru-buru banget' },
 ];
+
+export const TIMES: string[] = SCENE_TIMES.map((t) => t.label);
 
 export const QUESTIONS: string[] = [
   'Hal pertama yang kamu lakuin di detik pertama kejadian?',
@@ -810,8 +874,27 @@ export const QUESTIONS: string[] = [
   'Satu kata yang paling pas buat menggambarkan perasaanmu waktu itu?',
 ];
 
-export const PROCEDURAL_SCENE_TOTAL =
-  LOCATIONS.length * EVENT_PAIRS.length * TIMES.length;
+function isLocationCompatibleWithEvent(
+  loc: SceneLocationDef,
+  event: ProceduralEventPair
+): boolean {
+  if (!event.requiredTags || event.requiredTags.length === 0) return true;
+  return event.requiredTags.every((tag) => loc.tags.includes(tag));
+}
+
+function isTimeCompatibleWithLocation(
+  time: SceneTimeDef,
+  loc: SceneLocationDef
+): boolean {
+  if (!time.requiredTag) return true;
+  return loc.tags.includes(time.requiredTag);
+}
+
+export const PROCEDURAL_SCENE_TOTAL = SCENE_LOCATIONS.reduce((sum, loc) => {
+  const validEvents = EVENT_PAIRS.filter((ev) => isLocationCompatibleWithEvent(loc, ev)).length;
+  const validTimes = SCENE_TIMES.filter((t) => isTimeCompatibleWithLocation(t, loc)).length;
+  return sum + validEvents * validTimes;
+}, 0);
 
 export function buildProceduralSceneCase(
   locIdx: number,
@@ -820,34 +903,28 @@ export function buildProceduralSceneCase(
   q1Idx: number,
   q2Idx: number
 ): WordPairCase {
-  const l = clampIndex(locIdx, LOCATIONS.length);
+  const l = clampIndex(locIdx, SCENE_LOCATIONS.length);
   const e = clampIndex(eventIdx, EVENT_PAIRS.length);
-  const t = clampIndex(timeIdx, TIMES.length);
+  const t = clampIndex(timeIdx, SCENE_TIMES.length);
   const q1 = clampIndex(q1Idx, QUESTIONS.length);
   let q2 = clampIndex(q2Idx, QUESTIONS.length);
   if (q2 === q1) {
     q2 = (q1 + 1) % QUESTIONS.length;
   }
 
-  const location = LOCATIONS[l];
+  const location = SCENE_LOCATIONS[l].name;
   const eventPair = EVENT_PAIRS[e];
-  const time = TIMES[t];
-
-  const saboteurLocationClues = [
-    `pas di ${location.toLowerCase()} suasana mendadak bikin tegang banget sih`,
-    'aku langsung liat sekitar ikut reaksi orang-orang di situ',
-    'jujur agak kaget juga pas kejadian itu mulai tiba-tiba',
-  ];
+  const time = SCENE_TIMES[t].label;
 
   return {
     id: `proc-${l}-${e}-${t}-${q1}-${q2}`,
     code: `SC-${l + 1}${e + 1}${t + 1}`,
     category: 'scene',
     crewWord: `${location} — ${eventPair.crewEvent} (${time})`,
-    saboteurWord: `Lokasi: ${location}`,
+    saboteurWord: `${location} — ${eventPair.saboteurEvent} (${time})`,
     prompts: [QUESTIONS[q1], QUESTIONS[q2]],
     crewClues: eventPair.crewClues,
-    saboteurClues: saboteurLocationClues,
+    saboteurClues: eventPair.saboteurClues,
     introText: SCENE_INTRO_TEXT,
   };
 }
@@ -875,12 +952,11 @@ function pickRandomProceduralScene(options: PickWordPairOptions = {}): WordPairC
   const usedEventSet = new Set(usedEvents.map(normalizeToken));
   const usedLocSet = new Set(usedLocations.map(normalizeToken));
 
-  // Filter EVENT_PAIRS to ONLY events that have NOT been used yet!
+  // 1. Pick an unused EVENT_PAIR
   let unusedEventIndices = EVENT_PAIRS.map((pair, idx) => ({ pair, idx }))
     .filter(({ pair }) => !usedEventSet.has(normalizeToken(pair.crewEvent)))
     .map(({ idx }) => idx);
 
-  // If ALL events have been exhausted, reset usedEvents (while avoiding back-to-back repeat)
   if (unusedEventIndices.length === 0) {
     onResetUsedEvents?.();
     const lastId = excludeIds[excludeIds.length - 1] ?? '';
@@ -893,26 +969,43 @@ function pickRandomProceduralScene(options: PickWordPairOptions = {}): WordPairC
 
   const chosenE =
     unusedEventIndices[Math.floor(Math.random() * unusedEventIndices.length)];
+  const chosenEvent = EVENT_PAIRS[chosenE];
 
-  // Filter LOCATIONS to ONLY locations that have NOT been used yet!
-  let unusedLocIndices = LOCATIONS.map((loc, idx) => ({ loc, idx }))
-    .filter(({ loc }) => !usedLocSet.has(normalizeToken(loc)))
+  // 2. Pick a COMPATIBLE location (strictly matching event.requiredTags, preferring unused locations)
+  const compatibleLocIndices = SCENE_LOCATIONS.map((loc, idx) => ({ loc, idx }))
+    .filter(({ loc }) => isLocationCompatibleWithEvent(loc, chosenEvent))
     .map(({ idx }) => idx);
 
-  if (unusedLocIndices.length === 0) {
-    onResetUsedLocations?.();
+  let candidateLocIndices = compatibleLocIndices.filter(
+    (idx) => !usedLocSet.has(normalizeToken(SCENE_LOCATIONS[idx].name))
+  );
+
+  if (candidateLocIndices.length === 0) {
+    // Only reset global usedLocations if ALL locations in the bank have been used
+    const anyUnusedAtAll = SCENE_LOCATIONS.some(
+      (loc) => !usedLocSet.has(normalizeToken(loc.name))
+    );
+    if (!anyUnusedAtAll) {
+      onResetUsedLocations?.();
+    }
     const lastId = excludeIds[excludeIds.length - 1] ?? '';
     const lastLocMatch = /^proc-(\d+)-/.exec(lastId);
     const lastLocIdx = lastLocMatch ? Number(lastLocMatch[1]) : -1;
-    const allLocs = LOCATIONS.map((_, idx) => idx);
-    const withoutLast = allLocs.filter((idx) => idx !== lastLocIdx);
-    unusedLocIndices = withoutLast.length > 0 ? withoutLast : allLocs;
+    const withoutLast = compatibleLocIndices.filter((idx) => idx !== lastLocIdx);
+    candidateLocIndices = withoutLast.length > 0 ? withoutLast : compatibleLocIndices;
   }
 
   const chosenL =
-    unusedLocIndices[Math.floor(Math.random() * unusedLocIndices.length)];
+    candidateLocIndices[Math.floor(Math.random() * candidateLocIndices.length)] ?? 0;
+  const chosenLoc = SCENE_LOCATIONS[chosenL];
 
-  const chosenT = Math.floor(Math.random() * TIMES.length);
+  // 3. Pick a COMPATIBLE time for this location
+  const compatibleTimeIndices = SCENE_TIMES.map((t, idx) => ({ t, idx }))
+    .filter(({ t }) => isTimeCompatibleWithLocation(t, chosenLoc))
+    .map(({ idx }) => idx);
+
+  const chosenT =
+    compatibleTimeIndices[Math.floor(Math.random() * compatibleTimeIndices.length)] ?? 0;
 
   const q1 = Math.floor(Math.random() * QUESTIONS.length);
   const q2Offset = 1 + Math.floor(Math.random() * (QUESTIONS.length - 1));
