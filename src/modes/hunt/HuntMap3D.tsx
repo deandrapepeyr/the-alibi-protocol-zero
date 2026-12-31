@@ -30,6 +30,7 @@ const WALL_HEIGHT = 3.6;
 const WALL_BASEBOARD_MAT = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5, metalness: 0.25 });
 const CEILING_MAT = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85, metalness: 0.1, side: THREE.DoubleSide });
 const CEILING_LIGHT_MAT = new THREE.MeshBasicMaterial({ color: '#f1f5f9' });
+const CEILING_LIGHT_OFF_MAT = new THREE.MeshBasicMaterial({ color: '#111827' });
 const WOOD_TABLE_MAT = new THREE.MeshStandardMaterial({ color: '#9a6b43', roughness: 0.45, metalness: 0.12 });
 const MAHOGANY_MAT = new THREE.MeshStandardMaterial({ color: '#6b3e26', roughness: 0.38, metalness: 0.18 });
 const LEATHER_MAT = new THREE.MeshStandardMaterial({ color: '#5c3322', roughness: 0.55, metalness: 0.1 });
@@ -266,7 +267,11 @@ export function HuntMap3D({
             <mesh position={[cx, WALL_HEIGHT, cz]} rotation={[Math.PI / 2, 0, 0]} material={CEILING_MAT}>
               <planeGeometry args={[w, d]} />
             </mesh>
-            <mesh position={[cx, WALL_HEIGHT - 0.04, cz]} rotation={[Math.PI / 2, 0, 0]} material={CEILING_LIGHT_MAT}>
+            <mesh
+              position={[cx, WALL_HEIGHT - 0.04, cz]}
+              rotation={[Math.PI / 2, 0, 0]}
+              material={activeSabotage?.type === 'lights' ? CEILING_LIGHT_OFF_MAT : CEILING_LIGHT_MAT}
+            >
               <planeGeometry args={[Math.min(5.2, w * 0.42), Math.min(2.6, d * 0.25)]} />
             </mesh>
           </group>
@@ -287,7 +292,11 @@ export function HuntMap3D({
             <mesh position={[cx, WALL_HEIGHT, cz]} rotation={[Math.PI / 2, 0, 0]} material={CEILING_MAT}>
               <planeGeometry args={[w, d]} />
             </mesh>
-            <mesh position={[cx, WALL_HEIGHT - 0.04, cz]} rotation={[Math.PI / 2, 0, 0]} material={CEILING_LIGHT_MAT}>
+            <mesh
+              position={[cx, WALL_HEIGHT - 0.04, cz]}
+              rotation={[Math.PI / 2, 0, 0]}
+              material={activeSabotage?.type === 'lights' ? CEILING_LIGHT_OFF_MAT : CEILING_LIGHT_MAT}
+            >
               <planeGeometry args={[w > d ? w * 0.7 : 0.65, d > w ? d * 0.7 : 0.65]} />
             </mesh>
           </group>

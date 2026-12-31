@@ -641,9 +641,9 @@ function HuntFirstPersonController({
         ref={playerLightRef}
         position={[0, EYE_HEIGHT + 0.55, 3.5]}
         color={activeSabotage?.type === 'reactor' ? '#fecaca' : '#eef5ff'}
-        intensity={isLightsOutForMe ? 5.5 : isImpostorVision ? 26 : 18}
-        distance={isLightsOutForMe ? 7.5 : isImpostorVision ? 23 : 15}
-        decay={1.55}
+        intensity={isLightsOutForMe ? 3.0 : isImpostorVision ? 24 : 18}
+        distance={isLightsOutForMe ? 3.8 : isImpostorVision ? 22 : 15}
+        decay={isLightsOutForMe ? 2.0 : 1.55}
       />
 
       <HuntMap3D
@@ -678,19 +678,32 @@ export function HuntScene(props: HuntSceneProps) {
   const pitchRef = useRef<number>(-0.05);
   const lookDragRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
 
+  const isLightsOutActive = props.activeSabotage?.type === 'lights';
   const isLightsOutForMe =
-    props.activeSabotage?.type === 'lights' &&
+    isLightsOutActive &&
     props.localRole !== 'SABOTEUR' &&
     !props.isLocalDead;
   const isReactorAlert = props.activeSabotage?.type === 'reactor';
   const isImpostorVision = props.localRole === 'SABOTEUR' || props.isLocalDead;
 
   // Tight Among Us-style vision radius fog:
-  // - Crew normal: clear up to ~6m, fades into shadow by 16.5m
-  // - Impostor / Ghost: wider vision (9m..26m)
-  // - Lights Out Sabotage (Crew): tight 2.2m..7.2m flashlight radius!
-  const fogNear = isLightsOutForMe ? 2.2 : isImpostorVision ? 9.0 : 5.5;
-  const fogFar = isLightsOutForMe ? 7.2 : isImpostorVision ? 26.0 : 16.5;
+  // - Crew normal: clear up to ~5.5m, fades into shadow by 16.5m
+  // - Impostor / Ghost: wider vision (9m..26m, or 5.5m..17.5m during Lights Out night-vision)
+  // - Lights Out Sabotage (Crew): pitch-black tiny flashlight radius (0.55m..3.3m)!
+  const fogNear = isLightsOutForMe
+    ? 0.55
+    : isImpostorVision
+      ? isLightsOutActive
+        ? 5.5
+        : 9.0
+      : 5.5;
+  const fogFar = isLightsOutForMe
+    ? 3.3
+    : isImpostorVision
+      ? isLightsOutActive
+        ? 17.5
+        : 26.0
+      : 16.5;
 
   return (
     <div
@@ -737,32 +750,60 @@ export function HuntScene(props: HuntSceneProps) {
       >
         <color
           attach="background"
-          args={[isLightsOutForMe ? '#020408' : isReactorAlert ? '#1a060b' : '#090d16']}
+          args={[
+            isLightsOutForMe
+              ? '#000000'
+              : isLightsOutActive
+                ? '#04060c'
+                : isReactorAlert
+                  ? '#1a060b'
+                  : '#090d16',
+          ]}
         />
         <fog
           attach="fog"
           args={[
-            isLightsOutForMe ? '#020408' : isReactorAlert ? '#1a060b' : '#090d16',
+            isLightsOutForMe
+              ? '#000000'
+              : isLightsOutActive
+                ? '#04060c'
+                : isReactorAlert
+                  ? '#1a060b'
+                  : '#090d16',
             fogNear,
             fogFar,
           ]}
         />
 
-        {/* Moody Late-Night Office Ambience — player's personal vision light illuminates nearby surroundings! */}
+        {/* Moody Late-Night Office Ambience — pitch black during Lights Out for Crew! */}
         <ambientLight
-          intensity={isLightsOutForMe ? 0.08 : isImpostorVision ? 0.55 : 0.36}
+          intensity={
+            isLightsOutForMe
+              ? 0.02
+              : isImpostorVision
+                ? isLightsOutActive
+                  ? 0.24
+                  : 0.55
+                : 0.36
+          }
           color={isReactorAlert ? '#f87171' : '#b8cceb'}
         />
         <hemisphereLight
           args={[
             isReactorAlert ? '#ef4444' : '#cbdcf7',
             '#1e2636',
-            isLightsOutForMe ? 0.08 : isImpostorVision ? 0.45 : 0.3,
+            isLightsOutForMe
+              ? 0.02
+              : isImpostorVision
+                ? isLightsOutActive
+                  ? 0.2
+                  : 0.45
+                : 0.3,
           ]}
         />
         <directionalLight
           position={[14, 24, 16]}
-          intensity={isLightsOutForMe ? 0.06 : 0.28}
+          intensity={isLightsOutForMe ? 0 : isLightsOutActive ? 0.08 : 0.28}
           color={isReactorAlert ? '#fecaca' : '#e2ecff'}
         />
 
