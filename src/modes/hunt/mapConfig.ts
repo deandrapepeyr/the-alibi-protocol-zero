@@ -197,13 +197,13 @@ export const HUNT_WALLS: HuntWallAabb[] = [
   { id: 'of-w-bot', minX: 15.8 - W, maxX: 15.8 + W, minZ: 2.0, maxZ: 15.0 },
 ];
 
-/** Circular obstacle: Central Meeting Table (includes ring of 10 office chairs) */
+/** Circular obstacle: Central Meeting Table (radius matches tabletop 2.15 so seated players at r=2.66 never get pushed behind chairs!) */
 export const HUNT_CIRCLE_COLLIDERS: ReadonlyArray<{
   id: string;
   x: number;
   z: number;
   radius: number;
-}> = [{ id: 'meeting-table', x: 0, z: -0.8, radius: 2.95 }];
+}> = [{ id: 'meeting-table', x: 0, z: -0.8, radius: 2.12 }];
 
 /** Solid Furniture / Prop Colliders so players CANNOT walk through desks, racks, counters, or cubicles! */
 export const HUNT_PROP_COLLIDERS: HuntWallAabb[] = [
@@ -379,11 +379,26 @@ export const HUNT_MAP_BOUNDS = {
   maxZ: 18,
 };
 
+export const HUNT_MEETING_CENTER = { x: 0, z: -0.8 } as const;
+
+/**
+ * Maps each player cleanly onto one of the 10 real Meeting Room chairs
+ * (MEETING_CHAIR_ANGLES at r = 2.75 around (0, -0.8)), slightly forward on the seat cushion (r = 2.66)
+ * so every player sits naturally on their chair facing the center table just like Alibi mode!
+ */
 export function getHuntSpawnPoint(index: number, total: number): [number, number] {
   const count = Math.max(1, total);
-  const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
-  const r = 3.8;
-  return [Math.cos(angle) * r, -0.8 + Math.sin(angle) * r];
+  const chairIndex = Math.round((index / count) * 10) % 10;
+  const angle = (chairIndex / 10) * Math.PI * 2;
+  const seatRadius = 2.66;
+  return [
+    HUNT_MEETING_CENTER.x + Math.cos(angle) * seatRadius,
+    HUNT_MEETING_CENTER.z + Math.sin(angle) * seatRadius,
+  ];
+}
+
+export function getHuntSeatFacingRotY(x: number, z: number): number {
+  return Math.atan2(HUNT_MEETING_CENTER.x - x, HUNT_MEETING_CENTER.z - z);
 }
 
 export function getRoomAtPosition(x: number, z: number): HuntRoomDef {

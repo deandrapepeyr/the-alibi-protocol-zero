@@ -16,9 +16,11 @@ import { HuntMap3D } from './HuntMap3D';
 import { getNameplateTexture } from './officeTextures';
 import {
   HUNT_EMERGENCY_BUTTON,
+  HUNT_MEETING_CENTER,
   HUNT_SABOTAGE_STATIONS,
   HUNT_TASK_STATIONS,
   HUNT_VENTS,
+  getHuntSeatFacingRotY,
   getHuntSpawnPoint,
   getRoomAtPosition,
   resolveHuntCollision,
@@ -79,16 +81,18 @@ interface HuntRemoteAvatarProps {
   player: LobbyPlayer;
   isGhost: boolean;
   isKillTarget: boolean;
+  introActive: boolean;
   spawnIndex: number;
   totalPlayers: number;
   remoteTransformsRef: MutableRefObject<LobbyTransformMap>;
 }
 
-/** Remote player avatar (local player is hidden in First-Person POV so it never blocks camera) */
+/** Remote player avatar (sits naturally on Meeting Room chair facing table during intro/before moving!) */
 function HuntRemoteAvatar({
   player,
   isGhost,
   isKillTarget,
+  introActive,
   spawnIndex,
   totalPlayers,
   remoteTransformsRef,
@@ -96,15 +100,23 @@ function HuntRemoteAvatar({
   const groupRef = useRef<THREE.Group>(null);
   const killRingRef = useRef<THREE.Mesh>(null);
   const killMarkerRef = useRef<THREE.Mesh>(null);
-  const [animFlags, setAnimFlags] = useState({ isMoving: false, isJumping: false });
+  const [animFlags, setAnimFlags] = useState({
+    isMoving: false,
+    isJumping: false,
+    isSeated: true,
+  });
   const animFlagsRef = useRef(animFlags);
 
   const [spawnX, spawnZ] = useMemo(
     () => getHuntSpawnPoint(spawnIndex, totalPlayers),
     [spawnIndex, totalPlayers]
   );
+  const seatFacingRotY = useMemo(
+    () => getHuntSeatFacingRotY(spawnX, spawnZ),
+    [spawnX, spawnZ]
+  );
 
-  const smoothState = useRef({ x: spawnX, y: 0, z: spawnZ, rotY: 0 });
+  const smoothState = useRef({ x: spawnX, y: 0, z: spawnZ, rotY: seatFacingRotY });
   const colorPreset = getCharacterColorPreset(player.colorId, player.subjectId);
   const nameplateTex = useMemo(
     () =>
@@ -124,9 +136,17 @@ function HuntRemoteAvatar({
     const dt = Math.min(delta, 0.1);
     let isMoving = false;
     let isJumping = false;
+    let isSeated = introActive;
 
     const remote = remoteTransformsRef.current[player.subjectId];
-    if (remote) {
+    if (introActive) {
+      // During Post-Meeting intro, seat everyone neatly on their Meeting Room chair facing the table!
+      smoothState.current.x = spawnX;
+      smoothState.current.y = 0;
+      smoothState.current.z = spawnZ;
+      smoothState.current.rotY = seatFacingRotY;
+      isSeated = true;
+    } else if (remote) {
       const prevX = smoothState.current.x;
       const prevZ = smoothState.current.z;
       const alpha = 1 - Math.exp(-dt * 12);
@@ -141,13 +161,26 @@ function HuntRemoteAvatar({
         Math.max(dt, 0.001);
       isMoving = (remote.isMoving && dist > 0.02) || speed > 0.25;
       isJumping = remote.isJumping || smoothState.current.y > 0.04;
+      const distFromChair = Math.hypot(remote.x - spawnX, remote.z - spawnZ);
+      isSeated = !isMoving && !isJumping && distFromChair < 0.35;
+      if (isSeated) {
+        smoothState.current.rotY = lerpAngle(smoothState.current.rotY, seatFacingRotY, alpha);
+      }
+    } else {
+      // Idle player/bot who hasn't moved yet stays seated cleanly on their chair facing the table
+      smoothState.current.x = spawnX;
+      smoothState.current.y = 0;
+      smoothState.current.z = spawnZ;
+      smoothState.current.rotY = seatFacingRotY;
+      isSeated = true;
     }
 
     if (
       animFlagsRef.current.isMoving !== isMoving ||
-      animFlagsRef.current.isJumping !== isJumping
+      animFlagsRef.current.isJumping !== isJumping ||
+      animFlagsRef.current.isSeated !== isSeated
     ) {
-      const next = { isMoving, isJumping };
+      const next = { isMoving, isJumping, isSeated };
       animFlagsRef.current = next;
       setAnimFlags(next);
     }
@@ -178,7 +211,7 @@ function HuntRemoteAvatar({
       <OperativeCharacter
         accentColor={isGhost ? '#7dd3fc' : colorPreset.swatch}
         colorId={isGhost ? 'frost' : colorPreset.id}
-        pose="standing"
+        pose={animFlags.isSeated ? 'seated' : 'standing'}
         isMoving={animFlags.isMoving}
         isJumping={animFlags.isJumping}
         isEliminated={isGhost}
@@ -263,22 +296,22 @@ function HuntFirstPersonController({
   const camTargetScratch = useMemo(() => new THREE.Vector3(), []);
   const playerLightRef = useRef<THREE.PointLight>(null);
 
-  // Spawn around Central Meeting Table facing outward/inward cleanly
+  // Spawn seated on our exact Meeting Room chair facing the center table (just like Alibi mode!)
   useEffect(() => {
     const myIdx = Math.max(
       0,
       players.findIndex((p) => p.subjectId === localSubjectId)
     );
     const [sx, sz] = getHuntSpawnPoint(myIdx, Math.max(1, players.length));
-    const faceCenterYaw = Math.atan2(-sx, -sz);
-    yawRef.current = faceCenterYaw + Math.PI; // camera looks along -Z in local frame
-    pitchRef.current = -0.05;
+    const faceCenterRotY = getHuntSeatFacingRotY(sx, sz);
+    yawRef.current = faceCenterRotY + Math.PI; // camera looks along -Z -> faces center table directly!
+    pitchRef.current = -0.06;
 
     const init: LobbyTransform = {
       x: sx,
       y: 0,
       z: sz,
-      rotY: faceCenterYaw,
+      rotY: faceCenterRotY,
       isMoving: false,
       isJumping: false,
       emoteAt: 0,
@@ -408,14 +441,19 @@ function HuntFirstPersonController({
     if (introActive) {
       const elapsedSec = Math.max(0, (performance.now() - introStartedAt) / 1000);
       const tNorm = Math.min(1, elapsedSec / 3.2);
-      const orbitAngle = -0.35 + tNorm * 1.15;
-      const orbitX = Math.sin(orbitAngle) * 5.6;
-      const orbitY = 4.6;
-      const orbitZ = Math.cos(orbitAngle) * 5.6;
+      // Orbit smoothly above the Meeting Table (never colliding with heads/chairs!), then glide cleanly into eye-level at our seat
+      const baseAngle = Math.atan2(
+        nextX - HUNT_MEETING_CENTER.x,
+        nextZ - HUNT_MEETING_CENTER.z
+      );
+      const orbitAngle = baseAngle - 0.85 * (1 - tNorm);
+      const orbitX = HUNT_MEETING_CENTER.x + Math.sin(orbitAngle) * 4.55;
+      const orbitY = 3.25;
+      const orbitZ = HUNT_MEETING_CENTER.z + Math.cos(orbitAngle) * 4.55;
 
       if (tNorm < 0.55) {
         camera.position.set(orbitX, orbitY, orbitZ);
-        camera.lookAt(0, 0.9, 0);
+        camera.lookAt(HUNT_MEETING_CENTER.x, 0.95, HUNT_MEETING_CENTER.z);
       } else {
         const blend = (tNorm - 0.55) / 0.45;
         const ease = blend * blend * (3 - 2 * blend);
@@ -427,14 +465,14 @@ function HuntFirstPersonController({
         const lookForwardX = nextX - Math.sin(yaw) * 4;
         const lookForwardZ = nextZ - Math.cos(yaw) * 4;
         lookAtScratch.set(
-          THREE.MathUtils.lerp(0, lookForwardX, ease),
-          THREE.MathUtils.lerp(0.9, EYE_HEIGHT - 0.15, ease),
-          THREE.MathUtils.lerp(0, lookForwardZ, ease)
+          THREE.MathUtils.lerp(HUNT_MEETING_CENTER.x, lookForwardX, ease),
+          THREE.MathUtils.lerp(0.95, EYE_HEIGHT - 0.12, ease),
+          THREE.MathUtils.lerp(HUNT_MEETING_CENTER.z, lookForwardZ, ease)
         );
         camera.lookAt(lookAtScratch);
       }
       if (playerLightRef.current) {
-        playerLightRef.current.position.set(0, 4.2, 0);
+        playerLightRef.current.position.set(HUNT_MEETING_CENTER.x, 3.4, HUNT_MEETING_CENTER.z);
       }
     } else if (activeVent) {
       // Smooth 3rd-Person angled view focused directly on the vent grate so Impostor can hide & spy!
@@ -609,6 +647,7 @@ function HuntFirstPersonController({
           player={p}
           isGhost={deadIds.includes(p.subjectId)}
           isKillTarget={killTargetId === p.subjectId}
+          introActive={introActive}
           spawnIndex={origIdx}
           totalPlayers={players.length}
           remoteTransformsRef={remoteTransformsRef}
