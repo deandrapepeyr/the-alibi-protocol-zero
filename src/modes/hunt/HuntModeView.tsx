@@ -10,9 +10,10 @@ import {
   SubjectId,
 } from '../../types/game';
 import { audioEngine } from '../../lib/audioEngine';
-import { HuntCanvas2D, HuntHudTickInfo } from './HuntCanvas2D';
+import { HuntHudTickInfo } from './HuntCanvas2D';
 import { HuntHudOverlay } from './HuntHudOverlay';
 import { HuntGameOverModal, HuntMeetingModal } from './HuntMeetingModal';
+import { HuntTopDown3D } from './HuntTopDown3D';
 import { TaskMiniGameModal } from './TaskMiniGameModal';
 import { HuntTaskStation, HuntVent } from './types';
 import { useHuntGame } from './useHuntGame';
@@ -325,8 +326,8 @@ export function HuntModeView({
       : null;
 
   return (
-    <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#0c121d]">
-      <HuntCanvas2D
+    <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#0b111c]">
+      <HuntTopDown3D
         players={players}
         deadIds={hunt.deadIds}
         saboteurIds={saboteurIds}
