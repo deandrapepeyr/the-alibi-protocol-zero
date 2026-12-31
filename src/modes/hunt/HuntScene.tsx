@@ -361,8 +361,8 @@ function HuntFirstPersonController({
       }
     }
 
-    // Optional keyboard look left/right (Q/E or ArrowLeft/ArrowRight)
-    if (!movementDisabled) {
+    // Optional keyboard look left/right (Q/E or ArrowLeft/ArrowRight) — works in both First-Person AND 3rd-Person Vent spying!
+    if (!controlsLocked && !introActive) {
       if (keys['KeyQ'] || keys['ArrowLeft']) yawRef.current += KEYBOARD_TURN_SPEED * dt;
       if (keys['KeyE'] || keys['ArrowRight']) yawRef.current -= KEYBOARD_TURN_SPEED * dt;
     }
@@ -440,22 +440,22 @@ function HuntFirstPersonController({
 
     if (introActive) {
       const elapsedSec = Math.max(0, (performance.now() - introStartedAt) / 1000);
-      const tNorm = Math.min(1, elapsedSec / 3.2);
-      // Orbit smoothly above the Meeting Table (never colliding with heads/chairs!), then glide cleanly into eye-level at our seat
+      const tNorm = Math.min(1, elapsedSec / 6.5);
+      // Slow cinematic orbit above the Meeting Table (6.5s total), then gentle glide into eye-level at our seat!
       const baseAngle = Math.atan2(
         nextX - HUNT_MEETING_CENTER.x,
         nextZ - HUNT_MEETING_CENTER.z
       );
-      const orbitAngle = baseAngle - 0.85 * (1 - tNorm);
+      const orbitAngle = baseAngle - 1.05 * (1 - tNorm);
       const orbitX = HUNT_MEETING_CENTER.x + Math.sin(orbitAngle) * 4.55;
-      const orbitY = 3.25;
+      const orbitY = 3.1;
       const orbitZ = HUNT_MEETING_CENTER.z + Math.cos(orbitAngle) * 4.55;
 
-      if (tNorm < 0.55) {
+      if (tNorm < 0.65) {
         camera.position.set(orbitX, orbitY, orbitZ);
         camera.lookAt(HUNT_MEETING_CENTER.x, 0.95, HUNT_MEETING_CENTER.z);
       } else {
-        const blend = (tNorm - 0.55) / 0.45;
+        const blend = (tNorm - 0.65) / 0.35;
         const ease = blend * blend * (3 - 2 * blend);
         camera.position.set(
           THREE.MathUtils.lerp(orbitX, nextX, ease),
@@ -472,18 +472,29 @@ function HuntFirstPersonController({
         camera.lookAt(lookAtScratch);
       }
       if (playerLightRef.current) {
-        playerLightRef.current.position.set(HUNT_MEETING_CENTER.x, 3.4, HUNT_MEETING_CENTER.z);
+        playerLightRef.current.position.set(HUNT_MEETING_CENTER.x, 3.2, HUNT_MEETING_CENTER.z);
       }
     } else if (activeVent) {
-      // Smooth 3rd-Person angled view focused directly on the vent grate so Impostor can hide & spy!
-      const alpha = 1 - Math.exp(-dt * 7.5);
-      camTargetScratch.set(activeVent.x, 4.85, activeVent.z + 3.15);
+      // 360° Free-Look 3rd-Person Vent Spying Camera (strictly BELOW the 3.6m ceiling & wall-collision safe!)
+      const alpha = 1 - Math.exp(-dt * 9);
+      const orbitDist = 1.55;
+      const rawCamX = activeVent.x + Math.sin(yaw) * orbitDist;
+      const rawCamZ = activeVent.z + Math.cos(yaw) * orbitDist;
+      const [safeCamX, safeCamZ] = resolveHuntCollision(rawCamX, rawCamZ, 0.35);
+      const safeCamY = THREE.MathUtils.clamp(2.2 - pitchRef.current * 0.9, 1.35, 2.95);
+
+      camTargetScratch.set(safeCamX, safeCamY, safeCamZ);
       camera.position.lerp(camTargetScratch, alpha);
-      lookAtScratch.set(activeVent.x, 0.15, activeVent.z);
+
+      // Look past the vent grate in the direction the player is rotating so they can spy down hallways & rooms!
+      const lookAheadX = activeVent.x - Math.sin(yaw) * 2.4;
+      const lookAheadZ = activeVent.z - Math.cos(yaw) * 2.4;
+      const lookAheadY = THREE.MathUtils.clamp(0.85 + pitchRef.current * 1.4, 0.15, 2.1);
+      lookAtScratch.set(lookAheadX, lookAheadY, lookAheadZ);
       camera.lookAt(lookAtScratch);
 
       if (playerLightRef.current) {
-        playerLightRef.current.position.set(activeVent.x, 3.2, activeVent.z);
+        playerLightRef.current.position.set(activeVent.x, 2.5, activeVent.z);
       }
     } else {
       // FIRST-PERSON CAMERA (with gentle natural walk head-bob + surface-aware footsteps!)
@@ -685,9 +696,11 @@ export function HuntScene(props: HuntSceneProps) {
     <div
       className="fixed inset-0 w-full h-[100lvh] min-h-full bg-[#090d16] touch-none select-none"
       onPointerDown={(e) => {
-        if (props.controlsLocked) return;
-        // On mobile, left half is reserved for the floating movement joystick; right half drags to look!
-        if (e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.48) return;
+        if (props.controlsLocked || props.introActive) return;
+        // On mobile, left half is reserved for joystick ONLY when not inside a Vent; inside a Vent, full screen drags to look 360°!
+        if (!props.localVentId && e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.48) {
+          return;
+        }
         lookDragRef.current = {
           pointerId: e.pointerId,
           lastX: e.clientX,

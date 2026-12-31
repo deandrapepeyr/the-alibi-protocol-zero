@@ -426,10 +426,15 @@ export function HuntHudOverlay({
 
       {/* Vent Hiding Top-Center Status Badge */}
       {activeVent && !introActive && (
-        <div className="fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-[#091524]/92 border border-sky-400/60 text-center shadow-[0_0_24px_rgba(56,189,248,0.4)] backdrop-blur-xl flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-          <span className="text-[11px] sm:text-xs font-extrabold tracking-wider text-sky-200 uppercase whitespace-nowrap">
-            SEMBUNYI DI VENT · {activeVentRoomName}
+        <div className="fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5">
+          <div className="px-4 py-2 rounded-full bg-[#091524]/92 border border-sky-400/60 text-center shadow-[0_0_24px_rgba(56,189,248,0.4)] backdrop-blur-xl flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+            <span className="text-[11px] sm:text-xs font-extrabold tracking-wider text-sky-200 uppercase whitespace-nowrap">
+              SEMBUNYI DI VENT · {activeVentRoomName}
+            </span>
+          </div>
+          <span className="px-3 py-0.5 rounded-full bg-black/55 border border-white/10 text-[10px] text-neutral-300 backdrop-blur-md">
+            Geser layar untuk melihat sekeliling vent
           </span>
         </div>
       )}

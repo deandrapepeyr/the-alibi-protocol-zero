@@ -1,4 +1,5 @@
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { ShieldCheck, Skull } from 'lucide-react';
 import { MobileLobbyControls } from '../../components/ui/MobileLobbyControls';
 import { MobileLobbyInput } from '../../scene/LobbyCharacterController';
 import {
@@ -32,7 +33,168 @@ interface HuntModeViewProps {
   onReturnToLobby: () => void;
 }
 
-const INTRO_DURATION_MS = 3300;
+const INTRO_DURATION_MS = 6500;
+
+/** Dramatic Hunt-specific Role Assignment Roulette (CREW vs IMPOSTOR) shown at match start */
+function HuntRoleRevealModal({
+  visible,
+  localRole,
+  fellowSaboteurs,
+  getDisplayName,
+  onDone,
+}: {
+  visible: boolean;
+  localRole: PlayerRole;
+  fellowSaboteurs: SubjectId[];
+  getDisplayName: (id: SubjectId) => string;
+  onDone: () => void;
+}) {
+  const [highlightIdx, setHighlightIdx] = useState(0);
+  const [locked, setLocked] = useState(false);
+
+  const isImpostor = localRole === 'SABOTEUR';
+
+  useEffect(() => {
+    if (!visible) {
+      setLocked(false);
+      return;
+    }
+    const targetIdx = isImpostor ? 1 : 0;
+    const totalSteps = 10 + (targetIdx === 1 ? 1 : 0);
+    const timers: number[] = [];
+    setLocked(false);
+    setHighlightIdx(0);
+
+    let elapsed = 0;
+    for (let step = 1; step <= totalSteps; step++) {
+      const p = step / totalSteps;
+      elapsed += Math.round(90 + Math.pow(p, 2.1) * 260);
+      const idx = step % 2;
+      const isFinal = step === totalSteps;
+      timers.push(
+        window.setTimeout(() => {
+          setHighlightIdx(idx);
+          if (isFinal) {
+            setLocked(true);
+            audioEngine.playUiConfirm();
+          } else {
+            audioEngine.playUiClick();
+          }
+        }, elapsed)
+      );
+    }
+
+    // Auto-continue cleanly into the Meeting Dispersal camera after players see their role
+    timers.push(
+      window.setTimeout(() => {
+        onDone();
+      }, elapsed + 2800)
+    );
+
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [isImpostor, onDone, visible]);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      onClick={() => {
+        if (locked) onDone();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05070e]/92 backdrop-blur-md font-sans select-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-3xl bg-[#0d1220] border border-white/15 p-6 text-center shadow-2xl space-y-5"
+      >
+        <div className="space-y-1">
+          <span className="block text-[10px] font-bold tracking-[0.26em] text-amber-300 uppercase">
+            {locked ? 'PERAN TERPILIH · HUNT' : 'MENGACAK PERAN HUNT...'}
+          </span>
+          <h2 className="text-xl font-black text-white tracking-tight">
+            {locked
+              ? isImpostor
+                ? 'KAMU ADALAH IMPOSTOR'
+                : 'KAMU ADALAH CREW'
+              : 'Menentukan Peranmu...'}
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            {
+              key: 'crew',
+              label: 'CREW',
+              sub: 'Selesaikan Task',
+              icon: ShieldCheck,
+              activeCls:
+                'border-emerald-400 bg-emerald-500/20 text-emerald-100 shadow-[0_0_28px_rgba(16,185,129,0.4)] scale-[1.03]',
+            },
+            {
+              key: 'impostor',
+              label: 'IMPOSTOR',
+              sub: 'Sabotase & Kill',
+              icon: Skull,
+              activeCls:
+                'border-red-400 bg-red-500/20 text-red-100 shadow-[0_0_28px_rgba(239,68,68,0.45)] scale-[1.03]',
+            },
+          ].map((card, idx) => {
+            const Icon = card.icon;
+            const active = highlightIdx === idx;
+            const dimmed = locked && !active;
+            return (
+              <div
+                key={card.key}
+                className={`rounded-2xl border-2 p-4 flex flex-col items-center gap-2 transition-all duration-150 ${
+                  active
+                    ? card.activeCls
+                    : dimmed
+                      ? 'border-white/5 bg-white/[0.02] text-neutral-600 opacity-35 scale-95'
+                      : 'border-white/10 bg-white/[0.04] text-neutral-400'
+                }`}
+              >
+                <Icon className="w-8 h-8" />
+                <span className="text-sm font-black tracking-wider">{card.label}</span>
+                <span className="text-[11px] opacity-80">{card.sub}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        {locked ? (
+          <div className="space-y-3">
+            <p className="text-xs text-neutral-300 leading-relaxed">
+              {isImpostor
+                ? 'Gunakan Vent untuk sembunyi, lakukan Sabotase, dan eliminasi Crew saat cooldown siap!'
+                : 'Jelajahi 6 ruangan kantor, selesaikan seluruh task, dan laporkan jasad yang ditemukan.'}
+            </p>
+            {isImpostor && fellowSaboteurs.length > 0 && (
+              <div className="text-xs text-red-200 bg-red-500/15 border border-red-400/30 rounded-xl px-3.5 py-2">
+                <span className="text-red-300/80">Rekan Impostor: </span>
+                <strong className="text-white">
+                  {fellowSaboteurs.map(getDisplayName).join(', ')}
+                </strong>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onDone}
+              className="w-full py-2.5 rounded-full text-xs font-extrabold tracking-wider uppercase bg-white text-neutral-950 hover:bg-neutral-200 transition-colors cursor-pointer"
+            >
+              Masuk Meeting Room
+            </button>
+          </div>
+        ) : (
+          <div className="py-1 flex items-center justify-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:-0.2s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-bounce [animation-delay:-0.1s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-bounce" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Complete Self-Contained Protocol Hunt Mode (Tasks, Kill, Bodies, Report, Sabotage, Meeting & Voting).
@@ -64,11 +226,18 @@ export function HuntModeView({
   });
 
   const [openTask, setOpenTask] = useState<HuntTaskStation | null>(null);
-  const [introActive, setIntroActive] = useState<boolean>(true);
+  const [roleRevealActive, setRoleRevealActive] = useState<boolean>(true);
+  const [introActive, setIntroActive] = useState<boolean>(false);
   const [introStartedAt, setIntroStartedAt] = useState<number>(() => performance.now());
   const wasInMeetingRef = useRef<boolean>(false);
 
-  // Trigger smooth Post-Meeting Dispersal camera animation on initial match entry AND right after any Meeting closes
+  const handleFinishRoleReveal = useCallback(() => {
+    setRoleRevealActive(false);
+    setIntroStartedAt(performance.now());
+    setIntroActive(true);
+  }, []);
+
+  // Trigger smooth Post-Meeting Dispersal camera animation right after any Meeting closes
   useEffect(() => {
     const inMeeting = Boolean(hunt.meeting);
     if (wasInMeetingRef.current && !inMeeting && !hunt.gameOver) {
@@ -105,7 +274,7 @@ export function HuntModeView({
     setHudState(info);
   }, []);
 
-  // Enter Vent -> hide character inside vent & switch camera smoothly to 3rd-Person Vent POV
+  // Enter Vent -> hide character inside vent & switch camera smoothly to 360° 3rd-Person Vent POV
   const handleEnterVent = useCallback(
     (vent: HuntVent) => {
       audioEngine.playSoftLanding();
@@ -144,13 +313,14 @@ export function HuntModeView({
     hunt.setLocalVentState(null);
   }, [hunt]);
 
-  const controlsLocked = Boolean(openTask || hunt.meeting || hunt.gameOver);
+  const controlsLocked = Boolean(openTask || hunt.meeting || hunt.gameOver || roleRevealActive);
   const activeKillTargetId =
     localRole === 'SABOTEUR' &&
     !hunt.isLocalDead &&
     hunt.killCooldown === 0 &&
     !hunt.localVentId &&
-    !introActive
+    !introActive &&
+    !roleRevealActive
       ? hudState.nearbyKillTarget?.subjectId ?? null
       : null;
 
@@ -164,7 +334,7 @@ export function HuntModeView({
         ventingPlayers={hunt.ventingPlayers}
         localVentId={hunt.localVentId}
         killTargetId={activeKillTargetId}
-        introActive={introActive}
+        introActive={introActive || roleRevealActive}
         introStartedAt={introStartedAt}
         completedTaskIds={hunt.localCompletedTaskIds}
         activeSabotage={hunt.activeSabotage}
@@ -219,6 +389,15 @@ export function HuntModeView({
         onReturnToLobby={onReturnToLobby}
       />
 
+      {/* Match-Start Role Selection Roulette (CREW vs IMPOSTOR) */}
+      <HuntRoleRevealModal
+        visible={roleRevealActive}
+        localRole={localRole}
+        fellowSaboteurs={fellowSaboteurs}
+        getDisplayName={getDisplayName}
+        onDone={handleFinishRoleReveal}
+      />
+
       {/* Interactive Crew Task Mini-Game Modal */}
       <TaskMiniGameModal
         task={openTask}
@@ -250,7 +429,7 @@ export function HuntModeView({
         onReturnToLobby={onReturnToLobby}
       />
 
-      {/* Large Ergonomic Mobile Joystick (hidden during modal, meeting, intro, or while inside a Vent) */}
+      {/* Large Ergonomic Mobile Joystick (hidden during modal, meeting, role reveal, intro, or while inside a Vent) */}
       <MobileLobbyControls
         visible={!controlsLocked && !introActive && !hunt.localVentId}
         mobileInputRef={mobileInputRef}
