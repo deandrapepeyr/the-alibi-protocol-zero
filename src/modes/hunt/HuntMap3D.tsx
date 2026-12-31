@@ -17,6 +17,7 @@ import {
 import { getNameplateTexture, getRoomSignTexture } from './officeTextures';
 import {
   CctvCameraProp3D,
+  DoorwayFrame3D,
   ExecutiveChair3D,
   ExecutiveWorkstation3D,
   FramedPainting3D,
@@ -228,22 +229,29 @@ export function HuntMap3D({
         );
       })}
 
-      {/* ================= 4. DOORWAY HAZARD THRESHOLDS & WALL SIGNBOARDS ================= */}
+      {/* ================= 4. ARCHITECTURAL 3D DOORWAY FRAMES, HAZARD THRESHOLDS & SIGNBOARDS ================= */}
       {[
-        { pos: [-23.6, 2.95, -14.0] as [number, number, number], rot: Math.PI / 2, label: 'SERVER VAULT', hz: [-24.0, -14.0, true] as const },
-        { pos: [-23.6, 2.95, 0.0] as [number, number, number], rot: Math.PI / 2, label: 'POWER GENERATOR', hz: [-24.0, 0.0, true] as const },
-        { pos: [-23.6, 2.95, 14.0] as [number, number, number], rot: Math.PI / 2, label: 'CCTV SECURITY', hz: [-24.0, 14.0, true] as const },
-        { pos: [23.6, 2.95, -14.0] as [number, number, number], rot: -Math.PI / 2, label: 'RUANG CEO', hz: [24.0, -14.0, true] as const },
-        { pos: [23.6, 2.95, 0.0] as [number, number, number], rot: -Math.PI / 2, label: 'ARCHIVE & BRANKAS', hz: [24.0, 0.0, true] as const },
-        { pos: [23.6, 2.95, 14.0] as [number, number, number], rot: -Math.PI / 2, label: 'MAIN WORKSPACE', hz: [24.0, 14.0, true] as const },
-        { pos: [-12.0, 2.95, -16.8] as [number, number, number], rot: 0, label: 'SKY LOUNGE', hz: [-12.0, -17.2, false] as const },
-        { pos: [12.0, 2.95, -16.8] as [number, number, number], rot: 0, label: 'HELIPAD ACCESS', hz: [12.0, -17.2, false] as const },
-        { pos: [-12.0, 2.95, 16.8] as [number, number, number], rot: Math.PI, label: 'VIP PANTRY', hz: [-12.0, 17.2, false] as const },
-        { pos: [12.0, 2.95, 16.8] as [number, number, number], rot: Math.PI, label: 'STORAGE BASEMENT', hz: [12.0, 17.2, false] as const },
-        { pos: [-12.2, 2.95, 0] as [number, number, number], rot: Math.PI / 2, label: 'GRAND MEETING HALL', hz: [-12.5, 0, true] as const },
-        { pos: [12.2, 2.95, 0] as [number, number, number], rot: -Math.PI / 2, label: 'GRAND MEETING HALL', hz: [12.5, 0, true] as const },
+        { pos: [-23.6, 3.12, -14.0] as [number, number, number], rot: Math.PI / 2, label: 'SERVER VAULT', hz: [-24.0, -14.0, true, 4.0] as const },
+        { pos: [-23.6, 3.12, 0.0] as [number, number, number], rot: Math.PI / 2, label: 'POWER GENERATOR', hz: [-24.0, 0.0, true, 4.0] as const },
+        { pos: [-23.6, 3.12, 14.0] as [number, number, number], rot: Math.PI / 2, label: 'CCTV SECURITY', hz: [-24.0, 14.0, true, 4.0] as const },
+        { pos: [23.6, 3.12, -14.0] as [number, number, number], rot: -Math.PI / 2, label: 'RUANG CEO', hz: [24.0, -14.0, true, 4.0] as const },
+        { pos: [23.6, 3.12, 0.0] as [number, number, number], rot: -Math.PI / 2, label: 'ARCHIVE & BRANKAS', hz: [24.0, 0.0, true, 4.0] as const },
+        { pos: [23.6, 3.12, 14.0] as [number, number, number], rot: -Math.PI / 2, label: 'MAIN WORKSPACE', hz: [24.0, 14.0, true, 4.0] as const },
+        { pos: [-12.0, 3.12, -16.8] as [number, number, number], rot: 0, label: 'SKY LOUNGE', hz: [-12.0, -17.2, false, 4.0] as const },
+        { pos: [12.0, 3.12, -16.8] as [number, number, number], rot: 0, label: 'HELIPAD ACCESS', hz: [12.0, -17.2, false, 4.0] as const },
+        { pos: [-12.0, 3.12, 16.8] as [number, number, number], rot: Math.PI, label: 'VIP PANTRY', hz: [-12.0, 17.2, false, 4.0] as const },
+        { pos: [12.0, 3.12, 16.8] as [number, number, number], rot: Math.PI, label: 'STORAGE BASEMENT', hz: [12.0, 17.2, false, 4.0] as const },
+        { pos: [-12.1, 3.12, 0] as [number, number, number], rot: Math.PI / 2, label: 'GRAND MEETING HALL', hz: [-12.5, 0, true, 5.2] as const },
+        { pos: [12.1, 3.12, 0] as [number, number, number], rot: -Math.PI / 2, label: 'GRAND MEETING HALL', hz: [12.5, 0, true, 5.2] as const },
       ].map((s, idx) => (
         <group key={idx}>
+          <DoorwayFrame3D
+            position={[s.hz[0], 0, s.hz[1]]}
+            rotationY={s.hz[2] ? Math.PI / 2 : 0}
+            openingWidth={s.hz[3]}
+            wallHeight={WALL_HEIGHT}
+            isOffline={isLightsOut}
+          />
           <WallSignboard3D label={s.label} position={s.pos} rotationY={s.rot} />
           {/* Yellow-black diagonal hazard strip across every doorway floor threshold */}
           <mesh
@@ -251,7 +259,7 @@ export function HuntMap3D({
             rotation={[-Math.PI / 2, 0, s.hz[2] ? Math.PI / 2 : 0]}
             material={floorMats.hazard}
           >
-            <planeGeometry args={[3.9, 0.55]} />
+            <planeGeometry args={[s.hz[3] - 0.3, 0.55]} />
           </mesh>
         </group>
       ))}
@@ -262,13 +270,8 @@ export function HuntMap3D({
       <CctvCameraProp3D position={[-21.4, WALL_HEIGHT - 0.35, 14.6]} rotationY={(3 * Math.PI) / 4} />
       <CctvCameraProp3D position={[21.4, WALL_HEIGHT - 0.35, 14.6]} rotationY={(-3 * Math.PI) / 4} />
 
-      {/* ================= 5. ROOM 0: GRAND MEETING HALL (CENTER · 12 EXECUTIVE CHAIRS) ================= */}
+      {/* ================= 5. ROOM 0: GRAND MEETING HALL (CENTER · CLEAN CARPET · 12 EXECUTIVE CHAIRS · NO PILLARS) ================= */}
       <group position={[HUNT_EMERGENCY_BUTTON.x, 0, HUNT_EMERGENCY_BUTTON.z]}>
-        {/* Decorative Gold Floor Ring */}
-        <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
-          <ringGeometry args={[4.45, 4.65, 48]} />
-        </mesh>
-
         {/* Grand Circular Mahogany + Gold-Inlay Conference Table */}
         <mesh position={[0, 0.45, 0]} material={PH_MATS.obsidian}>
           <cylinderGeometry args={[1.25, 1.55, 0.9, 24]} />
@@ -304,31 +307,11 @@ export function HuntMap3D({
           />
         ))}
 
-        {/* Overhead Illuminated Gold Chandelier Ring */}
-        <mesh position={[0, WALL_HEIGHT - 0.35, 0]} rotation={[Math.PI / 2, 0, 0]} material={isLightsOut ? PH_MATS.obsidian : PH_MATS.warmGlow}>
-          <torusGeometry args={[2.8, 0.08, 12, 48]} />
-        </mesh>
-        <mesh position={[0, WALL_HEIGHT - 0.35, 0]} rotation={[Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
-          <torusGeometry args={[2.95, 0.05, 10, 48]} />
-        </mesh>
-
-        {/* 4 Corner Potted Plants & Gold Architectural Columns */}
-        {[
-          [-10.6, -7.8],
-          [10.6, -7.8],
-          [-10.6, 7.8],
-          [10.6, 7.8],
-        ].map(([px, pz], idx) => (
-          <group key={idx}>
-            <PottedPlant3D position={[px, 0, pz]} />
-            <mesh position={[px * 0.72, WALL_HEIGHT / 2, pz * 0.72]} material={PH_MATS.obsidian}>
-              <cylinderGeometry args={[0.26, 0.28, WALL_HEIGHT, 12]} />
-            </mesh>
-            <mesh position={[px * 0.72, 0.14, pz * 0.72]} material={PH_MATS.gold}>
-              <cylinderGeometry args={[0.32, 0.34, 0.28, 12]} />
-            </mesh>
-          </group>
-        ))}
+        {/* Clean Corner Potted Plants only (NO obstructing pillars & NO yellow floor ring!) */}
+        <PottedPlant3D position={[-10.6, 0, -7.8]} />
+        <PottedPlant3D position={[10.6, 0, -7.8]} />
+        <PottedPlant3D position={[-10.6, 0, 7.8]} />
+        <PottedPlant3D position={[10.6, 0, 7.8]} />
       </group>
 
       {/* ================= 6. ROOM 1: SERVER VAULT (WEST-TOP) ================= */}

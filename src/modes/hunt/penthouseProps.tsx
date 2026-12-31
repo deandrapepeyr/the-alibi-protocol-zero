@@ -65,20 +65,24 @@ export function getPenthouseTextures(): PenthouseTexturePack {
   mCtx.strokeRect(129.5, 129.5, 125, 125);
   const midnightMarble = configureRepeat(new THREE.CanvasTexture(mCan), 14, 14);
 
-  // 2. Executive Royal-Slate Carpet (Grand Meeting Hall & Main Workspace)
+  // 2. Smooth Plush Navy Velvet Carpet (NO grid lines — looks like real soft meeting-room carpet!)
   const [cCan, cCtx] = makeCanvas(128, 128);
-  cCtx.fillStyle = '#3b5375';
+  cCtx.fillStyle = '#334b6e';
   cCtx.fillRect(0, 0, 128, 128);
-  cCtx.fillStyle = 'rgba(255,255,255,0.06)';
-  for (let y = 0; y < 128; y += 8) {
-    for (let x = (y % 16 === 0 ? 0 : 4); x < 128; x += 8) {
-      cCtx.fillRect(x, y, 2, 2);
+  // Subtle organic woven fiber speckles (zero tile border lines!)
+  for (let y = 0; y < 128; y += 4) {
+    for (let x = 0; x < 128; x += 4) {
+      const v = (x * 17 + y * 31) % 11;
+      if (v < 3) {
+        cCtx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+        cCtx.fillRect(x, y, 2, 2);
+      } else if (v === 5) {
+        cCtx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+        cCtx.fillRect(x, y, 2, 2);
+      }
     }
   }
-  cCtx.strokeStyle = 'rgba(20,30,48,0.45)';
-  cCtx.lineWidth = 2;
-  cCtx.strokeRect(0, 0, 128, 128);
-  const navyCarpet = configureRepeat(new THREE.CanvasTexture(cCan), 10, 10);
+  const navyCarpet = configureRepeat(new THREE.CanvasTexture(cCan), 12, 12);
 
   // 3. Warm Golden-Walnut Herringbone Parquet (CEO, Sky Lounge, VIP Pantry)
   const [wCan, wCtx] = makeCanvas(256, 256);
@@ -974,6 +978,69 @@ export function BistroDiningSet3D({
       </mesh>
       <ExecutiveChair3D position={[-0.95, 0, 0]} rotationY={-Math.PI / 2} mat={PH_MATS.darkOak} />
       <ExecutiveChair3D position={[0.95, 0, 0]} rotationY={Math.PI / 2} mat={PH_MATS.darkOak} />
+    </group>
+  );
+}
+
+/** Architectural 3D Sliding Doorway Frame (side jambs + upper wall header transom + open glass-steel door leaves) */
+export function DoorwayFrame3D({
+  position,
+  rotationY = 0,
+  openingWidth = 4.0,
+  wallHeight = 3.8,
+  isOffline = false,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  openingWidth?: number;
+  wallHeight?: number;
+  isOffline?: boolean;
+}) {
+  const doorHeight = 2.52;
+  const headerH = Math.max(0.4, wallHeight - doorHeight);
+  const jambW = 0.42;
+  const halfSpan = openingWidth / 2;
+
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Upper Header Wall Transom (closes the gap above the doorway up to the ceiling!) */}
+      <mesh position={[0, doorHeight + headerH / 2, 0]} material={PH_MATS.darkSteel}>
+        <boxGeometry args={[openingWidth + 0.12, headerH, 0.66]} />
+      </mesh>
+      {/* Brushed Gold Lintel Trim right above the door opening */}
+      <mesh position={[0, doorHeight + 0.04, 0]} material={PH_MATS.gold}>
+        <boxGeometry args={[openingWidth + 0.14, 0.08, 0.72]} />
+      </mesh>
+      {/* Status Indicator LED Bar centered above the doorway */}
+      <mesh position={[0, doorHeight + 0.24, 0.35]} material={isOffline ? PH_MATS.ledRed : PH_MATS.ledGreen}>
+        <boxGeometry args={[0.75, 0.06, 0.03]} />
+      </mesh>
+      <mesh position={[0, doorHeight + 0.24, -0.35]} material={isOffline ? PH_MATS.ledRed : PH_MATS.ledGreen}>
+        <boxGeometry args={[0.75, 0.06, 0.03]} />
+      </mesh>
+
+      {/* Left & Right Heavy Doorway Jamb Pillars */}
+      <mesh position={[-halfSpan + jambW / 2, doorHeight / 2, 0]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[jambW, doorHeight, 0.7]} />
+      </mesh>
+      <mesh position={[halfSpan - jambW / 2, doorHeight / 2, 0]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[jambW, doorHeight, 0.7]} />
+      </mesh>
+
+      {/* Recessed Open Sliding Glass-Steel Door Leaves on Left & Right edges */}
+      {[-1, 1].map((side) => (
+        <group
+          key={side}
+          position={[side * (halfSpan - jambW - 0.16), doorHeight / 2, 0]}
+        >
+          <mesh material={PH_MATS.darkSteel}>
+            <boxGeometry args={[0.32, doorHeight - 0.06, 0.12]} />
+          </mesh>
+          <mesh material={PH_MATS.glassTint}>
+            <boxGeometry args={[0.18, doorHeight - 0.55, 0.14]} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
