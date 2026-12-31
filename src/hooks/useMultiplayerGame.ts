@@ -270,6 +270,13 @@ export function useMultiplayerGame() {
   const [selectedCategory, setSelectedCategory] = useState<WordCategory>('scene');
   const [turnTimerPreset, setTurnTimerPreset] = useState<TurnTimerPreset>(45);
   const [enableJokerRole, setEnableJokerRole] = useState<boolean>(false);
+  const [enableRoleRevealAnim, setEnableRoleRevealAnim] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('alibi_enable_role_reveal_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [isPublicRoom, setIsPublicRoom] = useState<boolean>(true);
   const [matchInProgressInRoom, setMatchInProgressInRoom] = useState<boolean>(false);
   const [devForcedRole, setDevForcedRole] = useState<PlayerRole | null>(null);
@@ -471,6 +478,7 @@ export function useMultiplayerGame() {
   const totalTurnsCompletedRef = useRef(totalTurnsCompleted);
   const votingOpenRef = useRef(votingOpen);
   const votingSessionActiveRef = useRef(votingSessionActive);
+  const enableRoleRevealAnimRef = useRef(enableRoleRevealAnim);
   const votingOpenedCycleRef = useRef<number>(0);
   const gameModeRef = useRef<GameMode>(gameMode);
   const turnRoundRef = useRef(turnRound);
@@ -496,6 +504,14 @@ export function useMultiplayerGame() {
   useEffect(() => {
     votingSessionActiveRef.current = votingSessionActive;
   }, [votingSessionActive]);
+  useEffect(() => {
+    enableRoleRevealAnimRef.current = enableRoleRevealAnim;
+    try {
+      localStorage.setItem('alibi_enable_role_reveal_v1', enableRoleRevealAnim ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [enableRoleRevealAnim]);
   useEffect(() => {
     gameModeRef.current = gameMode;
   }, [gameMode]);
@@ -695,8 +711,14 @@ export function useMultiplayerGame() {
   const triggerRoleRevealSplash = useCallback(() => {
     if (roleRevealTimeoutRef.current) {
       window.clearTimeout(roleRevealTimeoutRef.current);
+      roleRevealTimeoutRef.current = null;
     }
     pendingRoleRevealRef.current = false;
+    // Skip full-screen role card splash when Host disabled Role Card Animation (ideal for local/in-person play)
+    if (!enableRoleRevealAnimRef.current) {
+      setRoleRevealVisible(false);
+      return;
+    }
     setRoleRevealVisible(true);
     roleRevealTimeoutRef.current = window.setTimeout(() => {
       roleRevealTimeoutRef.current = null;
@@ -2678,6 +2700,7 @@ export function useMultiplayerGame() {
           rosterColors,
           seatByClientId,
           turnTimerPreset: syncedTimerPreset,
+          enableRoleRevealAnim: syncedRoleRevealAnim,
         } = payload as {
           gameMode?: GameMode;
           caseId: string;
@@ -2690,7 +2713,12 @@ export function useMultiplayerGame() {
           rosterColors?: Partial<Record<SubjectId, CharacterColorId>>;
           seatByClientId?: Record<string, SubjectId>;
           turnTimerPreset?: TurnTimerPreset;
+          enableRoleRevealAnim?: boolean;
         };
+        if (typeof syncedRoleRevealAnim === 'boolean') {
+          enableRoleRevealAnimRef.current = syncedRoleRevealAnim;
+          setEnableRoleRevealAnim(syncedRoleRevealAnim);
+        }
         const nextMode: GameMode = syncedGameMode === 'hunt' ? 'hunt' : 'alibi';
         setGameMode(nextMode);
         const resolvedCase =
@@ -2724,6 +2752,7 @@ export function useMultiplayerGame() {
           rosterColors,
           seatByClientId,
           turnTimerPreset: syncedTimerPreset,
+          enableRoleRevealAnim: syncedRoleRevealAnim,
         } = payload as {
           gameMode?: GameMode;
           caseId: string;
@@ -2736,7 +2765,12 @@ export function useMultiplayerGame() {
           rosterColors?: Partial<Record<SubjectId, CharacterColorId>>;
           seatByClientId?: Record<string, SubjectId>;
           turnTimerPreset?: TurnTimerPreset;
+          enableRoleRevealAnim?: boolean;
         };
+        if (typeof syncedRoleRevealAnim === 'boolean') {
+          enableRoleRevealAnimRef.current = syncedRoleRevealAnim;
+          setEnableRoleRevealAnim(syncedRoleRevealAnim);
+        }
         if (syncedGameMode === 'hunt' || syncedGameMode === 'alibi') {
           setGameMode(syncedGameMode);
         }
@@ -3229,6 +3263,7 @@ export function useMultiplayerGame() {
       rosterColors,
       seatByClientId,
       turnTimerPreset,
+      enableRoleRevealAnim,
     });
   }, [
     applyStartMatch,
@@ -3236,6 +3271,7 @@ export function useMultiplayerGame() {
     clientId,
     devForcedRole,
     enableJokerRole,
+    enableRoleRevealAnim,
     gameMode,
     isHost,
     localSubjectId,
@@ -3329,8 +3365,9 @@ export function useMultiplayerGame() {
       rosterColors,
       seatByClientId,
       turnTimerPreset,
+      enableRoleRevealAnim,
     });
-  }, [applyStartMatch, broadcastEvent, enableJokerRole, gameMode, isHost, selectedCategory, turnTimerPreset]);
+  }, [applyStartMatch, broadcastEvent, enableJokerRole, enableRoleRevealAnim, gameMode, isHost, selectedCategory, turnTimerPreset]);
 
   const triggerReplayIntro = useCallback(() => {
     audioEngine.unlock();
@@ -4457,6 +4494,8 @@ export function useMultiplayerGame() {
     setTurnTimerPreset,
     enableJokerRole,
     setEnableJokerRole,
+    enableRoleRevealAnim,
+    setEnableRoleRevealAnim,
     isPublicRoom,
     setIsPublicRoom,
     matchInProgressInRoom,

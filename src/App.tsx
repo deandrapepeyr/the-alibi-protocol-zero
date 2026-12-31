@@ -161,6 +161,8 @@ export function App() {
     setTurnTimerPreset,
     enableJokerRole,
     setEnableJokerRole,
+    enableRoleRevealAnim,
+    setEnableRoleRevealAnim,
     isPublicRoom,
     setIsPublicRoom,
     matchInProgressInRoom,
@@ -481,6 +483,8 @@ export function App() {
           onSelectTurnTimerPreset={setTurnTimerPreset}
           enableJokerRole={enableJokerRole}
           onToggleJokerRole={setEnableJokerRole}
+          enableRoleRevealAnim={enableRoleRevealAnim}
+          onToggleRoleRevealAnim={setEnableRoleRevealAnim}
           isPublicRoom={isPublicRoom}
           onTogglePublicRoom={setIsPublicRoom}
           matchInProgressInRoom={matchInProgressInRoom}

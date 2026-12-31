@@ -47,6 +47,8 @@ interface LobbyOverlayProps {
   onSelectTurnTimerPreset: (preset: TurnTimerPreset) => void;
   enableJokerRole: boolean;
   onToggleJokerRole: (enabled: boolean) => void;
+  enableRoleRevealAnim: boolean;
+  onToggleRoleRevealAnim: (enabled: boolean) => void;
   isPublicRoom: boolean;
   onTogglePublicRoom: (isPublic: boolean) => void;
   matchInProgressInRoom?: boolean;
@@ -109,6 +111,8 @@ export function LobbyOverlay({
   onSelectTurnTimerPreset,
   enableJokerRole,
   onToggleJokerRole,
+  enableRoleRevealAnim,
+  onToggleRoleRevealAnim,
   isPublicRoom,
   onTogglePublicRoom,
   matchInProgressInRoom = false,
@@ -966,6 +970,23 @@ export function LobbyOverlay({
                   >
                     <span>Enable Joker Role</span>
                     <span className="font-bold">{enableJokerRole ? 'ON' : 'OFF'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !enableRoleRevealAnim;
+                      audioEngine.playUiToggle(next);
+                      onToggleRoleRevealAnim(next);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
+                      enableRoleRevealAnim
+                        ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+                        : 'border-white/10 bg-white/[0.03] text-neutral-400 hover:border-white/25'
+                    }`}
+                  >
+                    <span>Animasi Card Role</span>
+                    <span className="font-bold">{enableRoleRevealAnim ? 'ON' : 'OFF'}</span>
                   </button>
                 </div>
               )}
