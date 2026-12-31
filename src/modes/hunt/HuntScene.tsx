@@ -45,6 +45,11 @@ interface HuntSceneProps {
   deadIds: SubjectId[];
   saboteurIds: SubjectId[];
   bodies: HuntBody[];
+  ventingPlayers: Partial<Record<SubjectId, string>>;
+  localVentId: string | null;
+  killTargetId: SubjectId | null;
+  introActive: boolean;
+  introStartedAt: number;
   completedTaskIds: string[];
   activeSabotage: HuntActiveSabotage | null;
   localSubjectId: SubjectId;
@@ -73,6 +78,7 @@ function lerpAngle(current: number, target: number, alpha: number): number {
 interface HuntRemoteAvatarProps {
   player: LobbyPlayer;
   isGhost: boolean;
+  isKillTarget: boolean;
   spawnIndex: number;
   totalPlayers: number;
   remoteTransformsRef: MutableRefObject<LobbyTransformMap>;
@@ -82,11 +88,14 @@ interface HuntRemoteAvatarProps {
 function HuntRemoteAvatar({
   player,
   isGhost,
+  isKillTarget,
   spawnIndex,
   totalPlayers,
   remoteTransformsRef,
 }: HuntRemoteAvatarProps) {
   const groupRef = useRef<THREE.Group>(null);
+  const killRingRef = useRef<THREE.Mesh>(null);
+  const killMarkerRef = useRef<THREE.Mesh>(null);
   const [animFlags, setAnimFlags] = useState({ isMoving: false, isJumping: false });
   const animFlagsRef = useRef(animFlags);
 
@@ -100,14 +109,18 @@ function HuntRemoteAvatar({
   const nameplateTex = useMemo(
     () =>
       getNameplateTexture(
-        isGhost ? `${player.nickname} · GHOST` : player.nickname,
-        isGhost ? '#7dd3fc' : colorPreset.swatch,
-        false
+        isKillTarget
+          ? `☠ TARGET · ${player.nickname}`
+          : isGhost
+            ? `${player.nickname} · GHOST`
+            : player.nickname,
+        isKillTarget ? '#ef4444' : isGhost ? '#7dd3fc' : colorPreset.swatch,
+        isKillTarget
       ),
-    [colorPreset.swatch, isGhost, player.nickname]
+    [colorPreset.swatch, isGhost, isKillTarget, player.nickname]
   );
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.1);
     let isMoving = false;
     let isJumping = false;
@@ -147,6 +160,17 @@ function HuntRemoteAvatar({
       );
       groupRef.current.rotation.y = smoothState.current.rotY;
     }
+
+    // Pulse crimson kill-target indicator on the victim's feet & overhead diamond
+    const t = clock.getElapsedTime();
+    if (killRingRef.current) {
+      const s = 1 + Math.sin(t * 7.5) * 0.14;
+      killRingRef.current.scale.set(s, s, 1);
+    }
+    if (killMarkerRef.current) {
+      killMarkerRef.current.position.y = 2.24 + Math.sin(t * 6.5) * 0.07;
+      killMarkerRef.current.rotation.y = t * 2.8;
+    }
   });
 
   return (
@@ -161,17 +185,32 @@ function HuntRemoteAvatar({
         seedOffset={spawnIndex * 1.1}
       />
 
+      {/* Standard ground ring */}
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.28, 0.34, 24]} />
         <meshBasicMaterial
-          color={isGhost ? '#7dd3fc' : colorPreset.swatch}
+          color={isKillTarget ? '#ef4444' : isGhost ? '#7dd3fc' : colorPreset.swatch}
           transparent
-          opacity={isGhost ? 0.35 : 0.6}
+          opacity={isKillTarget ? 0.95 : isGhost ? 0.35 : 0.6}
         />
       </mesh>
 
+      {/* Crimson pulsing Kill Target Lock-On Ring & Overhead Marker (Impostor only) */}
+      {isKillTarget && (
+        <>
+          <mesh ref={killRingRef} position={[0, 0.035, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.48, 0.62, 32]} />
+            <meshBasicMaterial color="#ef4444" transparent opacity={0.9} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh ref={killMarkerRef} position={[0, 2.24, 0]} rotation={[0, 0, Math.PI]}>
+            <coneGeometry args={[0.14, 0.24, 4]} />
+            <meshBasicMaterial color="#ff2e4c" />
+          </mesh>
+        </>
+      )}
+
       {/* Depth-tested & fog-affected 3D WebGL Sprite Nameplate (NEVER bleeds through walls!) */}
-      <sprite position={[0, 1.92, 0]} scale={[1.35, 0.34, 1]}>
+      <sprite position={[0, 1.92, 0]} scale={isKillTarget ? [1.72, 0.4, 1] : [1.35, 0.34, 1]}>
         <spriteMaterial
           map={nameplateTex}
           transparent
@@ -194,6 +233,11 @@ function HuntFirstPersonController({
   deadIds,
   saboteurIds,
   bodies,
+  ventingPlayers,
+  localVentId,
+  killTargetId,
+  introActive,
+  introStartedAt,
   completedTaskIds,
   activeSabotage,
   localSubjectId,
@@ -215,6 +259,8 @@ function HuntFirstPersonController({
   const lastHudSyncRef = useRef(0);
   const footstepTimerRef = useRef(0);
   const eulerScratch = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
+  const lookAtScratch = useMemo(() => new THREE.Vector3(), []);
+  const camTargetScratch = useMemo(() => new THREE.Vector3(), []);
   const playerLightRef = useRef<THREE.PointLight>(null);
 
   // Spawn around Central Meeting Table facing outward/inward cleanly
@@ -272,24 +318,26 @@ function HuntFirstPersonController({
     const keys = keysRef.current;
     const mobile = mobileInputRef.current;
 
+    const movementDisabled = controlsLocked || introActive || Boolean(localVentId);
+
     if (mobile.jumpRequested) {
       mobile.jumpRequested = false;
-      if (groundedRef.current && !controlsLocked) {
+      if (groundedRef.current && !movementDisabled) {
         velocityYRef.current = JUMP_VELOCITY;
         groundedRef.current = false;
       }
     }
 
     // Optional keyboard look left/right (Q/E or ArrowLeft/ArrowRight)
-    if (!controlsLocked) {
+    if (!movementDisabled) {
       if (keys['KeyQ'] || keys['ArrowLeft']) yawRef.current += KEYBOARD_TURN_SPEED * dt;
       if (keys['KeyE'] || keys['ArrowRight']) yawRef.current -= KEYBOARD_TURN_SPEED * dt;
     }
 
     // Input axes: forwardInput (-1 = forward, +1 = backward), strafeInput (-1 = left, +1 = right)
-    let strafe = !controlsLocked && Math.abs(mobile.joyX) > 0.04 ? mobile.joyX : 0;
-    let forward = !controlsLocked && Math.abs(mobile.joyY) > 0.04 ? -mobile.joyY : 0;
-    if (!controlsLocked) {
+    let strafe = !movementDisabled && Math.abs(mobile.joyX) > 0.04 ? mobile.joyX : 0;
+    let forward = !movementDisabled && Math.abs(mobile.joyY) > 0.04 ? -mobile.joyY : 0;
+    if (!movementDisabled) {
       if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
       if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
       if (keys['KeyA']) strafe -= 1;
@@ -351,32 +399,82 @@ function HuntFirstPersonController({
       onUpdateLocalTransform(nextTransform, transitioned);
     }
 
-    // FIRST-PERSON CAMERA (with gentle natural walk head-bob + surface-aware footsteps!)
-    const bob = isMoving && groundedRef.current ? Math.sin(clock.getElapsedTime() * 11) * 0.045 : 0;
-    camera.position.set(nextX, EYE_HEIGHT + nextY + bob, nextZ);
-    eulerScratch.set(pitchRef.current, yaw, 0, 'YXZ');
-    camera.quaternion.setFromEuler(eulerScratch);
+    // CAMERA MODES:
+    // 1. Cinematic Post-Meeting Dispersal Intro (orbits Meeting Table then glides into 1st-Person!)
+    // 2. 3rd-Person Vent Hiding View (elevated angled camera locked over the active vent grate)
+    // 3. Normal First-Person POV (with natural head-bob + surface-aware footsteps)
+    const activeVent = localVentId ? HUNT_VENTS.find((v) => v.id === localVentId) ?? null : null;
 
-    if (isMoving && groundedRef.current && !controlsLocked) {
-      footstepTimerRef.current -= dt;
-      if (footstepTimerRef.current <= 0) {
-        footstepTimerRef.current = 0.36;
-        const curRoom = getRoomAtPosition(nextX, nextZ);
-        const surface =
-          curRoom.id === 'pantry' || curRoom.id === 'owner'
-            ? 'wood'
-            : curRoom.id === 'meeting' || curRoom.id === 'office'
-              ? 'carpet'
-              : 'tile';
-        audioEngine.playFootstep(surface);
+    if (introActive) {
+      const elapsedSec = Math.max(0, (performance.now() - introStartedAt) / 1000);
+      const tNorm = Math.min(1, elapsedSec / 3.2);
+      const orbitAngle = -0.35 + tNorm * 1.15;
+      const orbitX = Math.sin(orbitAngle) * 5.6;
+      const orbitY = 4.6;
+      const orbitZ = Math.cos(orbitAngle) * 5.6;
+
+      if (tNorm < 0.55) {
+        camera.position.set(orbitX, orbitY, orbitZ);
+        camera.lookAt(0, 0.9, 0);
+      } else {
+        const blend = (tNorm - 0.55) / 0.45;
+        const ease = blend * blend * (3 - 2 * blend);
+        camera.position.set(
+          THREE.MathUtils.lerp(orbitX, nextX, ease),
+          THREE.MathUtils.lerp(orbitY, EYE_HEIGHT + nextY, ease),
+          THREE.MathUtils.lerp(orbitZ, nextZ, ease)
+        );
+        const lookForwardX = nextX - Math.sin(yaw) * 4;
+        const lookForwardZ = nextZ - Math.cos(yaw) * 4;
+        lookAtScratch.set(
+          THREE.MathUtils.lerp(0, lookForwardX, ease),
+          THREE.MathUtils.lerp(0.9, EYE_HEIGHT - 0.15, ease),
+          THREE.MathUtils.lerp(0, lookForwardZ, ease)
+        );
+        camera.lookAt(lookAtScratch);
+      }
+      if (playerLightRef.current) {
+        playerLightRef.current.position.set(0, 4.2, 0);
+      }
+    } else if (activeVent) {
+      // Smooth 3rd-Person angled view focused directly on the vent grate so Impostor can hide & spy!
+      const alpha = 1 - Math.exp(-dt * 7.5);
+      camTargetScratch.set(activeVent.x, 4.85, activeVent.z + 3.15);
+      camera.position.lerp(camTargetScratch, alpha);
+      lookAtScratch.set(activeVent.x, 0.15, activeVent.z);
+      camera.lookAt(lookAtScratch);
+
+      if (playerLightRef.current) {
+        playerLightRef.current.position.set(activeVent.x, 3.2, activeVent.z);
       }
     } else {
-      footstepTimerRef.current = 0.08;
-    }
+      // FIRST-PERSON CAMERA (with gentle natural walk head-bob + surface-aware footsteps!)
+      const bob = isMoving && groundedRef.current ? Math.sin(clock.getElapsedTime() * 11) * 0.045 : 0;
+      camera.position.set(nextX, EYE_HEIGHT + nextY + bob, nextZ);
+      eulerScratch.set(pitchRef.current, yaw, 0, 'YXZ');
+      camera.quaternion.setFromEuler(eulerScratch);
 
-    // Move personal vision radius light right with the player's eyes!
-    if (playerLightRef.current) {
-      playerLightRef.current.position.set(nextX, EYE_HEIGHT + 0.55 + nextY, nextZ);
+      if (isMoving && groundedRef.current && !movementDisabled) {
+        footstepTimerRef.current -= dt;
+        if (footstepTimerRef.current <= 0) {
+          footstepTimerRef.current = 0.36;
+          const curRoom = getRoomAtPosition(nextX, nextZ);
+          const surface =
+            curRoom.id === 'pantry' || curRoom.id === 'owner'
+              ? 'wood'
+              : curRoom.id === 'meeting' || curRoom.id === 'office'
+                ? 'carpet'
+                : 'tile';
+          audioEngine.playFootstep(surface);
+        }
+      } else {
+        footstepTimerRef.current = 0.08;
+      }
+
+      // Move personal vision radius light right with the player's eyes!
+      if (playerLightRef.current) {
+        playerLightRef.current.position.set(nextX, EYE_HEIGHT + 0.55 + nextY, nextZ);
+      }
     }
 
     // Throttled HUD & proximity detection (~10 Hz)
@@ -421,14 +519,15 @@ function HuntFirstPersonController({
 
       let nearbyKillTarget: { subjectId: SubjectId; nickname: string; x: number; z: number } | null =
         null;
-      if (localRole === 'SABOTEUR' && !isLocalDead) {
-        let bestDist = 2.8;
+      if (localRole === 'SABOTEUR' && !isLocalDead && !localVentId && !introActive) {
+        let bestDist = 3.2;
         for (let i = 0; i < players.length; i++) {
           const p = players[i];
           if (
             p.subjectId === localSubjectId ||
             deadIds.includes(p.subjectId) ||
-            saboteurIds.includes(p.subjectId)
+            saboteurIds.includes(p.subjectId) ||
+            Boolean(ventingPlayers[p.subjectId])
           ) {
             continue;
           }
@@ -437,7 +536,7 @@ function HuntFirstPersonController({
           const px = remote ? remote.x : fallbackX;
           const pz = remote ? remote.z : fallbackZ;
           const d = Math.hypot(nextX - px, nextZ - pz);
-          if (d <= bestDist) {
+          if (d < bestDist) {
             bestDist = d;
             nearbyKillTarget = { subjectId: p.subjectId, nickname: p.nickname, x: px, z: pz };
           }
@@ -470,13 +569,17 @@ function HuntFirstPersonController({
     }
   });
 
-  // Hide local player's own mesh in First-Person POV; hide dead Ghosts from alive players!
-  const visibleRemotePlayers = players.filter((p) => {
-    if (p.subjectId === localSubjectId) return false;
-    const isPlayerDead = deadIds.includes(p.subjectId);
-    if (!isPlayerDead) return true;
-    return isLocalDead;
-  });
+  // Hide local player's own mesh in First-Person POV; hide venting Impostors; hide dead Ghosts from alive players!
+  // IMPORTANT: Preserve original index from `players` so spawn coordinates match proximity kill detection 100%!
+  const visibleRemoteEntries = players
+    .map((p, origIdx) => ({ p, origIdx }))
+    .filter(({ p }) => {
+      if (p.subjectId === localSubjectId) return false;
+      if (ventingPlayers[p.subjectId]) return false;
+      const isPlayerDead = deadIds.includes(p.subjectId);
+      if (!isPlayerDead) return true;
+      return isLocalDead;
+    });
 
   const isLightsOutForMe =
     activeSabotage?.type === 'lights' && localRole !== 'SABOTEUR' && !isLocalDead;
@@ -500,12 +603,13 @@ function HuntFirstPersonController({
         players={players}
         activeSabotage={activeSabotage}
       />
-      {visibleRemotePlayers.map((p, idx) => (
+      {visibleRemoteEntries.map(({ p, origIdx }) => (
         <HuntRemoteAvatar
           key={p.subjectId}
           player={p}
           isGhost={deadIds.includes(p.subjectId)}
-          spawnIndex={idx}
+          isKillTarget={killTargetId === p.subjectId}
+          spawnIndex={origIdx}
           totalPlayers={players.length}
           remoteTransformsRef={remoteTransformsRef}
         />

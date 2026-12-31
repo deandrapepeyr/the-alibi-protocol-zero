@@ -1,4 +1,4 @@
-import { MutableRefObject, useCallback, useState } from 'react';
+import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { MobileLobbyControls } from '../../components/ui/MobileLobbyControls';
 import { MobileLobbyInput } from '../../scene/LobbyCharacterController';
 import {
@@ -13,7 +13,6 @@ import { HuntHudOverlay } from './HuntHudOverlay';
 import { HuntGameOverModal, HuntMeetingModal } from './HuntMeetingModal';
 import { HuntHudTickInfo, HuntScene } from './HuntScene';
 import { TaskMiniGameModal } from './TaskMiniGameModal';
-import { HUNT_VENTS } from './mapConfig';
 import { HuntTaskStation, HuntVent } from './types';
 import { useHuntGame } from './useHuntGame';
 
@@ -32,6 +31,8 @@ interface HuntModeViewProps {
   onUpdateLocalTransform: (transform: LobbyTransform, forceBroadcast?: boolean) => void;
   onReturnToLobby: () => void;
 }
+
+const INTRO_DURATION_MS = 3300;
 
 /**
  * Complete Self-Contained Protocol Hunt Mode (Tasks, Kill, Bodies, Report, Sabotage, Meeting & Voting).
@@ -63,13 +64,35 @@ export function HuntModeView({
   });
 
   const [openTask, setOpenTask] = useState<HuntTaskStation | null>(null);
+  const [introActive, setIntroActive] = useState<boolean>(true);
+  const [introStartedAt, setIntroStartedAt] = useState<number>(() => performance.now());
+  const wasInMeetingRef = useRef<boolean>(false);
+
+  // Trigger smooth Post-Meeting Dispersal camera animation on initial match entry AND right after any Meeting closes
+  useEffect(() => {
+    const inMeeting = Boolean(hunt.meeting);
+    if (wasInMeetingRef.current && !inMeeting && !hunt.gameOver) {
+      setIntroStartedAt(performance.now());
+      setIntroActive(true);
+    }
+    wasInMeetingRef.current = inMeeting;
+  }, [hunt.gameOver, hunt.meeting]);
+
+  useEffect(() => {
+    if (!introActive) return;
+    audioEngine.playUiConfirm();
+    const timer = window.setTimeout(() => {
+      setIntroActive(false);
+    }, INTRO_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [introActive, introStartedAt]);
 
   const [hudState, setHudState] = useState<HuntHudTickInfo>({
     x: 0,
     z: 3.5,
     yaw: 0,
     roomId: 'meeting',
-    roomName: 'Meeting Hall',
+    roomName: 'Meeting Room',
     nearbyTask: null,
     nearEmergency: false,
     nearbyBody: null,
@@ -82,20 +105,54 @@ export function HuntModeView({
     setHudState(info);
   }, []);
 
-  const handleUseVent = useCallback(
+  // Enter Vent -> hide character inside vent & switch camera smoothly to 3rd-Person Vent POV
+  const handleEnterVent = useCallback(
     (vent: HuntVent) => {
-      const target = HUNT_VENTS.find((v) => v.id === vent.targetVentId);
-      if (!target) return;
       audioEngine.playSoftLanding();
       const cur = localTransformRef.current;
-      const next = { ...cur, x: target.x, y: 0, z: target.z, isMoving: false, isJumping: false };
+      const next = { ...cur, x: vent.x, y: 0, z: vent.z, isMoving: false, isJumping: false };
       localTransformRef.current = next;
       onUpdateLocalTransform(next, true);
+      hunt.setLocalVentState(vent.id);
     },
-    [localTransformRef, onUpdateLocalTransform]
+    [hunt, localTransformRef, onUpdateLocalTransform]
   );
 
+  // Move to paired Vent while STAYING hidden in 3rd-Person Vent POV!
+  const handleMoveVent = useCallback(
+    (targetVent: HuntVent) => {
+      audioEngine.playUiClick();
+      const cur = localTransformRef.current;
+      const next = {
+        ...cur,
+        x: targetVent.x,
+        y: 0,
+        z: targetVent.z,
+        isMoving: false,
+        isJumping: false,
+      };
+      localTransformRef.current = next;
+      onUpdateLocalTransform(next, true);
+      hunt.setLocalVentState(targetVent.id);
+    },
+    [hunt, localTransformRef, onUpdateLocalTransform]
+  );
+
+  // Exit Vent -> pop back out at current vent & return to First-Person POV
+  const handleExitVent = useCallback(() => {
+    audioEngine.playSoftLanding();
+    hunt.setLocalVentState(null);
+  }, [hunt]);
+
   const controlsLocked = Boolean(openTask || hunt.meeting || hunt.gameOver);
+  const activeKillTargetId =
+    localRole === 'SABOTEUR' &&
+    !hunt.isLocalDead &&
+    hunt.killCooldown === 0 &&
+    !hunt.localVentId &&
+    !introActive
+      ? hudState.nearbyKillTarget?.subjectId ?? null
+      : null;
 
   return (
     <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#060911]">
@@ -104,6 +161,11 @@ export function HuntModeView({
         deadIds={hunt.deadIds}
         saboteurIds={saboteurIds}
         bodies={hunt.bodies}
+        ventingPlayers={hunt.ventingPlayers}
+        localVentId={hunt.localVentId}
+        killTargetId={activeKillTargetId}
+        introActive={introActive}
+        introStartedAt={introStartedAt}
         completedTaskIds={hunt.localCompletedTaskIds}
         activeSabotage={hunt.activeSabotage}
         localSubjectId={localSubjectId}
@@ -141,12 +203,17 @@ export function HuntModeView({
         activeSabotage={hunt.activeSabotage}
         nearSabotageFix={hudState.nearSabotageFix}
         nearbyVent={hudState.nearbyVent}
+        localVentId={hunt.localVentId}
+        introActive={introActive}
         bannerText={hunt.bannerText}
         onOpenTask={(task) => setOpenTask(task)}
         onReportBody={(victimId) => hunt.callMeeting('body', victimId)}
         onCallEmergency={() => hunt.callMeeting('emergency')}
         onKillTarget={(victimId, x, z) => hunt.performKill(victimId, x, z)}
-        onUseVent={handleUseVent}
+        onEnterVent={handleEnterVent}
+        onMoveVent={handleMoveVent}
+        onExitVent={handleExitVent}
+        onSkipIntro={() => setIntroActive(false)}
         onTriggerSabotage={(type) => hunt.triggerSabotage(type)}
         onFixSabotage={hunt.fixActiveSabotage}
         onReturnToLobby={onReturnToLobby}
@@ -183,8 +250,13 @@ export function HuntModeView({
         onReturnToLobby={onReturnToLobby}
       />
 
-      {/* Mobile Floating Joystick (hidden while modal/meeting is open) */}
-      <MobileLobbyControls visible={!controlsLocked} mobileInputRef={mobileInputRef} />
+      {/* Large Ergonomic Mobile Joystick (hidden during modal, meeting, intro, or while inside a Vent) */}
+      <MobileLobbyControls
+        visible={!controlsLocked && !introActive && !hunt.localVentId}
+        mobileInputRef={mobileInputRef}
+        hideActionButtons
+        size="large"
+      />
     </main>
   );
 }

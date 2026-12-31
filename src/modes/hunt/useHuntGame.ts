@@ -83,6 +83,7 @@ export function useHuntGame({
   const [gameOver, setGameOver] = useState<HuntGameOver | null>(null);
   const [bannerText, setBannerText] = useState<string | null>(null);
   const [teleportResetNonce, setTeleportResetNonce] = useState<number>(0);
+  const [ventingPlayers, setVentingPlayers] = useState<Partial<Record<SubjectId, string>>>({});
 
   const deadIdsRef = useRef(deadIds);
   const meetingRef = useRef(meeting);
@@ -276,6 +277,7 @@ export function useHuntGame({
       hasResolvedMeetingRef.current = false;
       setBodies([]);
       setActiveSabotage(null);
+      setVentingPlayers({});
       setTeleportResetNonce((n) => n + 1);
       setMeeting({
         callerId,
@@ -348,6 +350,23 @@ export function useHuntGame({
         setKillCooldown(12);
         setSabotageCooldown(15);
       }, 3600);
+    });
+
+    channel.on('broadcast', { event: 'hunt:vent_state' }, ({ payload }) => {
+      const { subjectId, ventId } = payload as {
+        subjectId: SubjectId;
+        ventId: string | null;
+      };
+      if (!subjectId) return;
+      setVentingPlayers((prev) => {
+        const next = { ...prev };
+        if (ventId) {
+          next[subjectId] = ventId;
+        } else {
+          delete next[subjectId];
+        }
+        return next;
+      });
     });
 
     channel.on('broadcast', { event: 'hunt:game_over' }, ({ payload }) => {
@@ -565,6 +584,7 @@ export function useHuntGame({
       hasResolvedMeetingRef.current = false;
       setBodies([]);
       setActiveSabotage(null);
+      setVentingPlayers({});
       setTeleportResetNonce((n) => n + 1);
       setMeeting({
         callerId: localSubjectId,
@@ -634,10 +654,31 @@ export function useHuntGame({
     [broadcast, isLocalDead, localSubjectId, meeting]
   );
 
+  const setLocalVentState = useCallback(
+    (ventId: string | null) => {
+      if (localRole !== 'SABOTEUR' || isLocalDead || meeting) return;
+      setVentingPlayers((prev) => {
+        const next = { ...prev };
+        if (ventId) {
+          next[localSubjectId] = ventId;
+        } else {
+          delete next[localSubjectId];
+        }
+        return next;
+      });
+      broadcast('hunt:vent_state', { subjectId: localSubjectId, ventId });
+    },
+    [broadcast, isLocalDead, localRole, localSubjectId, meeting]
+  );
+
+  const localVentId = ventingPlayers[localSubjectId] ?? null;
+
   return {
     deadIds,
     isLocalDead,
     bodies,
+    ventingPlayers,
+    localVentId,
     localCompletedTaskIds,
     taskProgressPercent,
     totalCrewTasksCompleted,
@@ -658,5 +699,6 @@ export function useHuntGame({
     callMeeting,
     sendMeetingChat,
     castMeetingVote,
+    setLocalVentState,
   };
 }

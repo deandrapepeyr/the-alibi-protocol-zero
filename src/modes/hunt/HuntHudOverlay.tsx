@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Compass,
   DoorOpen,
   Eye,
   EyeOff,
   Flame,
+  LogOut,
   Map as MapIcon,
   Megaphone,
   Skull,
@@ -50,12 +52,17 @@ interface HuntHudOverlayProps {
   activeSabotage: HuntActiveSabotage | null;
   nearSabotageFix: boolean;
   nearbyVent: HuntVent | null;
+  localVentId: string | null;
+  introActive: boolean;
   bannerText: string | null;
   onOpenTask: (task: HuntTaskStation) => void;
   onReportBody: (victimId: SubjectId) => void;
   onCallEmergency: () => void;
   onKillTarget: (victimId: SubjectId, x: number, z: number) => void;
-  onUseVent: (vent: HuntVent) => void;
+  onEnterVent: (vent: HuntVent) => void;
+  onMoveVent: (targetVent: HuntVent) => void;
+  onExitVent: () => void;
+  onSkipIntro: () => void;
   onTriggerSabotage: (type: 'lights' | 'reactor') => void;
   onFixSabotage: () => void;
   onReturnToLobby: () => void;
@@ -84,12 +91,17 @@ export function HuntHudOverlay({
   activeSabotage,
   nearSabotageFix,
   nearbyVent,
+  localVentId,
+  introActive,
   bannerText,
   onOpenTask,
   onReportBody,
   onCallEmergency,
   onKillTarget,
-  onUseVent,
+  onEnterVent,
+  onMoveVent,
+  onExitVent,
+  onSkipIntro,
   onTriggerSabotage,
   onFixSabotage,
   onReturnToLobby,
@@ -104,6 +116,12 @@ export function HuntHudOverlay({
     ((z - HUNT_MAP_BOUNDS.minZ) / (HUNT_MAP_BOUNDS.maxZ - HUNT_MAP_BOUNDS.minZ)) * 100;
 
   const isImpostor = localRole === 'SABOTEUR';
+  const activeVent = localVentId ? HUNT_VENTS.find((v) => v.id === localVentId) ?? null : null;
+  const targetVent = activeVent
+    ? HUNT_VENTS.find((v) => v.id === activeVent.targetVentId) ?? null
+    : null;
+  const activeVentRoomName = activeVent ? activeVent.label : '';
+  const targetVentRoomName = targetVent ? targetVent.label : '';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 font-sans select-none">
@@ -380,152 +398,226 @@ export function HuntHudOverlay({
         </div>
       </div>
 
-      {/* Subtle First-Person Center Crosshair Dot + Look Hint */}
-      <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
-        <span className="w-1.5 h-1.5 rounded-full bg-white/45 ring-2 ring-black/30" />
-      </div>
-      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/50 border border-white/10 text-[9px] text-neutral-300/85 backdrop-blur-md whitespace-nowrap">
-        Geser layar kanan untuk menoleh · WASD / Joystick untuk jalan
-      </div>
-
-      {/* Bottom-Right: Among Us-Style Circular Action Dock */}
-      <div className="pointer-events-auto fixed bottom-24 right-4 sm:bottom-8 sm:right-6 flex flex-col items-end gap-2.5">
-        {/* Impostor Sabotage Popover */}
-        {isImpostor && !isLocalDead && sabotageMenuOpen && (
-          <div className="rounded-2xl border border-red-400/40 bg-neutral-950/95 backdrop-blur-2xl p-2.5 shadow-2xl space-y-1.5 w-48">
+      {/* Cinematic Post-Meeting Dispersal Intro Banner */}
+      {introActive && (
+        <div className="pointer-events-auto fixed inset-0 z-40 flex flex-col items-center justify-end pb-14 sm:pb-20 px-4 bg-gradient-to-t from-black/70 via-transparent to-black/35">
+          <div className="w-full max-w-md rounded-3xl bg-[#0b101c]/90 border border-white/15 backdrop-blur-2xl px-5 py-4 text-center shadow-2xl space-y-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[10px] font-extrabold tracking-[0.2em] text-amber-200 uppercase">
+              MEETING SELESAI
+            </span>
+            <h2 className="text-lg sm:text-xl font-black tracking-tight text-white">
+              Bubar &amp; Mulai Misi!
+            </h2>
+            <p className="text-xs text-neutral-300 leading-relaxed">
+              {isImpostor
+                ? 'Sebarkan diri ke koridor, manfaatkan Vent & Sabotase, lalu eliminasi Crew!'
+                : 'Sebarkan diri ke 6 ruangan dan selesaikan seluruh task kantor bersama-sama!'}
+            </p>
             <button
               type="button"
-              disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
-              onClick={() => {
-                setSabotageMenuOpen(false);
-                onTriggerSabotage('lights');
-              }}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 hover:bg-amber-500/25 text-xs font-bold disabled:opacity-35 cursor-pointer"
+              onClick={onSkipIntro}
+              className="mt-1 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-semibold text-neutral-200 cursor-pointer transition-colors"
             >
-              <Zap className="w-3.5 h-3.5" />
-              <span>Matikan Lampu</span>
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
-              onClick={() => {
-                setSabotageMenuOpen(false);
-                onTriggerSabotage('reactor');
-              }}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 hover:bg-red-500/25 text-xs font-bold disabled:opacity-35 cursor-pointer"
-            >
-              <Flame className="w-3.5 h-3.5" />
-              <span>Meltdown Server (35s)</span>
+              Lewati
             </button>
           </div>
-        )}
-
-        <div className="flex items-end gap-2.5">
-          {/* FIX SABOTAGE */}
-          {nearSabotageFix && activeSabotage && !isLocalDead && (
-            <button
-              type="button"
-              onClick={onFixSabotage}
-              className="w-16 h-16 rounded-full bg-gradient-to-br from-amber-500 to-red-500 border-2 border-white/40 text-white font-extrabold text-[10px] flex flex-col items-center justify-center gap-0.5 shadow-[0_0_24px_rgba(239,68,68,0.65)] animate-pulse cursor-pointer"
-            >
-              <Wrench className="w-5 h-5" />
-              <span>PERBAIKI</span>
-            </button>
-          )}
-
-          {/* TASK USE (Crew & Ghost) */}
-          {nearbyTask && !isImpostor && (
-            <button
-              type="button"
-              onClick={() => {
-                audioEngine.playUiClick();
-                onOpenTask(nearbyTask);
-              }}
-              className="w-16 h-16 rounded-full bg-amber-400 hover:bg-amber-300 border-2 border-amber-200/70 text-neutral-950 font-extrabold text-[10px] flex flex-col items-center justify-center gap-0.5 shadow-[0_10px_28px_rgba(245,158,11,0.45)] cursor-pointer"
-            >
-              <Wrench className="w-5 h-5" />
-              <span>TASK</span>
-            </button>
-          )}
-
-          {/* REPORT BODY */}
-          {nearbyBody && !isLocalDead && (
-            <button
-              type="button"
-              onClick={() => onReportBody(nearbyBody.victimId)}
-              className="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 border-2 border-rose-300/70 text-white font-extrabold text-[10px] flex flex-col items-center justify-center gap-0.5 shadow-[0_0_28px_rgba(225,29,72,0.65)] animate-pulse cursor-pointer"
-            >
-              <Megaphone className="w-5 h-5" />
-              <span>REPORT</span>
-            </button>
-          )}
-
-          {/* EMERGENCY BUTTON */}
-          {nearEmergency && !isLocalDead && !emergencyUsed && !activeSabotage && (
-            <button
-              type="button"
-              onClick={onCallEmergency}
-              className="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 border-2 border-red-300/60 text-white font-extrabold text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-[0_10px_28px_rgba(220,38,38,0.5)] cursor-pointer"
-            >
-              <AlertTriangle className="w-5 h-5" />
-              <span>MEETING</span>
-            </button>
-          )}
-
-          {/* IMPOSTOR: VENT TELEPORT */}
-          {isImpostor && !isLocalDead && nearbyVent && (
-            <button
-              type="button"
-              onClick={() => onUseVent(nearbyVent)}
-              className="w-14 h-14 rounded-full bg-sky-600/90 hover:bg-sky-500 border-2 border-sky-200/70 text-white font-extrabold text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-[0_0_20px_rgba(56,189,248,0.55)] cursor-pointer"
-            >
-              <Compass className="w-4 h-4" />
-              <span>VENT</span>
-            </button>
-          )}
-
-          {/* IMPOSTOR: SABOTAGE */}
-          {isImpostor && !isLocalDead && (
-            <button
-              type="button"
-              disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
-              onClick={() => {
-                audioEngine.playUiClick();
-                setSabotageMenuOpen((v) => !v);
-              }}
-              className="w-14 h-14 rounded-full bg-neutral-900/90 border-2 border-amber-400/50 text-amber-200 font-bold text-[9px] flex flex-col items-center justify-center gap-0.5 shadow-xl disabled:opacity-40 cursor-pointer"
-            >
-              <Zap className="w-4 h-4" />
-              <span>{sabotageCooldown > 0 ? `${sabotageCooldown}s` : 'SABOT'}</span>
-            </button>
-          )}
-
-          {/* IMPOSTOR: KILL */}
-          {isImpostor && !isLocalDead && (
-            <button
-              type="button"
-              disabled={!nearbyKillTarget || killCooldown > 0}
-              onClick={() => {
-                if (nearbyKillTarget) {
-                  onKillTarget(
-                    nearbyKillTarget.subjectId,
-                    nearbyKillTarget.x,
-                    nearbyKillTarget.z
-                  );
-                }
-              }}
-              className={`w-16 h-16 rounded-full border-2 font-extrabold text-[10px] flex flex-col items-center justify-center gap-0.5 shadow-2xl transition-all ${
-                nearbyKillTarget && killCooldown === 0
-                  ? 'bg-red-600 hover:bg-red-500 border-red-300 text-white shadow-[0_0_28px_rgba(220,38,38,0.75)] scale-105 cursor-pointer'
-                  : 'bg-neutral-900/85 border-white/15 text-neutral-400 opacity-55 cursor-not-allowed'
-              }`}
-            >
-              <Skull className="w-5 h-5" />
-              <span>{killCooldown > 0 ? `${killCooldown}s` : 'KILL'}</span>
-            </button>
-          )}
         </div>
-      </div>
+      )}
+
+      {/* Vent Hiding Top-Center Status Badge */}
+      {activeVent && !introActive && (
+        <div className="fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-[#091524]/92 border border-sky-400/60 text-center shadow-[0_0_24px_rgba(56,189,248,0.4)] backdrop-blur-xl flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+          <span className="text-[11px] sm:text-xs font-extrabold tracking-wider text-sky-200 uppercase whitespace-nowrap">
+            SEMBUNYI DI VENT · {activeVentRoomName}
+          </span>
+        </div>
+      )}
+
+      {/* Subtle First-Person Center Crosshair Dot + Look Hint (hidden while in Vent or Intro) */}
+      {!activeVent && !introActive && (
+        <>
+          <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
+            <span className="w-1.5 h-1.5 rounded-full bg-white/45 ring-2 ring-black/30" />
+          </div>
+          <div className="hidden sm:block fixed bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/50 border border-white/10 text-[10px] text-neutral-300/85 backdrop-blur-md whitespace-nowrap">
+            Geser layar kanan untuk menoleh · WASD untuk jalan
+          </div>
+        </>
+      )}
+
+      {/* Vent Hiding Controls (Large ergonomic Move & Exit Vent buttons!) */}
+      {activeVent && !introActive && (
+        <div className="pointer-events-auto fixed bottom-6 inset-x-4 pb-[env(safe-area-inset-bottom)] flex items-center justify-center gap-3">
+          {targetVent && (
+            <button
+              type="button"
+              onClick={() => onMoveVent(targetVent)}
+              className="flex items-center gap-2.5 px-5 py-4 rounded-2xl bg-sky-600 hover:bg-sky-500 active:scale-95 border-2 border-sky-200/75 text-white font-extrabold text-sm shadow-[0_0_28px_rgba(56,189,248,0.55)] transition-all cursor-pointer"
+            >
+              <ArrowRightLeft className="w-5 h-5 shrink-0" />
+              <span>PINDAH → {targetVentRoomName}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onExitVent}
+            className="flex items-center gap-2 px-5 py-4 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 border-2 border-amber-100/80 text-neutral-950 font-black text-sm shadow-[0_0_28px_rgba(245,158,11,0.55)] transition-all cursor-pointer"
+          >
+            <LogOut className="w-5 h-5 shrink-0" />
+            <span>KELUAR VENT</span>
+          </button>
+        </div>
+      )}
+
+      {/* Bottom-Right: Ergonomic Large Mobile Action Dock (hidden during Intro or while inside Vent) */}
+      {!activeVent && !introActive && (
+        <div className="pointer-events-auto fixed bottom-5 right-4 sm:bottom-8 sm:right-6 pb-[env(safe-area-inset-bottom)] flex flex-col items-end gap-3">
+          {/* Impostor Sabotage Popover */}
+          {isImpostor && !isLocalDead && sabotageMenuOpen && (
+            <div className="rounded-2xl border border-red-400/45 bg-neutral-950/95 backdrop-blur-2xl p-3 shadow-2xl space-y-2 w-56">
+              <button
+                type="button"
+                disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
+                onClick={() => {
+                  setSabotageMenuOpen(false);
+                  onTriggerSabotage('lights');
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 hover:bg-amber-500/25 active:scale-95 text-sm font-bold disabled:opacity-35 cursor-pointer"
+              >
+                <Zap className="w-4 h-4 shrink-0" />
+                <span>Matikan Lampu</span>
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
+                onClick={() => {
+                  setSabotageMenuOpen(false);
+                  onTriggerSabotage('reactor');
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 hover:bg-red-500/25 active:scale-95 text-sm font-bold disabled:opacity-35 cursor-pointer"
+              >
+                <Flame className="w-4 h-4 shrink-0" />
+                <span>Meltdown Server (35s)</span>
+              </button>
+            </div>
+          )}
+
+          {/* Kill Target Lock-On Pill right above the KILL button */}
+          {isImpostor && !isLocalDead && nearbyKillTarget && killCooldown === 0 && (
+            <div className="px-3 py-1 rounded-full bg-red-600/90 border border-red-200/70 text-[11px] font-extrabold text-white shadow-[0_0_20px_rgba(239,68,68,0.65)]">
+              ☠ Target: {nearbyKillTarget.nickname}
+            </div>
+          )}
+
+          <div className="flex items-end gap-3">
+            {/* FIX SABOTAGE */}
+            {nearSabotageFix && activeSabotage && !isLocalDead && (
+              <button
+                type="button"
+                onClick={onFixSabotage}
+                className="w-20 h-20 rounded-full bg-gradient-to-br from-amber-500 to-red-500 border-2 border-white/50 text-white font-black text-[11px] flex flex-col items-center justify-center gap-1 shadow-[0_0_28px_rgba(239,68,68,0.7)] active:scale-95 animate-pulse cursor-pointer"
+              >
+                <Wrench className="w-7 h-7" />
+                <span>PERBAIKI</span>
+              </button>
+            )}
+
+            {/* TASK USE (Crew & Ghost) */}
+            {nearbyTask && !isImpostor && (
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  onOpenTask(nearbyTask);
+                }}
+                className="w-20 h-20 rounded-full bg-amber-400 hover:bg-amber-300 border-2 border-amber-100/80 text-neutral-950 font-black text-xs flex flex-col items-center justify-center gap-1 shadow-[0_10px_30px_rgba(245,158,11,0.5)] active:scale-95 cursor-pointer"
+              >
+                <Wrench className="w-7 h-7" />
+                <span>TASK</span>
+              </button>
+            )}
+
+            {/* REPORT BODY */}
+            {nearbyBody && !isLocalDead && (
+              <button
+                type="button"
+                onClick={() => onReportBody(nearbyBody.victimId)}
+                className="w-20 h-20 rounded-full bg-rose-600 hover:bg-rose-500 border-2 border-rose-200/80 text-white font-black text-[11px] flex flex-col items-center justify-center gap-1 shadow-[0_0_30px_rgba(225,29,72,0.7)] active:scale-95 animate-pulse cursor-pointer"
+              >
+                <Megaphone className="w-7 h-7" />
+                <span>REPORT</span>
+              </button>
+            )}
+
+            {/* EMERGENCY BUTTON */}
+            {nearEmergency && !isLocalDead && !emergencyUsed && !activeSabotage && (
+              <button
+                type="button"
+                onClick={onCallEmergency}
+                className="w-20 h-20 rounded-full bg-red-600 hover:bg-red-500 border-2 border-red-200/70 text-white font-black text-[10px] flex flex-col items-center justify-center gap-1 shadow-[0_10px_30px_rgba(220,38,38,0.55)] active:scale-95 cursor-pointer"
+              >
+                <AlertTriangle className="w-7 h-7" />
+                <span>MEETING</span>
+              </button>
+            )}
+
+            {/* IMPOSTOR: ENTER VENT */}
+            {isImpostor && !isLocalDead && nearbyVent && (
+              <button
+                type="button"
+                onClick={() => onEnterVent(nearbyVent)}
+                className="w-[68px] h-[68px] rounded-full bg-sky-600/95 hover:bg-sky-500 border-2 border-sky-200/80 text-white font-black text-[10px] flex flex-col items-center justify-center gap-1 shadow-[0_0_24px_rgba(56,189,248,0.6)] active:scale-95 cursor-pointer"
+              >
+                <Compass className="w-6 h-6" />
+                <span>VENT</span>
+              </button>
+            )}
+
+            {/* IMPOSTOR: SABOTAGE */}
+            {isImpostor && !isLocalDead && (
+              <button
+                type="button"
+                disabled={Boolean(activeSabotage) || sabotageCooldown > 0}
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  setSabotageMenuOpen((v) => !v);
+                }}
+                className="w-[68px] h-[68px] rounded-full bg-neutral-900/92 border-2 border-amber-400/55 text-amber-200 font-extrabold text-[10px] flex flex-col items-center justify-center gap-1 shadow-xl active:scale-95 disabled:opacity-40 cursor-pointer"
+              >
+                <Zap className="w-6 h-6" />
+                <span>{sabotageCooldown > 0 ? `${sabotageCooldown}s` : 'SABOT'}</span>
+              </button>
+            )}
+
+            {/* IMPOSTOR: KILL */}
+            {isImpostor && !isLocalDead && (
+              <button
+                type="button"
+                disabled={!nearbyKillTarget || killCooldown > 0}
+                onClick={() => {
+                  if (nearbyKillTarget) {
+                    onKillTarget(
+                      nearbyKillTarget.subjectId,
+                      nearbyKillTarget.x,
+                      nearbyKillTarget.z
+                    );
+                  }
+                }}
+                className={`w-20 h-20 rounded-full border-2 font-black text-xs flex flex-col items-center justify-center gap-1 shadow-2xl active:scale-95 transition-all ${
+                  nearbyKillTarget && killCooldown === 0
+                    ? 'bg-red-600 hover:bg-red-500 border-red-200 text-white shadow-[0_0_32px_rgba(220,38,38,0.85)] scale-105 cursor-pointer'
+                    : 'bg-neutral-900/88 border-white/15 text-neutral-400 opacity-55 cursor-not-allowed'
+                }`}
+              >
+                <Skull className="w-7 h-7" />
+                <span>{killCooldown > 0 ? `${killCooldown}s` : 'KILL'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
