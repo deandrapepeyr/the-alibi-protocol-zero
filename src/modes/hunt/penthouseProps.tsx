@@ -1,5 +1,7 @@
-import { useMemo } from 'react';
+import { MutableRefObject, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { LobbyTransform } from '../../types/game';
 
 /* ============================================================================
  * MIDNIGHT PENTHOUSE TOWER — HIGH-CONTRAST 3D ENVIRONMENT DESIGN KIT
@@ -982,65 +984,182 @@ export function BistroDiningSet3D({
   );
 }
 
-/** Architectural 3D Sliding Doorway Frame (side jambs + upper wall header transom + open glass-steel door leaves) */
-export function DoorwayFrame3D({
+/**
+ * Architectural 3D Auto-Sliding Door (Stage 1):
+ * - Fully CLOSED when player is far (> 4.1m), showing solid obsidian-steel frames,
+ *   frosted glass upper windows, brushed gold trim & vertical chrome handles!
+ * - Smoothly slides OPEN left & right as the player approaches (<= 4.1m) in useFrame (0 re-renders!).
+ */
+export function AutoSlidingDoor3D({
   position,
   rotationY = 0,
   openingWidth = 4.0,
   wallHeight = 3.8,
   isOffline = false,
+  playerTransformRef,
 }: {
   position: [number, number, number];
   rotationY?: number;
   openingWidth?: number;
   wallHeight?: number;
   isOffline?: boolean;
+  playerTransformRef: MutableRefObject<LobbyTransform>;
 }) {
+  const leftLeafRef = useRef<THREE.Group>(null);
+  const rightLeafRef = useRef<THREE.Group>(null);
+  const openAmountRef = useRef(0);
+
   const doorHeight = 2.52;
   const headerH = Math.max(0.4, wallHeight - doorHeight);
-  const jambW = 0.42;
+  const jambW = 0.36;
   const halfSpan = openingWidth / 2;
+  const clearSpan = Math.max(1.8, openingWidth - jambW * 2);
+  const leafW = clearSpan / 2 + 0.04;
+  const closedOffset = leafW / 2 - 0.01;
+  const openSlideDist = leafW * 0.88;
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.08);
+    const p = playerTransformRef.current;
+    const dist = Math.hypot(p.x - position[0], p.z - position[2]);
+    const targetOpen = dist <= 4.1 ? 1 : 0;
+    const speed = targetOpen > openAmountRef.current ? 9.5 : 5.5;
+    openAmountRef.current = THREE.MathUtils.lerp(
+      openAmountRef.current,
+      targetOpen,
+      1 - Math.exp(-dt * speed)
+    );
+
+    const slide = openAmountRef.current * openSlideDist;
+    if (leftLeafRef.current) {
+      leftLeafRef.current.position.x = -(closedOffset + slide);
+    }
+    if (rightLeafRef.current) {
+      rightLeafRef.current.position.x = closedOffset + slide;
+    }
+  });
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Upper Header Wall Transom (closes the gap above the doorway up to the ceiling!) */}
+      {/* Upper Header Wall Transom (closes gap above doorway up to ceiling) */}
       <mesh position={[0, doorHeight + headerH / 2, 0]} material={PH_MATS.darkSteel}>
-        <boxGeometry args={[openingWidth + 0.12, headerH, 0.66]} />
+        <boxGeometry args={[openingWidth + 0.12, headerH, 0.68]} />
       </mesh>
-      {/* Brushed Gold Lintel Trim right above the door opening */}
+      {/* Brushed Gold Lintel Trim */}
       <mesh position={[0, doorHeight + 0.04, 0]} material={PH_MATS.gold}>
-        <boxGeometry args={[openingWidth + 0.14, 0.08, 0.72]} />
+        <boxGeometry args={[openingWidth + 0.14, 0.08, 0.74]} />
       </mesh>
-      {/* Status Indicator LED Bar centered above the doorway */}
-      <mesh position={[0, doorHeight + 0.24, 0.35]} material={isOffline ? PH_MATS.ledRed : PH_MATS.ledGreen}>
-        <boxGeometry args={[0.75, 0.06, 0.03]} />
+      {/* Status Indicator LED Bars on both sides of transom */}
+      <mesh position={[0, doorHeight + 0.24, 0.36]} material={isOffline ? PH_MATS.ledRed : PH_MATS.ledGreen}>
+        <boxGeometry args={[0.78, 0.06, 0.03]} />
       </mesh>
-      <mesh position={[0, doorHeight + 0.24, -0.35]} material={isOffline ? PH_MATS.ledRed : PH_MATS.ledGreen}>
-        <boxGeometry args={[0.75, 0.06, 0.03]} />
-      </mesh>
-
-      {/* Left & Right Heavy Doorway Jamb Pillars */}
-      <mesh position={[-halfSpan + jambW / 2, doorHeight / 2, 0]} material={PH_MATS.obsidian}>
-        <boxGeometry args={[jambW, doorHeight, 0.7]} />
-      </mesh>
-      <mesh position={[halfSpan - jambW / 2, doorHeight / 2, 0]} material={PH_MATS.obsidian}>
-        <boxGeometry args={[jambW, doorHeight, 0.7]} />
+      <mesh position={[0, doorHeight + 0.24, -0.36]} material={isOffline ? PH_MATS.ledRed : PH_MATS.ledGreen}>
+        <boxGeometry args={[0.78, 0.06, 0.03]} />
       </mesh>
 
-      {/* Recessed Open Sliding Glass-Steel Door Leaves on Left & Right edges */}
+      {/* Left & Right Heavy Doorway Jamb Pillars with Gold Vertical Accent */}
       {[-1, 1].map((side) => (
-        <group
-          key={side}
-          position={[side * (halfSpan - jambW - 0.16), doorHeight / 2, 0]}
-        >
-          <mesh material={PH_MATS.darkSteel}>
-            <boxGeometry args={[0.32, doorHeight - 0.06, 0.12]} />
+        <group key={side} position={[side * (halfSpan - jambW / 2), doorHeight / 2, 0]}>
+          <mesh material={PH_MATS.obsidian}>
+            <boxGeometry args={[jambW, doorHeight, 0.72]} />
           </mesh>
-          <mesh material={PH_MATS.glassTint}>
-            <boxGeometry args={[0.18, doorHeight - 0.55, 0.14]} />
+          <mesh position={[-side * (jambW / 2 + 0.01), 0, 0]} material={PH_MATS.gold}>
+            <boxGeometry args={[0.04, doorHeight, 0.74]} />
           </mesh>
         </group>
       ))}
+
+      {/* Sliding Left & Right Full Door Leaves */}
+      {[
+        { ref: leftLeafRef, side: -1 },
+        { ref: rightLeafRef, side: 1 },
+      ].map(({ ref, side }) => (
+        <group key={side} ref={ref} position={[side * closedOffset, 0, 0]}>
+          {/* Solid Lower Kick Panel */}
+          <mesh position={[0, 0.52, 0]} material={PH_MATS.obsidian}>
+            <boxGeometry args={[leafW, 1.04, 0.12]} />
+          </mesh>
+          {/* Mid Gold Accent Rail */}
+          <mesh position={[0, 1.06, 0]} material={PH_MATS.gold}>
+            <boxGeometry args={[leafW, 0.07, 0.14]} />
+          </mesh>
+          {/* Upper Frosted Glass Window Pane */}
+          <mesh position={[0, 1.74, 0]} material={PH_MATS.glassTint}>
+            <boxGeometry args={[leafW - 0.16, 1.24, 0.06]} />
+          </mesh>
+          {/* Top & Side Steel Door Frame */}
+          <mesh position={[0, 2.42, 0]} material={PH_MATS.darkSteel}>
+            <boxGeometry args={[leafW, 0.16, 0.12]} />
+          </mesh>
+          <mesh position={[-side * (leafW / 2 - 0.05), 1.74, 0]} material={PH_MATS.darkSteel}>
+            <boxGeometry args={[0.1, 1.32, 0.12]} />
+          </mesh>
+          <mesh position={[side * (leafW / 2 - 0.05), 1.74, 0]} material={PH_MATS.darkSteel}>
+            <boxGeometry args={[0.1, 1.32, 0.12]} />
+          </mesh>
+          {/* Vertical Chrome Pull Handle near center seam */}
+          <mesh position={[-side * (leafW / 2 - 0.18), 1.18, 0.1]} material={PH_MATS.chrome}>
+            <cylinderGeometry args={[0.022, 0.022, 0.56, 8]} />
+          </mesh>
+          <mesh position={[-side * (leafW / 2 - 0.18), 1.18, -0.1]} material={PH_MATS.chrome}>
+            <cylinderGeometry args={[0.022, 0.022, 0.56, 8]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Architectural Luxury Wall Sconce Light (warm glow on corridor walls, turns off during Lights Out) */
+export function WallSconce3D({
+  position,
+  rotationY = 0,
+  isOffline = false,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  isOffline?: boolean;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0, 0.04]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[0.16, 0.62, 0.08]} />
+      </mesh>
+      <mesh position={[0, 0, 0.09]} material={PH_MATS.gold}>
+        <boxGeometry args={[0.12, 0.54, 0.04]} />
+      </mesh>
+      <mesh position={[0, 0, 0.13]} material={isOffline ? PH_MATS.obsidian : PH_MATS.warmGlow}>
+        <cylinderGeometry args={[0.045, 0.045, 0.44, 10]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Wall-Mounted Red Fire Extinguisher (APAR) Prop for Corridors */
+export function FireExtinguisher3D({
+  position,
+  rotationY = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Wall Bracket */}
+      <mesh position={[0, 0.95, 0.03]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[0.26, 0.72, 0.06]} />
+      </mesh>
+      {/* Red Glossy Cylinder Tank */}
+      <mesh position={[0, 0.88, 0.16]} material={PH_MATS.ledRed}>
+        <cylinderGeometry args={[0.1, 0.1, 0.54, 12]} />
+      </mesh>
+      {/* Chrome Valve & Nozzle */}
+      <mesh position={[0, 1.2, 0.16]} material={PH_MATS.chrome}>
+        <cylinderGeometry args={[0.035, 0.05, 0.12, 8]} />
+      </mesh>
+      <mesh position={[0.08, 1.22, 0.18]} rotation={[0, 0, -0.5]} material={PH_MATS.obsidian}>
+        <boxGeometry args={[0.14, 0.035, 0.035]} />
+      </mesh>
     </group>
   );
 }

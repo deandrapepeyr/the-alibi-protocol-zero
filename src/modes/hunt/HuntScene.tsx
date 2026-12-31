@@ -668,6 +668,7 @@ function HuntFirstPersonController({
         bodies={bodies}
         players={players}
         activeSabotage={activeSabotage}
+        playerTransformRef={localTransformRef}
       />
       {visibleRemoteEntries.map(({ p, origIdx }) => (
         <HuntRemoteAvatar

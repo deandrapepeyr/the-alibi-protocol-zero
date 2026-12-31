@@ -1,10 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { MutableRefObject, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { getCharacterColorPreset } from '../../config/characterColors';
 import { OperativeCharacter } from '../../scene/OperativeCharacter';
-import { LobbyPlayer } from '../../types/game';
+import { LobbyPlayer, LobbyTransform } from '../../types/game';
 import {
   HUNT_CORRIDORS,
   HUNT_EMERGENCY_BUTTON,
@@ -16,10 +16,11 @@ import {
 } from './mapConfig';
 import { getNameplateTexture, getRoomSignTexture } from './officeTextures';
 import {
+  AutoSlidingDoor3D,
   CctvCameraProp3D,
-  DoorwayFrame3D,
   ExecutiveChair3D,
   ExecutiveWorkstation3D,
+  FireExtinguisher3D,
   FramedPainting3D,
   LoungeSofaSet3D,
   PH_MATS,
@@ -33,6 +34,7 @@ import {
   SteelVaultSafe3D,
   StorageCargoRack3D,
   VipPantryKitchen3D,
+  WallSconce3D,
   getPenthouseTextures,
 } from './penthouseProps';
 import { HuntActiveSabotage, HuntBody } from './useHuntGame';
@@ -42,6 +44,7 @@ interface HuntMap3DProps {
   bodies: HuntBody[];
   players: LobbyPlayer[];
   activeSabotage: HuntActiveSabotage | null;
+  playerTransformRef: MutableRefObject<LobbyTransform>;
 }
 
 const WALL_HEIGHT = 3.8;
@@ -95,6 +98,7 @@ export function HuntMap3D({
   bodies,
   players,
   activeSabotage,
+  playerTransformRef,
 }: HuntMap3DProps) {
   const emergencyMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const helipadBeaconRef = useRef<THREE.Group>(null);
@@ -229,7 +233,7 @@ export function HuntMap3D({
         );
       })}
 
-      {/* ================= 4. ARCHITECTURAL 3D DOORWAY FRAMES, HAZARD THRESHOLDS & SIGNBOARDS ================= */}
+      {/* ================= 4. AUTO-SLIDING 3D DOORS, HAZARD THRESHOLDS & SIGNBOARDS ================= */}
       {[
         { pos: [-23.6, 3.12, -14.0] as [number, number, number], rot: Math.PI / 2, label: 'SERVER VAULT', hz: [-24.0, -14.0, true, 4.0] as const },
         { pos: [-23.6, 3.12, 0.0] as [number, number, number], rot: Math.PI / 2, label: 'POWER GENERATOR', hz: [-24.0, 0.0, true, 4.0] as const },
@@ -245,12 +249,13 @@ export function HuntMap3D({
         { pos: [12.1, 3.12, 0] as [number, number, number], rot: -Math.PI / 2, label: 'GRAND MEETING HALL', hz: [12.5, 0, true, 5.2] as const },
       ].map((s, idx) => (
         <group key={idx}>
-          <DoorwayFrame3D
+          <AutoSlidingDoor3D
             position={[s.hz[0], 0, s.hz[1]]}
             rotationY={s.hz[2] ? Math.PI / 2 : 0}
             openingWidth={s.hz[3]}
             wallHeight={WALL_HEIGHT}
             isOffline={isLightsOut}
+            playerTransformRef={playerTransformRef}
           />
           <WallSignboard3D label={s.label} position={s.pos} rotationY={s.rot} />
           {/* Yellow-black diagonal hazard strip across every doorway floor threshold */}
@@ -263,6 +268,44 @@ export function HuntMap3D({
           </mesh>
         </group>
       ))}
+
+      {/* ================= 4B. CORRIDOR ARCHITECTURAL DETAILS (Wall Sconces, Pilasters, Floor Strips, APAR) ================= */}
+      {/* North & South Corridor Gold Floor Runner Lines */}
+      {[-15.9, -13.3, 13.3, 15.9].map((z) => (
+        <mesh key={`ns-line-${z}`} position={[0, 0.014, z]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
+          <planeGeometry args={[43.5, 0.09]} />
+        </mesh>
+      ))}
+      {/* West & East Corridor Gold Floor Runner Lines */}
+      {[-22.7, -20.1, 20.1, 22.7].map((x) => (
+        <mesh key={`we-line-${x}`} position={[x, 0.014, 0]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
+          <planeGeometry args={[0.09, 26.8]} />
+        </mesh>
+      ))}
+
+      {/* Architectural Wall Sconces along North, South, West & East Corridors */}
+      {[-6, 0, 6].map((x) => (
+        <group key={`sconce-ns-${x}`}>
+          <WallSconce3D position={[x, 2.15, -16.88]} rotationY={0} isOffline={isLightsOut} />
+          <WallSconce3D position={[x, 2.15, -12.02]} rotationY={Math.PI} isOffline={isLightsOut} />
+          <WallSconce3D position={[x, 2.15, 16.88]} rotationY={Math.PI} isOffline={isLightsOut} />
+          <WallSconce3D position={[x, 2.15, 12.02]} rotationY={0} isOffline={isLightsOut} />
+        </group>
+      ))}
+      {[-7.2, 7.2].map((z) => (
+        <group key={`sconce-we-${z}`}>
+          <WallSconce3D position={[-23.66, 2.15, z]} rotationY={Math.PI / 2} isOffline={isLightsOut} />
+          <WallSconce3D position={[-18.82, 2.15, z]} rotationY={-Math.PI / 2} isOffline={isLightsOut} />
+          <WallSconce3D position={[23.66, 2.15, z]} rotationY={-Math.PI / 2} isOffline={isLightsOut} />
+          <WallSconce3D position={[18.82, 2.15, z]} rotationY={Math.PI / 2} isOffline={isLightsOut} />
+        </group>
+      ))}
+
+      {/* Wall-Mounted Fire Extinguishers (APAR) at 4 Key Corridor Spots */}
+      <FireExtinguisher3D position={[-23.64, 0, -9.8]} rotationY={Math.PI / 2} />
+      <FireExtinguisher3D position={[23.64, 0, -9.8]} rotationY={-Math.PI / 2} />
+      <FireExtinguisher3D position={[-23.64, 0, 9.8]} rotationY={Math.PI / 2} />
+      <FireExtinguisher3D position={[23.64, 0, 9.8]} rotationY={-Math.PI / 2} />
 
       {/* Corridor CCTV Cameras at the 4 outer corners */}
       <CctvCameraProp3D position={[-21.4, WALL_HEIGHT - 0.35, -14.6]} rotationY={Math.PI / 4} />
