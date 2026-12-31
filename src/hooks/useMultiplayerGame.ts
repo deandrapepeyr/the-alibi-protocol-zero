@@ -335,6 +335,7 @@ export function useMultiplayerGame() {
 
   // Final Voting & Audio State
   const [votingOpen, setVotingOpen] = useState(false);
+  const [votingSessionActive, setVotingSessionActive] = useState(false);
   const [votingCountdown, setVotingCountdown] = useState<number | null>(null);
   const [votingTimeLeft, setVotingTimeLeft] = useState<number>(30);
   const [resolveCountdown, setResolveCountdown] = useState<number | null>(null);
@@ -469,6 +470,7 @@ export function useMultiplayerGame() {
   const activeTurnRef = useRef(activeTurnSubjectId);
   const totalTurnsCompletedRef = useRef(totalTurnsCompleted);
   const votingOpenRef = useRef(votingOpen);
+  const votingSessionActiveRef = useRef(votingSessionActive);
   const votingOpenedCycleRef = useRef<number>(0);
   const gameModeRef = useRef<GameMode>(gameMode);
   const turnRoundRef = useRef(turnRound);
@@ -491,6 +493,9 @@ export function useMultiplayerGame() {
   useEffect(() => {
     votingOpenRef.current = votingOpen;
   }, [votingOpen]);
+  useEffect(() => {
+    votingSessionActiveRef.current = votingSessionActive;
+  }, [votingSessionActive]);
   useEffect(() => {
     gameModeRef.current = gameMode;
   }, [gameMode]);
@@ -639,7 +644,7 @@ export function useMultiplayerGame() {
   );
 
   const effectiveVotesRevealed =
-    votesRevealed || allAliveVoted || (votingOpen && votingTimeLeft <= 0);
+    votesRevealed || allAliveVoted || ((votingSessionActive || votingOpen) && votingTimeLeft <= 0);
 
   const currentPrompt =
     activeCase.prompts[(cycle - 1) % activeCase.prompts.length] ??
@@ -1023,10 +1028,13 @@ export function useMultiplayerGame() {
       clearDisconnectTimers();
       votingOpenedCycleRef.current = 0;
       votingOpenRef.current = false;
+      votingSessionActiveRef.current = false;
       setVotingOpen(false);
+      setVotingSessionActive(false);
       setVotingCountdown(null);
       setVotingTimeLeft(30);
       setResolveCountdown(null);
+      votesRef.current = {};
       setVotes({});
       setVotesRevealed(false);
       setMessages(createCaseOpeningMessages(scenario, turnSeconds));
@@ -1242,6 +1250,10 @@ export function useMultiplayerGame() {
       setEliminatedSubjectIds(nextEliminated);
       setVotingOpen(false);
       setVotingReady(false);
+      votingOpenRef.current = false;
+      votingSessionActiveRef.current = false;
+      setVotingOpen(false);
+      setVotingSessionActive(false);
       setVotingCountdown(null);
       setVotingTimeLeft(30);
       setResolveCountdown(null);
@@ -1251,6 +1263,7 @@ export function useMultiplayerGame() {
         window.clearTimeout(autoResolveTimeoutRef.current);
         autoResolveTimeoutRef.current = null;
       }
+      votesRef.current = {};
       setVotes({});
       setVotesRevealed(false);
       setKillTimer(MIDNIGHT_KILL_SECONDS);
@@ -1292,6 +1305,10 @@ export function useMultiplayerGame() {
     audioEngine.playWrongVoteImpact();
 
     setVotingOpen(false);
+    votingOpenRef.current = false;
+    votingSessionActiveRef.current = false;
+    setVotingOpen(false);
+    setVotingSessionActive(false);
     setVotingReady(false);
     setVotingCountdown(null);
     setVotingTimeLeft(30);
@@ -1302,6 +1319,7 @@ export function useMultiplayerGame() {
       window.clearTimeout(autoResolveTimeoutRef.current);
       autoResolveTimeoutRef.current = null;
     }
+    votesRef.current = {};
     setVotes({});
     setVotesRevealed(false);
     setCinematicEvent({
@@ -1387,6 +1405,10 @@ export function useMultiplayerGame() {
       const nickname = getNicknameForSubject(votedOutId);
       setVotingOpen(false);
       setVotingReady(false);
+      votingOpenRef.current = false;
+      votingSessionActiveRef.current = false;
+      setVotingOpen(false);
+      setVotingSessionActive(false);
       setVotingCountdown(null);
       setVotingTimeLeft(30);
       setResolveCountdown(null);
@@ -1396,6 +1418,7 @@ export function useMultiplayerGame() {
         window.clearTimeout(autoResolveTimeoutRef.current);
         autoResolveTimeoutRef.current = null;
       }
+      votesRef.current = {};
       setVotes({});
       setVotesRevealed(false);
       setEliminatedSubjectIds(nextEliminated);
@@ -1524,10 +1547,14 @@ export function useMultiplayerGame() {
             turnTimerPresetRef.current
           );
           setCycle(nextCycle);
+          votingOpenRef.current = false;
+          votingSessionActiveRef.current = false;
           setVotingOpen(false);
+          setVotingSessionActive(false);
           setVotingReady(false);
           setVotingCountdown(null);
           setSceneMode('main');
+          votesRef.current = {};
           setVotes({});
           setVotesRevealed(false);
           setSkipSkillUsed(false);
@@ -1651,10 +1678,14 @@ export function useMultiplayerGame() {
         turnTimerPresetRef.current
       );
         setCycle(nextCycle);
+        votingOpenRef.current = false;
+        votingSessionActiveRef.current = false;
         setVotingOpen(false);
+        setVotingSessionActive(false);
         setVotingReady(false);
         setVotingCountdown(null);
         setSceneMode('main');
+        votesRef.current = {};
         setVotes({});
         setVotesRevealed(false);
         setSkipSkillUsed(false);
@@ -1731,11 +1762,14 @@ export function useMultiplayerGame() {
     setCycle(1);
     votingOpenedCycleRef.current = 0;
     votingOpenRef.current = false;
+    votingSessionActiveRef.current = false;
     setVotingOpen(false);
+    setVotingSessionActive(false);
     setVotingCountdown(null);
     setVotingTimeLeft(30);
     setResolveCountdown(null);
     setVotingReady(false);
+    votesRef.current = {};
     setVotes({});
     setVotesRevealed(false);
     setSabotageUsed(false);
@@ -1967,9 +2001,12 @@ export function useMultiplayerGame() {
     });
     votingOpenedCycleRef.current = 0;
     votingOpenRef.current = false;
+    votingSessionActiveRef.current = false;
     setVotingOpen(false);
+    setVotingSessionActive(false);
     setVotingCountdown(null);
     setVotingReady(false);
+    votesRef.current = {};
     setVotes({});
     setSubjects(createInitialSubjects(false));
   }, [clearSoloTimers]);
@@ -2421,7 +2458,7 @@ export function useMultiplayerGame() {
               activeTurnSubjectId: activeTurnRef.current,
               turnTimer: turnTimerRef.current,
               votingReady: votingReadyRef.current,
-              votingOpen: votingOpenRef.current,
+              votingOpen: votingSessionActiveRef.current || votingOpenRef.current,
               votingTimeLeft: votingTimeLeftRef.current,
               votes: votesRef.current,
               votesRevealed: votesRevealedRef.current,
@@ -2528,7 +2565,9 @@ export function useMultiplayerGame() {
         setTurnTimer(snap.turnTimer ?? 45);
         setVotingReady(Boolean(snap.votingReady));
         votingOpenRef.current = Boolean(snap.votingOpen);
+        votingSessionActiveRef.current = Boolean(snap.votingOpen);
         setVotingOpen(Boolean(snap.votingOpen));
+        setVotingSessionActive(Boolean(snap.votingOpen));
         if (snap.votingOpen) {
           votingOpenedCycleRef.current = nextCycle;
         }
@@ -2902,29 +2941,36 @@ export function useMultiplayerGame() {
           votingTimeLeft?: number;
         };
         if (open) {
-          // Guard against duplicate vote:open broadcasts wiping votes or popping up a 2nd voting modal!
-          if (
-            votingOpenRef.current ||
-            votingOpenedCycleRef.current === cycleRef.current ||
-            (sceneModeRef.current !== 'main' && sceneModeRef.current !== 'emergency')
-          ) {
+          if (sceneModeRef.current !== 'main' && sceneModeRef.current !== 'emergency') {
+            return;
+          }
+          // If voting session for this cycle is already active, NEVER wipe votes/timer!
+          // Simply ensure the modal is visible if not already open.
+          if (votingOpenedCycleRef.current === cycleRef.current) {
+            votingSessionActiveRef.current = true;
+            setVotingSessionActive(true);
+            if (!votingOpenRef.current) {
+              votingOpenRef.current = true;
+              setVotingOpen(true);
+            }
             return;
           }
           votingOpenedCycleRef.current = cycleRef.current;
+          votingSessionActiveRef.current = true;
           votingOpenRef.current = true;
+          setVotingSessionActive(true);
           setVotingOpen(true);
-          setVotes({});
           votesRef.current = {};
+          setVotes({});
           setVotesRevealed(false);
           setVotingCountdown(null);
           setVotingTimeLeft(syncedTime ?? 30);
           setResolveCountdown(null);
           hasResolvedVoteRef.current = false;
           voteRevealBroadcastedRef.current = false;
-        } else {
-          votingOpenRef.current = false;
-          setVotingOpen(false);
         }
+        // NOTE: Closing VotingPanel (open === false) is strictly LOCAL per player so one
+        // player peeking at chat never force-closes VotingPanel for everyone else!
       });
 
       channel.on('broadcast', { event: 'vote:cast' }, ({ payload }) => {
@@ -3522,28 +3568,38 @@ export function useMultiplayerGame() {
 
   const toggleVotingPanel = useCallback(
     (open: boolean) => {
-      if (open) {
-        // Prevent duplicate open / resetting active votes if voting is already open for this cycle!
-        if (votingOpenRef.current || votingOpenedCycleRef.current === cycleRef.current) {
-          return;
-        }
-        votingOpenedCycleRef.current = cycleRef.current;
-        votingOpenRef.current = true;
-        setVotingOpen(true);
-        setVotes({});
-        votesRef.current = {};
-        setVotesRevealed(false);
-        setVotingCountdown(null);
-        setVotingTimeLeft(30);
-        setResolveCountdown(null);
-        hasResolvedVoteRef.current = false;
-        voteRevealBroadcastedRef.current = false;
-      } else {
+      if (!open) {
+        // Closing VotingPanel to peek at chat is strictly LOCAL — never force-close other players' panels!
         votingOpenRef.current = false;
         setVotingOpen(false);
+        return;
       }
+
+      // If voting for this cycle has already started, simply re-open the modal locally WITHOUT resetting votes or timer!
+      if (votingOpenedCycleRef.current === cycleRef.current) {
+        votingSessionActiveRef.current = true;
+        votingOpenRef.current = true;
+        setVotingSessionActive(true);
+        setVotingOpen(true);
+        return;
+      }
+
+      // First time starting voting session for this cycle
+      votingOpenedCycleRef.current = cycleRef.current;
+      votingSessionActiveRef.current = true;
+      votingOpenRef.current = true;
+      setVotingSessionActive(true);
+      setVotingOpen(true);
+      votesRef.current = {};
+      setVotes({});
+      setVotesRevealed(false);
+      setVotingCountdown(null);
+      setVotingTimeLeft(30);
+      setResolveCountdown(null);
+      hasResolvedVoteRef.current = false;
+      voteRevealBroadcastedRef.current = false;
       broadcastEvent('vote:open', {
-        open,
+        open: true,
         triggeredBy: localSubjectId,
         votingTimeLeft: 30,
       });
@@ -3836,11 +3892,13 @@ export function useMultiplayerGame() {
         votingOpenedCycleRef.current !== cycleRef.current
       ) {
         votingOpenedCycleRef.current = cycleRef.current;
+        votingSessionActiveRef.current = true;
         votingOpenRef.current = true;
         audioEngine.playUiConfirm();
-        setVotes({});
         votesRef.current = {};
+        setVotes({});
         setVotesRevealed(false);
+        setVotingSessionActive(true);
         setVotingOpen(true);
         setVotingTimeLeft(30);
         setResolveCountdown(null);
@@ -3851,6 +3909,31 @@ export function useMultiplayerGame() {
           triggeredBy: localSubjectId,
           votingTimeLeft: 30,
         });
+      } else if (!isHostRef.current) {
+        // Fallback for non-Host clients in case Host's `vote:open` broadcast was missed/delayed
+        const fallbackTimer = window.setTimeout(() => {
+          if (
+            sceneModeRef.current === 'main' &&
+            votingReadyRef.current &&
+            !votingOpenRef.current &&
+            votingOpenedCycleRef.current !== cycleRef.current
+          ) {
+            votingOpenedCycleRef.current = cycleRef.current;
+            votingSessionActiveRef.current = true;
+            votingOpenRef.current = true;
+            audioEngine.playUiConfirm();
+            votesRef.current = {};
+            setVotes({});
+            setVotesRevealed(false);
+            setVotingSessionActive(true);
+            setVotingOpen(true);
+            setVotingTimeLeft(30);
+            setResolveCountdown(null);
+            hasResolvedVoteRef.current = false;
+            voteRevealBroadcastedRef.current = false;
+          }
+        }, 1400);
+        return () => window.clearTimeout(fallbackTimer);
       }
       return;
     }
@@ -3862,10 +3945,10 @@ export function useMultiplayerGame() {
     return () => window.clearTimeout(timer);
   }, [broadcastEvent, localSubjectId, sceneMode, votingCountdown, votingOpen, votingReady]);
 
-  // 30-second automatic voting countdown timer
+  // 30-second automatic voting countdown timer (keeps ticking even if player temporarily minimizes modal to read chat)
   useEffect(() => {
     if (
-      !votingOpen ||
+      !(votingSessionActive || votingOpen) ||
       effectiveVotesRevealed ||
       (sceneMode !== 'main' && sceneMode !== 'emergency')
     ) {
@@ -3887,12 +3970,12 @@ export function useMultiplayerGame() {
     }, 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [broadcastEvent, effectiveVotesRevealed, sceneMode, votingOpen]);
+  }, [broadcastEvent, effectiveVotesRevealed, sceneMode, votingOpen, votingSessionActive]);
 
   // Auto-Reveal broadcast & Auto-Resolve 3.5s after REVEALED (guarded by hasResolvedVoteRef)
   useEffect(() => {
     if (
-      !votingOpen ||
+      !(votingSessionActive || votingOpen) ||
       !effectiveVotesRevealed ||
       (sceneMode !== 'main' && sceneMode !== 'emergency')
     ) {
@@ -3931,7 +4014,7 @@ export function useMultiplayerGame() {
         autoResolveTimeoutRef.current = null;
       }
     };
-  }, [broadcastEvent, effectiveVotesRevealed, resolveAndBroadcastEnding, sceneMode, votingOpen]);
+  }, [broadcastEvent, effectiveVotesRevealed, resolveAndBroadcastEnding, sceneMode, votingOpen, votingSessionActive]);
 
   // MIDNIGHT_KILL 15s countdown timer (if Impostor doesn't kill, skip peacefully — NO random auto-kill!)
   useEffect(() => {

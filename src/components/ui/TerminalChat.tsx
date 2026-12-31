@@ -93,9 +93,9 @@ export function TerminalChat({
 
   return (
     <>
-      {/* Soft ambient focus vignette behind the centered chat when it is your turn */}
+      {/* Soft ambient focus vignette behind the centered chat when it is your turn (kept below DossierPanel z-[35] so secret word stays crisp & holdable!) */}
       <div
-        className={`pointer-events-none fixed inset-0 z-30 bg-black/30 backdrop-blur-[2px] transition-opacity duration-300 ${
+        className={`pointer-events-none fixed inset-0 z-[25] bg-black/30 backdrop-blur-[2px] transition-opacity duration-300 ${
           isMyTurn ? 'opacity-100' : 'opacity-0'
         }`}
       />

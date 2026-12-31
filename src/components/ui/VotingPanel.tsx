@@ -64,7 +64,7 @@ export function VotingPanel({
   const isTimerUrgent = !votesRevealed && votingTimeLeft <= 10;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-black/55 backdrop-blur-sm font-sans">
+    <div className="fixed inset-0 z-[45] flex items-center justify-center p-3 sm:p-6 bg-black/55 backdrop-blur-sm font-sans">
       <div className="w-full max-w-md sm:max-w-2xl lg:max-w-3xl max-h-[86dvh] flex flex-col p-4 sm:p-7 bg-neutral-950/65 backdrop-blur-2xl border border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl">
         {/* Clean Minimal Header */}
         <div className="flex items-center justify-between mb-3.5 sm:mb-6 shrink-0">

@@ -83,7 +83,7 @@ export function DossierPanel({
   };
 
   return (
-    <section className="fixed top-14 left-3 sm:top-16 sm:left-4 z-30 max-w-[225px] sm:max-w-[278px] font-sans select-none">
+    <section className="fixed top-14 left-3 sm:top-16 sm:left-4 z-[35] max-w-[225px] sm:max-w-[278px] font-sans select-none">
       <div
         role="button"
         tabIndex={0}
