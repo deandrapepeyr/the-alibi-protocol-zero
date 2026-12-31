@@ -175,6 +175,7 @@ export function useMultiplayerGame() {
   const [turnTimerPreset, setTurnTimerPreset] = useState<TurnTimerPreset>(45);
   const [enableJokerRole, setEnableJokerRole] = useState<boolean>(false);
   const [isPublicRoom, setIsPublicRoom] = useState<boolean>(true);
+  const [matchInProgressInRoom, setMatchInProgressInRoom] = useState<boolean>(false);
   const [devForcedRole, setDevForcedRole] = useState<PlayerRole | null>(null);
 
   // Secret Word Pair, Multi-Cycle, Multi-Saboteur, Joker & Elimination State
@@ -877,6 +878,7 @@ export function useMultiplayerGame() {
       setVotingReady(false);
 
       setEndingOutcome(null);
+      setMatchInProgressInRoom(false);
       votingOpenedCycleRef.current = 0;
       votingOpenRef.current = false;
       setVotingOpen(false);
@@ -1578,6 +1580,7 @@ export function useMultiplayerGame() {
     audioEngine.stopEmergencyLoop();
     audioEngine.stopMidnightHeartbeat();
     setEndingOutcome(null);
+    setMatchInProgressInRoom(false);
     setKillAnnouncement(null);
     setCinematicEvent(null);
     dismissRoleReveal();
@@ -1790,6 +1793,7 @@ export function useMultiplayerGame() {
     // Keep usedCaseIdsRef / usedWordsRef / usedEventsRef / usedLocationsRef persisted across rooms
     // so starting a brand-new game won't repeat words or scenes from the previous game.
     setLobbyError(null);
+    setMatchInProgressInRoom(false);
     setEndingOutcome(null);
     setKillAnnouncement(null);
     setCinematicEvent(null);
@@ -2015,6 +2019,16 @@ export function useMultiplayerGame() {
             setLocalColorId(me.colorId);
           }
           setIsHost(me.isHost);
+        }
+
+        // If Host is currently in an active match, notify any late-joining player in Lobby
+        // so they stay safely in the Rooftop Lobby & automatically join on Next Round!
+        if (inActiveMatch && isHostRef.current) {
+          void channel.send({
+            type: 'broadcast',
+            event: 'room:status',
+            payload: { inProgress: true },
+          });
         }
 
         // If a player disconnects mid-game, remove them cleanly from activeSeats, turnOrder, votes, & 3D table!
@@ -2301,31 +2315,60 @@ export function useMultiplayerGame() {
         );
       });
 
+      channel.on('broadcast', { event: 'room:status' }, ({ payload }) => {
+        const { inProgress } = payload as { inProgress?: boolean };
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(Boolean(inProgress));
+        }
+      });
+
       channel.on('broadcast', { event: 'game:return_lobby' }, () => {
+        setMatchInProgressInRoom(false);
         applyReturnToRoomLobby();
       });
 
+      // Mid-game match events: IGNORE for late-joiners waiting in Lobby so they stay cleanly in Lobby until Next Round!
       channel.on('broadcast', { event: 'turn:change' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const turnPayload = payload as TurnChangePayload;
         applyTurnState(turnPayload, turnPayload.votingReady);
       });
 
       channel.on('broadcast', { event: 'saboteur:sabotage' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { fakeLogText } = payload as { fakeLogText: string };
         applySabotageGlitch(fakeLogText);
       });
 
       channel.on('broadcast', { event: 'saboteur:skip' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { targetId } = payload as { targetId: SubjectId };
         setSkipSkillUsed(true);
         setSkippedSubjectId(targetId);
       });
 
       channel.on('broadcast', { event: 'cycle:vote_tied' }, () => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         applyVoteTiedCutscene();
       });
 
       channel.on('broadcast', { event: 'cycle:new_word' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { caseId, caseData } = payload as {
           caseId: string;
           caseData?: WordPairCase;
@@ -2342,6 +2385,10 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'cycle:wrong_vote' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { votedOutId, nextEliminated, wasSaboteur, leadsToSaboteurWin } = payload as {
           votedOutId: SubjectId;
           nextEliminated: SubjectId[];
@@ -2357,6 +2404,10 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'cycle:midnight_kill' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { votedOutId, nextEliminated, wasSaboteur } = payload as {
           votedOutId: SubjectId;
           nextEliminated: SubjectId[];
@@ -2366,15 +2417,27 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'saboteur:kill' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { victimId } = payload as { victimId: SubjectId | null };
         applySaboteurKillResult(victimId ?? null);
       });
 
       channel.on('broadcast', { event: 'scene:main' }, () => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         applyMainView();
       });
 
       channel.on('broadcast', { event: 'scene:flag' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { targetSubjectId, flaggedBy } = payload as {
           targetSubjectId: SubjectId;
           flaggedBy?: SubjectId;
@@ -2383,12 +2446,16 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'scene:reveal' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { outcome } = payload as { outcome: EndingOutcome };
         applyEndingReveal(outcome);
       });
 
       channel.on('broadcast', { event: 'vote:request_reveal' }, ({ payload }) => {
-        if (!isHostRef.current) return;
+        if (!isHostRef.current || sceneModeRef.current === 'lobby') return;
         const { targetOverride, forceImmediate } = (payload ?? {}) as {
           targetOverride?: SubjectId;
           forceImmediate?: boolean;
@@ -2397,6 +2464,7 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'subject:typing' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') return;
         const { subjectId, isTyping } = payload as {
           subjectId: SubjectId;
           isTyping: boolean;
@@ -2412,11 +2480,19 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'chat:message' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const msg = payload as ChatMessage;
         appendMessage(msg);
       });
 
       channel.on('broadcast', { event: 'vote:open' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') {
+          setMatchInProgressInRoom(true);
+          return;
+        }
         const { open, votingTimeLeft: syncedTime } = payload as {
           open: boolean;
           votingTimeLeft?: number;
@@ -2448,6 +2524,7 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'vote:cast' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') return;
         const { voterId, voterClientId, targetId } = payload as {
           voterId: SubjectId;
           voterClientId?: string;
@@ -2478,6 +2555,7 @@ export function useMultiplayerGame() {
       });
 
       channel.on('broadcast', { event: 'vote:reveal_tally' }, () => {
+        if (sceneModeRef.current === 'lobby') return;
         setVotesRevealed(true);
       });
 
@@ -2747,6 +2825,7 @@ export function useMultiplayerGame() {
       rosterColors
     );
     broadcastEvent('game:next_round', {
+      gameMode,
       caseId: chosenCase.id,
       caseData: chosenCase,
       seats,
@@ -2758,7 +2837,7 @@ export function useMultiplayerGame() {
       seatByClientId,
       turnTimerPreset,
     });
-  }, [applyStartMatch, broadcastEvent, enableJokerRole, isHost, selectedCategory, turnTimerPreset]);
+  }, [applyStartMatch, broadcastEvent, enableJokerRole, gameMode, isHost, selectedCategory, turnTimerPreset]);
 
   const triggerReplayIntro = useCallback(() => {
     audioEngine.unlock();
@@ -3849,6 +3928,7 @@ export function useMultiplayerGame() {
     setEnableJokerRole,
     isPublicRoom,
     setIsPublicRoom,
+    matchInProgressInRoom,
     createRoom,
     joinRoom,
     leaveRoom,

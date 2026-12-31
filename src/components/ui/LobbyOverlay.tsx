@@ -47,6 +47,7 @@ interface LobbyOverlayProps {
   onToggleJokerRole: (enabled: boolean) => void;
   isPublicRoom: boolean;
   onTogglePublicRoom: (isPublic: boolean) => void;
+  matchInProgressInRoom?: boolean;
   publicRooms: PublicRoomInfo[];
   onCreateRoom: (nickname: string) => void;
   onJoinRoom: (code: string, nickname: string) => void;
@@ -107,6 +108,7 @@ export function LobbyOverlay({
   onToggleJokerRole,
   isPublicRoom,
   onTogglePublicRoom,
+  matchInProgressInRoom = false,
   publicRooms,
   onCreateRoom,
   onJoinRoom,
@@ -579,7 +581,9 @@ export function LobbyOverlay({
           ) : (
             <span className="inline-flex items-center gap-1 px-2 py-1 text-[10px] sm:text-xs font-medium text-amber-300/90 shrink-0">
               <Radio className="w-3 h-3 animate-pulse text-red-400" />
-              <span className="hidden sm:inline">Waiting Host</span>
+              <span className="hidden sm:inline">
+                {matchInProgressInRoom ? 'In-Game · Auto Join' : 'Waiting Host'}
+              </span>
             </span>
           )}
 
@@ -617,6 +621,19 @@ export function LobbyOverlay({
           </button>
         </div>
       </aside>
+
+      {/* Late-Joiner Waiting Queue Banner (shown while room is currently in-game) */}
+      {matchInProgressInRoom && !isHost && (
+        <div className="pointer-events-none fixed top-14 left-3 sm:top-16 sm:left-4 z-40 max-w-[290px] sm:max-w-md font-sans">
+          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border border-amber-400/45 bg-neutral-950/85 backdrop-blur-xl shadow-xl">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+            <div className="text-[11px] leading-snug text-amber-100">
+              <strong className="font-bold text-amber-300">Game sedang berlangsung.</strong>{' '}
+              Santai dulu di Lobby — kamu otomatis ikut saat <strong>Next Round</strong>!
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Clean Centered Modal Sheet for Host Settings & Player List (never collides with joystick) */}
       {settingsExpanded && (

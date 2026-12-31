@@ -162,6 +162,7 @@ export function App() {
     setEnableJokerRole,
     isPublicRoom,
     setIsPublicRoom,
+    matchInProgressInRoom,
     createRoom,
     joinRoom,
     leaveRoom,
@@ -453,6 +454,7 @@ export function App() {
           onToggleJokerRole={setEnableJokerRole}
           isPublicRoom={isPublicRoom}
           onTogglePublicRoom={setIsPublicRoom}
+          matchInProgressInRoom={matchInProgressInRoom}
           publicRooms={publicRooms}
           onCreateRoom={(nick) => {
             if (!isAdminAuthorized) return;
