@@ -83,6 +83,78 @@ interface TurnChangePayload {
 
 const MAX_INTERROGATION_ROUNDS = 2;
 const MIDNIGHT_KILL_SECONDS = 15;
+const ACTIVE_ROOM_SESSION_KEY = 'alibi_active_room_session_v1';
+
+interface SavedRoomSession {
+  roomCode: string;
+  nickname: string;
+  isCreator: boolean;
+}
+
+function saveActiveRoomSession(session: SavedRoomSession): void {
+  try {
+    sessionStorage.setItem(ACTIVE_ROOM_SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', session.roomCode);
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    // ignore history errors
+  }
+}
+
+function clearActiveRoomSession(): void {
+  try {
+    sessionStorage.removeItem(ACTIVE_ROOM_SESSION_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('room')) {
+      url.searchParams.delete('room');
+      window.history.replaceState(null, '', url.toString());
+    }
+  } catch {
+    // ignore history errors
+  }
+}
+
+function loadSavedRoomSession(): SavedRoomSession | null {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_ROOM_SESSION_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SavedRoomSession>;
+      if (parsed.roomCode && /^\d{4}$/.test(parsed.roomCode)) {
+        return {
+          roomCode: parsed.roomCode,
+          nickname: typeof parsed.nickname === 'string' ? parsed.nickname : '',
+          isCreator: Boolean(parsed.isCreator),
+        };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const urlRoom = params.get('room');
+    if (urlRoom && /^\d{4}$/.test(urlRoom)) {
+      const savedNick = localStorage.getItem('alibi_saved_nickname') ?? '';
+      return {
+        roomCode: urlRoom,
+        nickname: savedNick,
+        isCreator: false,
+      };
+    }
+  } catch {
+    // ignore URL errors
+  }
+  return null;
+}
 
 /** Fisher-Yates shuffle for fair randomized speaking order each cycle */
 function shuffleSubjects(list: SubjectId[]): SubjectId[] {
@@ -1784,6 +1856,7 @@ export function useMultiplayerGame() {
       channelRef.current = null;
     }
     setRoomCode(null);
+    clearActiveRoomSession();
     setLobbyPlayers([]);
     setLobbyChatMessages([]);
     setLobbyBubbles({});
@@ -1849,6 +1922,11 @@ export function useMultiplayerGame() {
         };
 
         setRoomCode(cleanCode);
+        saveActiveRoomSession({
+          roomCode: cleanCode,
+          nickname: displayNick,
+          isCreator,
+        });
         setLocalSubjectId('SUBJECT-A');
         setIsHost(true);
         setLobbyPlayers([localPlayer]);
@@ -1887,6 +1965,7 @@ export function useMultiplayerGame() {
               channelRef.current = null;
             }
             setRoomCode(null);
+            clearActiveRoomSession();
             setLobbyPlayers([]);
             setIsJoining(false);
             setLobbyError(
@@ -1926,6 +2005,7 @@ export function useMultiplayerGame() {
                 channelRef.current = null;
               }
               setRoomCode(null);
+              clearActiveRoomSession();
               setLobbyPlayers([]);
               setIsJoining(false);
               setLobbyError(
@@ -2569,6 +2649,11 @@ export function useMultiplayerGame() {
           } satisfies PresencePayload);
           channelRef.current = channel;
           setRoomCode(cleanCode);
+          saveActiveRoomSession({
+            roomCode: cleanCode,
+            nickname: displayNick,
+            isCreator,
+          });
           setIsJoining(false);
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           setLobbyError(
@@ -2637,6 +2722,17 @@ export function useMultiplayerGame() {
     },
     [connectToRoom]
   );
+
+  // Auto-reconnect into the last active room on browser refresh / PWA reload
+  const hasAutoReconnectedRef = useRef(false);
+  useEffect(() => {
+    if (hasAutoReconnectedRef.current) return;
+    hasAutoReconnectedRef.current = true;
+    const saved = loadSavedRoomSession();
+    if (saved) {
+      void connectToRoom(saved.roomCode, saved.nickname, saved.isCreator);
+    }
+  }, [connectToRoom]);
 
   useEffect(() => {
     return () => {
