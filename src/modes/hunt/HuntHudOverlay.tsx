@@ -128,9 +128,9 @@ export function HuntHudOverlay({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 font-sans select-none">
-      {/* Pitch-black peripheral flashlight tunnel vignette for Crew during Lights Out sabotage */}
+      {/* Pitch-black ultra-tight peripheral flashlight tunnel vignette for Crew during Lights Out sabotage */}
       {isLightsOutForMe && (
-        <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0)_16%,rgba(0,0,0,0.78)_48%,rgba(0,0,0,0.97)_78%)] transition-opacity duration-300" />
+        <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0)_8%,rgba(0,0,0,0.88)_36%,rgba(0,0,0,0.99)_62%)] transition-opacity duration-300" />
       )}
       {/* Top-Left: Room Badge, Task Progress Bar & Anti-Peek Role */}
       <div className="pointer-events-auto fixed top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5 w-[185px] sm:w-[235px]">

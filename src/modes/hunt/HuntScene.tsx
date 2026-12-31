@@ -630,20 +630,37 @@ function HuntFirstPersonController({
       return isLocalDead;
     });
 
+  const isLightsOutActive = activeSabotage?.type === 'lights';
   const isLightsOutForMe =
-    activeSabotage?.type === 'lights' && localRole !== 'SABOTEUR' && !isLocalDead;
+    isLightsOutActive && localRole !== 'SABOTEUR' && !isLocalDead;
   const isImpostorVision = localRole === 'SABOTEUR' || isLocalDead;
 
   return (
     <>
-      {/* Player-attached personal vision light (creates crisp Among Us-style visibility radius!) */}
+      {/* Player-attached personal vision light (tiny ~2m emergency glow for Crew during Lights Out!) */}
       <pointLight
         ref={playerLightRef}
         position={[0, EYE_HEIGHT + 0.55, 3.5]}
         color={activeSabotage?.type === 'reactor' ? '#fecaca' : '#eef5ff'}
-        intensity={isLightsOutForMe ? 3.0 : isImpostorVision ? 24 : 18}
-        distance={isLightsOutForMe ? 3.8 : isImpostorVision ? 22 : 15}
-        decay={isLightsOutForMe ? 2.0 : 1.55}
+        intensity={
+          isLightsOutForMe
+            ? 1.5
+            : isImpostorVision
+              ? isLightsOutActive
+                ? 7.5
+                : 24
+              : 18
+        }
+        distance={
+          isLightsOutForMe
+            ? 2.35
+            : isImpostorVision
+              ? isLightsOutActive
+                ? 9.0
+                : 22
+              : 15
+        }
+        decay={isLightsOutForMe ? 2.4 : isLightsOutActive ? 1.9 : 1.55}
       />
 
       <HuntMap3D
@@ -688,20 +705,20 @@ export function HuntScene(props: HuntSceneProps) {
 
   // Tight Among Us-style vision radius fog:
   // - Crew normal: clear up to ~5.5m, fades into shadow by 16.5m
-  // - Impostor / Ghost: wider vision (9m..26m, or 5.5m..17.5m during Lights Out night-vision)
-  // - Lights Out Sabotage (Crew): pitch-black tiny flashlight radius (0.55m..3.3m)!
+  // - Impostor / Ghost: wider vision (9m..26m, or 1.8m..7.5m moody night-vision during Lights Out)
+  // - Lights Out Sabotage (Crew): pitch-black ultra-tight ~2m tunnel (just enough to see doorway/wall to walk!)
   const fogNear = isLightsOutForMe
-    ? 0.55
+    ? 0.25
     : isImpostorVision
       ? isLightsOutActive
-        ? 5.5
+        ? 1.8
         : 9.0
       : 5.5;
   const fogFar = isLightsOutForMe
-    ? 3.3
+    ? 2.05
     : isImpostorVision
       ? isLightsOutActive
-        ? 17.5
+        ? 7.5
         : 26.0
       : 16.5;
 
@@ -779,10 +796,10 @@ export function HuntScene(props: HuntSceneProps) {
         <ambientLight
           intensity={
             isLightsOutForMe
-              ? 0.02
+              ? 0.005
               : isImpostorVision
                 ? isLightsOutActive
-                  ? 0.24
+                  ? 0.08
                   : 0.55
                 : 0.36
           }
@@ -793,17 +810,17 @@ export function HuntScene(props: HuntSceneProps) {
             isReactorAlert ? '#ef4444' : '#cbdcf7',
             '#1e2636',
             isLightsOutForMe
-              ? 0.02
+              ? 0.005
               : isImpostorVision
                 ? isLightsOutActive
-                  ? 0.2
+                  ? 0.08
                   : 0.45
                 : 0.3,
           ]}
         />
         <directionalLight
           position={[14, 24, 16]}
-          intensity={isLightsOutForMe ? 0 : isLightsOutActive ? 0.08 : 0.28}
+          intensity={isLightsOutActive ? 0 : 0.28}
           color={isReactorAlert ? '#fecaca' : '#e2ecff'}
         />
 
