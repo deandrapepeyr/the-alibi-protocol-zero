@@ -17,12 +17,14 @@ import {
 import { getNameplateTexture, getRoomSignTexture } from './officeTextures';
 import {
   AutoSlidingDoor3D,
+  BankVaultDoor3D,
   BistroDiningSet3D,
   CctvCameraProp3D,
   CeilingProjector3D,
   ElectricalBreakerRow3D,
   ExecutiveChair3D,
   ExecutiveWorkstation3D,
+  FilingCabinetRow3D,
   FireExtinguisher3D,
   FramedPainting3D,
   HelipadAirlockBay3D,
@@ -247,7 +249,7 @@ export function HuntMap3D({
         );
       })}
 
-      {/* ================= 4. AUTO-SLIDING 3D DOORS, HAZARD THRESHOLDS & SIGNBOARDS ================= */}
+      {/* ================= 4. AUTO-SLIDING 3D DOORS (EXACT BLUEPRINT CONNECTIONS: 14 DOORS!) ================= */}
       {[
         { pos: [-23.6, 3.12, -14.0] as [number, number, number], rot: Math.PI / 2, label: 'SERVER VAULT', hz: [-24.0, -14.0, true, 4.0] as const },
         { pos: [-23.6, 3.12, 0.0] as [number, number, number], rot: Math.PI / 2, label: 'POWER GENERATOR', hz: [-24.0, 0.0, true, 4.0] as const },
@@ -255,10 +257,15 @@ export function HuntMap3D({
         { pos: [23.6, 3.12, -14.0] as [number, number, number], rot: -Math.PI / 2, label: 'RUANG CEO', hz: [24.0, -14.0, true, 4.0] as const },
         { pos: [23.6, 3.12, 0.0] as [number, number, number], rot: -Math.PI / 2, label: 'ARCHIVE & BRANKAS', hz: [24.0, 0.0, true, 4.0] as const },
         { pos: [23.6, 3.12, 14.0] as [number, number, number], rot: -Math.PI / 2, label: 'MAIN WORKSPACE', hz: [24.0, 14.0, true, 4.0] as const },
-        { pos: [-12.0, 3.12, -16.8] as [number, number, number], rot: 0, label: 'SKY LOUNGE', hz: [-12.0, -17.2, false, 4.0] as const },
-        { pos: [12.0, 3.12, -16.8] as [number, number, number], rot: 0, label: 'HELIPAD ACCESS', hz: [12.0, -17.2, false, 4.0] as const },
-        { pos: [-12.0, 3.12, 16.8] as [number, number, number], rot: Math.PI, label: 'VIP PANTRY', hz: [-12.0, 17.2, false, 4.0] as const },
-        { pos: [12.0, 3.12, 16.8] as [number, number, number], rot: Math.PI, label: 'STORAGE BASEMENT', hz: [12.0, 17.2, false, 4.0] as const },
+        // Direct North Room Bridge Doors: West Hall <-> Sky Lounge <-> Helipad Access <-> East Hall
+        { pos: [-19.2, 3.12, -19.5] as [number, number, number], rot: -Math.PI / 2, label: 'SKY LOUNGE', hz: [-18.8, -19.5, true, 4.0] as const },
+        { pos: [0.4, 3.12, -19.5] as [number, number, number], rot: Math.PI / 2, label: 'HELIPAD ACCESS', hz: [0.0, -19.5, true, 4.0] as const },
+        { pos: [19.2, 3.12, -19.5] as [number, number, number], rot: Math.PI / 2, label: 'HELIPAD ACCESS', hz: [18.8, -19.5, true, 4.0] as const },
+        // Direct South Room Bridge Doors: West Hall <-> VIP Pantry <-> Storage Basement <-> East Hall
+        { pos: [-19.2, 3.12, 19.5] as [number, number, number], rot: -Math.PI / 2, label: 'VIP PANTRY', hz: [-18.8, 19.5, true, 4.0] as const },
+        { pos: [0.4, 3.12, 19.5] as [number, number, number], rot: Math.PI / 2, label: 'STORAGE BASEMENT', hz: [0.0, 19.5, true, 4.0] as const },
+        { pos: [19.2, 3.12, 19.5] as [number, number, number], rot: Math.PI / 2, label: 'STORAGE BASEMENT', hz: [18.8, 19.5, true, 4.0] as const },
+        // ONLY 2 Grand Meeting Hall Doors (West & East)
         { pos: [-12.1, 3.12, 0] as [number, number, number], rot: Math.PI / 2, label: 'GRAND MEETING HALL', hz: [-12.5, 0, true, 5.2] as const },
         { pos: [12.1, 3.12, 0] as [number, number, number], rot: -Math.PI / 2, label: 'GRAND MEETING HALL', hz: [12.5, 0, true, 5.2] as const },
       ].map((s, idx) => (
@@ -272,7 +279,6 @@ export function HuntMap3D({
             playerTransformRef={playerTransformRef}
           />
           <WallSignboard3D label={s.label} position={s.pos} rotationY={s.rot} />
-          {/* Yellow-black diagonal hazard strip across every doorway floor threshold */}
           <mesh
             position={[s.hz[0], 0.018, s.hz[1]]}
             rotation={[-Math.PI / 2, 0, s.hz[2] ? Math.PI / 2 : 0]}
@@ -283,30 +289,13 @@ export function HuntMap3D({
         </group>
       ))}
 
-      {/* ================= 4B. CORRIDOR ARCHITECTURAL DETAILS (Wall Sconces, Pilasters, Floor Strips, APAR) ================= */}
-      {/* North & South Corridor Gold Floor Runner Lines */}
-      {[-15.9, -13.3, 13.3, 15.9].map((z) => (
-        <mesh key={`ns-line-${z}`} position={[0, 0.014, z]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
-          <planeGeometry args={[43.5, 0.09]} />
-        </mesh>
-      ))}
-      {/* West & East Corridor Gold Floor Runner Lines */}
+      {/* ================= 4B. VERTICAL CORRIDOR DETAILS (West Hall & East Hall ONLY — matches blueprint!) ================= */}
       {[-22.7, -20.1, 20.1, 22.7].map((x) => (
         <mesh key={`we-line-${x}`} position={[x, 0.014, 0]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
-          <planeGeometry args={[0.09, 26.8]} />
+          <planeGeometry args={[0.09, 46.8]} />
         </mesh>
       ))}
-
-      {/* Architectural Wall Sconces along North, South, West & East Corridors */}
-      {[-6, 0, 6].map((x) => (
-        <group key={`sconce-ns-${x}`}>
-          <WallSconce3D position={[x, 2.15, -16.88]} rotationY={0} isOffline={isLightsOut} />
-          <WallSconce3D position={[x, 2.15, -12.02]} rotationY={Math.PI} isOffline={isLightsOut} />
-          <WallSconce3D position={[x, 2.15, 16.88]} rotationY={Math.PI} isOffline={isLightsOut} />
-          <WallSconce3D position={[x, 2.15, 12.02]} rotationY={0} isOffline={isLightsOut} />
-        </group>
-      ))}
-      {[-7.2, 7.2].map((z) => (
+      {[-23.2, -7.2, 7.2, 23.2].map((z) => (
         <group key={`sconce-we-${z}`}>
           <WallSconce3D position={[-23.66, 2.15, z]} rotationY={Math.PI / 2} isOffline={isLightsOut} />
           <WallSconce3D position={[-18.82, 2.15, z]} rotationY={-Math.PI / 2} isOffline={isLightsOut} />
@@ -315,7 +304,7 @@ export function HuntMap3D({
         </group>
       ))}
 
-      {/* Wall-Mounted Fire Extinguishers (APAR) at 4 Key Corridor Spots */}
+      {/* Wall-Mounted Fire Extinguishers (APAR) along West & East Halls */}
       <FireExtinguisher3D position={[-23.64, 0, -9.8]} rotationY={Math.PI / 2} />
       <FireExtinguisher3D position={[23.64, 0, -9.8]} rotationY={-Math.PI / 2} />
       <FireExtinguisher3D position={[-23.64, 0, 9.8]} rotationY={Math.PI / 2} />
@@ -498,11 +487,11 @@ export function HuntMap3D({
         <PottedPlant3D position={[-26.2, 0, 11.4]} />
       </group>
 
-      {/* ================= 9. ROOM 4: SKY LOUNGE (STAGE 4 UPGRADE · Backlit Bottle Shelf + Lamps + Twin Sofas) ================= */}
+      {/* ================= 9. ROOM 4: SKY LOUNGE (NORTH BRIDGE WEST · X: -18.8..0, Z: -25..-14.5) ================= */}
       <group>
-        <SkyLoungeBar3D position={[-17.6, 0, -24.5]} rotationY={0} />
-        {/* Backlit Bar Bottle Display Shelf against West Wall */}
-        <group position={[-22.95, 0, -23.5]} rotation={[0, Math.PI / 2, 0]}>
+        <SkyLoungeBar3D position={[-13.5, 0, -23.3]} rotationY={0} />
+        {/* Backlit Bar Bottle Display Shelf against South Wall of Sky Lounge */}
+        <group position={[-13.5, 0, -14.85]} rotation={[0, Math.PI, 0]}>
           <mesh position={[0, 1.35, 0]} material={PH_MATS.mahogany}>
             <boxGeometry args={[3.4, 2.1, 0.36]} />
           </mesh>
@@ -524,11 +513,11 @@ export function HuntMap3D({
           ))}
         </group>
 
-        {/* 2 Cozy Velvet Lounge Sofa Sets + Warm Floor Lamps */}
-        <LoungeSofaSet3D position={[-7.0, 0, -23.5]} rotationY={0} />
-        <LoungeSofaSet3D position={[-7.0, 0, -19.2]} rotationY={Math.PI} />
-        {[-9.6, -4.4].map((lx) => (
-          <group key={lx} position={[lx, 0, -24.8]}>
+        {/* Cozy Velvet Lounge Sofa + Warm Floor Lamps */}
+        <LoungeSofaSet3D position={[-5.2, 0, -22.8]} rotationY={0} />
+        <LoungeSofaSet3D position={[-5.8, 0, -16.2]} rotationY={Math.PI} />
+        {[-7.6, -2.8].map((lx) => (
+          <group key={lx} position={[lx, 0, -23.8]}>
             <mesh position={[0, 0.82, 0]} material={PH_MATS.gold}>
               <cylinderGeometry args={[0.03, 0.04, 1.64, 8]} />
             </mesh>
@@ -541,105 +530,134 @@ export function HuntMap3D({
           </group>
         ))}
 
-        {/* Panoramic Midnight City Skyline Window + Wall Sconces */}
-        <SkylineWindow3D position={[-12.5, 2.05, -26.62]} rotationY={0} width={15.0} />
-        <FramedPainting3D position={[-1.9, 2.0, -22.2]} rotationY={-Math.PI / 2} />
-        <PottedPlant3D position={[-22.0, 0, -19.0]} />
-        <PottedPlant3D position={[-3.2, 0, -19.0]} />
+        <SkylineWindow3D position={[-9.4, 2.05, -24.62]} rotationY={0} width={14.5} />
+        <PottedPlant3D position={[-17.4, 0, -16.0]} />
+        <PottedPlant3D position={[-1.4, 0, -23.6]} />
       </group>
 
-      {/* ================= 10. ROOM 5: HELIPAD ACCESS (STAGE 4 UPGRADE · Airlock Doors + Gear Lockers + Landing Lights) ================= */}
+      {/* ================= 10. ROOM 5: HELIPAD ACCESS (NORTH BRIDGE EAST · X: 0..18.8, Z: -25..-14.5) ================= */}
       <group>
-        {/* Panoramic Night Skyline Glass Wall */}
-        <SkylineWindow3D position={[12.5, 2.05, -26.62]} rotationY={0} width={15.0} />
+        <SkylineWindow3D position={[9.4, 2.05, -24.62]} rotationY={0} width={14.5} />
 
         {/* Flight Gear Locker Bay + Double Glass Airlock Sliding Doors + Red Emergency Box */}
-        <HelipadAirlockBay3D position={[13.7, 0, -24.4]} />
-        <mesh position={[14.5, 0.025, -23.1]} rotation={[-Math.PI / 2, 0, 0]} material={floorMats.hazard}>
+        <HelipadAirlockBay3D position={[12.0, 0, -23.5]} />
+        <mesh position={[12.8, 0.025, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={floorMats.hazard}>
           <planeGeometry args={[3.2, 0.52]} />
         </mesh>
 
         {/* Helipad Floor "H" Aviation Deck Decal + 4 Corner Landing Lights */}
-        <mesh position={[7.5, 0.02, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
-          <ringGeometry args={[2.2, 2.45, 32]} />
+        <mesh position={[5.8, 0.02, -19.8]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
+          <ringGeometry args={[2.1, 2.35, 32]} />
         </mesh>
-        <mesh position={[6.7, 0.02, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
-          <planeGeometry args={[0.35, 2.4]} />
+        <mesh position={[5.0, 0.02, -19.8]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
+          <planeGeometry args={[0.35, 2.3]} />
         </mesh>
-        <mesh position={[8.3, 0.02, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
-          <planeGeometry args={[0.35, 2.4]} />
+        <mesh position={[6.6, 0.02, -19.8]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
+          <planeGeometry args={[0.35, 2.3]} />
         </mesh>
-        <mesh position={[7.5, 0.02, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
+        <mesh position={[5.8, 0.02, -19.8]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
           <planeGeometry args={[1.6, 0.35]} />
         </mesh>
         {[
-          [5.2, -24.5],
-          [9.8, -24.5],
-          [5.2, -19.9],
-          [9.8, -19.9],
+          [3.6, -22.0],
+          [8.0, -22.0],
+          [3.6, -17.6],
+          [8.0, -17.6],
         ].map(([lx, lz], i) => (
           <mesh key={i} position={[lx, 0.08, lz]} material={isLightsOut ? PH_MATS.obsidian : PH_MATS.ledAmber}>
             <cylinderGeometry args={[0.14, 0.18, 0.16, 10]} />
           </mesh>
         ))}
 
-        {/* Rotating Aviation Beacon */}
-        <group ref={helipadBeaconRef} position={[13.7, 2.45, -24.4]}>
+        <group ref={helipadBeaconRef} position={[12.0, 2.45, -23.5]}>
           <mesh material={PH_MATS.ledAmber}>
             <cylinderGeometry args={[0.18, 0.22, 0.32, 12]} />
           </mesh>
         </group>
 
-        {/* Flight Dispatch Wall Monitor on West Wall */}
-        <group position={[2.0, 1.75, -22.2]} rotation={[0, Math.PI / 2, 0]}>
+        {/* Flight Dispatch Wall Monitor on South Wall */}
+        <group position={[9.4, 1.75, -14.85]} rotation={[0, Math.PI, 0]}>
           <mesh material={PH_MATS.obsidian}>
-            <boxGeometry args={[2.2, 1.25, 0.16]} />
+            <boxGeometry args={[2.4, 1.25, 0.16]} />
           </mesh>
           <mesh position={[0, 0, 0.09]} material={isLightsOut ? PH_MATS.obsidian : floorMats.serverTerm}>
-            <planeGeometry args={[1.95, 1.02]} />
+            <planeGeometry args={[2.15, 1.02]} />
           </mesh>
         </group>
       </group>
 
-      {/* ================= 11. ROOM 6: RUANG CEO (EAST-TOP) ================= */}
+      {/* ================= 11. ROOM 6: RUANG CEO (STAGE 5 UPGRADE · Skyline + Bookshelf + Desk Lamp + Safe + Sofa) ================= */}
       <group>
-        {/* Luxury Burgundy-Gold Executive Rug */}
         <mesh position={[32.3, 0.015, -17.5]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.burgundyVelvet}>
-          <planeGeometry args={[7.2, 5.2]} />
+          <planeGeometry args={[7.4, 5.4]} />
         </mesh>
         <ExecutiveWorkstation3D position={[32.3, 0, -18.5]} rotationY={0} />
+        {/* Warm Brass Executive Desk Lamp on CEO Desk */}
+        <group position={[33.3, 0.84, -18.8]}>
+          <mesh position={[0, 0.18, 0]} material={PH_MATS.gold}>
+            <cylinderGeometry args={[0.025, 0.04, 0.36, 8]} />
+          </mesh>
+          <mesh position={[0, 0.38, 0]} material={isLightsOut ? PH_MATS.obsidian : PH_MATS.warmGlow}>
+            <coneGeometry args={[0.18, 0.16, 12]} />
+          </mesh>
+        </group>
         <LoungeSofaSet3D position={[31.5, 0, -11.4]} rotationY={Math.PI} />
         <SteelVaultSafe3D position={[37.5, 0, -23.0]} rotationY={-Math.PI / 4} />
-        <FramedPainting3D position={[32.3, 2.05, -24.6]} rotationY={0} />
+        <SkylineWindow3D position={[31.5, 2.05, -24.62]} rotationY={0} width={8.5} />
+        <FramedPainting3D position={[39.6, 2.05, -17.2]} rotationY={-Math.PI / 2} />
         <PottedPlant3D position={[25.8, 0, -23.2]} />
         <PottedPlant3D position={[38.4, 0, -11.4]} />
       </group>
 
-      {/* ================= 12. ROOM 7: ARCHIVE & BRANKAS (EAST-MID) ================= */}
+      {/* ================= 12. ROOM 7: ARCHIVE & BRANKAS (STAGE 5 UPGRADE · 4 Filing Cabinets + Giant Round Bank Vault Door!) ================= */}
       <group>
+        <FilingCabinetRow3D position={[29.5, 0, -5.75]} rotationY={0} />
+        <FilingCabinetRow3D position={[29.5, 0, 5.75]} rotationY={Math.PI} />
         <StorageCargoRack3D position={[32.8, 0, -3.9]} rotationY={0} />
         <StorageCargoRack3D position={[32.8, 0, 3.9]} rotationY={0} />
-        <StorageCargoRack3D position={[28.4, 0, -3.9]} rotationY={0} />
-        <StorageCargoRack3D position={[28.4, 0, 3.9]} rotationY={0} />
-        <SteelVaultSafe3D position={[38.8, 0, 0]} rotationY={-Math.PI / 2} scale={1.25} />
+        {/* Massive Circular Bank-Vault Door on East Wall (task-archive-code) */}
+        <BankVaultDoor3D position={[39.42, 0, 0]} rotationY={-Math.PI / 2} />
+        {/* Center Evidence Inspection Table */}
+        <mesh position={[28.4, 0.78, 0]} material={PH_MATS.creamMarble}>
+          <boxGeometry args={[2.2, 0.1, 1.1]} />
+        </mesh>
+        <mesh position={[28.4, 0.38, 0]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[1.9, 0.76, 0.86]} />
+        </mesh>
       </group>
 
-      {/* ================= 13. ROOM 8: MAIN WORKSPACE (EAST-BOTTOM) ================= */}
+      {/* ================= 13. ROOM 8: MAIN WORKSPACE (STAGE 5 UPGRADE · 4 Dual-Monitor Desks + Glass Dividers + 2 Copiers + Dispenser) ================= */}
       <group>
         <ExecutiveWorkstation3D position={[32.1, 0, 14.8]} rotationY={0} />
         <ExecutiveWorkstation3D position={[32.1, 0, 20.8]} rotationY={0} />
         <ExecutiveWorkstation3D position={[36.4, 0, 14.8]} rotationY={0} />
         <ExecutiveWorkstation3D position={[36.4, 0, 20.8]} rotationY={0} />
+        {/* Frosted Cubicle Glass Partition Strips */}
+        <mesh position={[34.25, 1.12, 14.2]} material={PH_MATS.glassTint}>
+          <boxGeometry args={[6.8, 0.62, 0.06]} />
+        </mesh>
+        <mesh position={[34.25, 1.12, 20.2]} material={PH_MATS.glassTint}>
+          <boxGeometry args={[6.8, 0.62, 0.06]} />
+        </mesh>
         <Photocopier3D position={[26.2, 0, 11.2]} rotationY={0} />
+        <Photocopier3D position={[26.2, 0, 23.4]} rotationY={Math.PI} />
+        {/* Blue Gallon Water Dispenser */}
+        <group position={[38.8, 0, 17.8]}>
+          <mesh position={[0, 0.55, 0]} material={PH_MATS.whiteAppliance}>
+            <boxGeometry args={[0.52, 1.1, 0.52]} />
+          </mesh>
+          <mesh position={[0, 1.35, 0]} material={PH_MATS.waterGallon}>
+            <cylinderGeometry args={[0.19, 0.19, 0.52, 14]} />
+          </mesh>
+        </group>
         <PottedPlant3D position={[38.4, 0, 11.2]} />
         <PottedPlant3D position={[38.4, 0, 23.2]} />
       </group>
 
-      {/* ================= 14. ROOM 9: VIP PANTRY (STAGE 4 UPGRADE · Espresso Kitchen + Menu Board + Bistro Tables) ================= */}
+      {/* ================= 14. ROOM 9: VIP PANTRY (SOUTH BRIDGE WEST · X: -18.8..0, Z: 14.5..25) ================= */}
       <group>
-        <VipPantryKitchen3D position={[-17.2, 0, 25.4]} rotationY={Math.PI} />
-        {/* Cafe Menu Board & Overhead Wall Shelf above Espresso Counter */}
-        <group position={[-17.8, 2.15, 26.58]} rotation={[0, Math.PI, 0]}>
+        <VipPantryKitchen3D position={[-13.2, 0, 23.7]} rotationY={Math.PI} />
+        <group position={[-13.8, 2.15, 24.62]} rotation={[0, Math.PI, 0]}>
           <mesh material={PH_MATS.gold}>
             <boxGeometry args={[2.5, 1.05, 0.06]} />
           </mesh>
@@ -657,27 +675,21 @@ export function HuntMap3D({
           </mesh>
         </group>
 
-        {/* 2 Warm Bistro Dining Sets + Wall Sconces */}
-        <BistroDiningSet3D position={[-8.6, 0, 22.0]} />
-        <BistroDiningSet3D position={[-4.6, 0, 22.0]} />
-        <WallSconce3D position={[-23.1, 2.1, 22.0]} rotationY={Math.PI / 2} isOffline={isLightsOut} />
-        <WallSconce3D position={[-1.9, 2.1, 22.0]} rotationY={-Math.PI / 2} isOffline={isLightsOut} />
-        <PottedPlant3D position={[-22.0, 0, 25.2]} />
-        <PottedPlant3D position={[-3.0, 0, 25.2]} />
+        <BistroDiningSet3D position={[-5.2, 0, 22.1]} />
+        <BistroDiningSet3D position={[-5.2, 0, 16.6]} />
+        <PottedPlant3D position={[-17.4, 0, 16.0]} />
+        <PottedPlant3D position={[-1.4, 0, 23.6]} />
       </group>
 
-      {/* ================= 15. ROOM 10: STORAGE BASEMENT (STAGE 4 UPGRADE · 3 Cargo Racks + Stacked Wooden Crates + Hand-Truck) ================= */}
+      {/* ================= 15. ROOM 10: STORAGE BASEMENT (SOUTH BRIDGE EAST · X: 0..18.8, Z: 14.5..25) ================= */}
       <group>
-        <StorageCargoRack3D position={[9.0, 0, 23.5]} rotationY={0} />
-        <StorageCargoRack3D position={[17.0, 0, 23.5]} rotationY={0} />
-        <StorageCargoRack3D position={[5.2, 0, 20.4]} rotationY={Math.PI / 2} />
+        <StorageCargoRack3D position={[7.0, 0, 22.4]} rotationY={0} />
+        <StorageCargoRack3D position={[14.0, 0, 22.4]} rotationY={0} />
+        <WoodenCrateCluster3D position={[2.4, 0, 23.2]} rotationY={0.25} />
+        <WoodenCrateCluster3D position={[15.8, 0, 16.2]} rotationY={-0.6} />
 
-        {/* Wooden Shipping Crate Clusters in Corners */}
-        <WoodenCrateCluster3D position={[3.2, 0, 24.8]} rotationY={0.25} />
-        <WoodenCrateCluster3D position={[20.8, 0, 19.2]} rotationY={-0.6} />
-
-        {/* Red Industrial Hand-Truck / Trolley leaning near Storage Rack */}
-        <group position={[13.2, 0, 23.2]} rotation={[0.18, 0.4, 0]}>
+        {/* Red Industrial Hand-Truck */}
+        <group position={[10.6, 0, 22.2]} rotation={[0.18, 0.4, 0]}>
           <mesh position={[0, 0.72, 0]} material={PH_MATS.ledRed}>
             <boxGeometry args={[0.52, 1.35, 0.06]} />
           </mesh>
@@ -686,11 +698,11 @@ export function HuntMap3D({
           </mesh>
         </group>
 
-        {/* Electrical Cargo Control Wall Panel (task-storage-panel) */}
-        <mesh position={[23.0, 1.4, 22.0]} material={PH_MATS.darkSteel}>
+        {/* Electrical Cargo Control Wall Panel */}
+        <mesh position={[18.3, 1.4, 21.5]} material={PH_MATS.darkSteel}>
           <boxGeometry args={[0.35, 1.5, 1.3]} />
         </mesh>
-        <mesh position={[22.8, 1.55, 22.0]} material={PH_MATS.ledAmber}>
+        <mesh position={[18.1, 1.55, 21.5]} material={PH_MATS.ledAmber}>
           <boxGeometry args={[0.04, 0.25, 0.7]} />
         </mesh>
       </group>

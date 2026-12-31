@@ -37,10 +37,10 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     id: 'sky_lounge',
     name: 'Sky Lounge',
     shortName: 'LOUNGE',
-    minX: -23.5,
-    maxX: -1.5,
-    minZ: -27.0,
-    maxZ: -17.2,
+    minX: -18.8,
+    maxX: 0.0,
+    minZ: -25.0,
+    maxZ: -14.5,
     accentColor: '#e879f9',
     floorColor: '#5c3c24',
   },
@@ -48,10 +48,10 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     id: 'helipad',
     name: 'Helipad Access',
     shortName: 'HELIPAD',
-    minX: 1.5,
-    maxX: 23.5,
-    minZ: -27.0,
-    maxZ: -17.2,
+    minX: 0.0,
+    maxX: 18.8,
+    minZ: -25.0,
+    maxZ: -14.5,
     accentColor: '#38bdf8',
     floorColor: '#2e3847',
   },
@@ -125,10 +125,10 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     id: 'pantry',
     name: 'VIP Pantry',
     shortName: 'PANTRY',
-    minX: -23.5,
-    maxX: -1.5,
-    minZ: 17.2,
-    maxZ: 27.0,
+    minX: -18.8,
+    maxX: 0.0,
+    minZ: 14.5,
+    maxZ: 25.0,
     accentColor: '#f59e0b',
     floorColor: '#634329',
   },
@@ -136,16 +136,19 @@ export const HUNT_ROOMS: HuntRoomDef[] = [
     id: 'storage',
     name: 'Storage Basement',
     shortName: 'STORAGE',
-    minX: 1.5,
-    maxX: 23.5,
-    minZ: 17.2,
-    maxZ: 27.0,
+    minX: 0.0,
+    maxX: 18.8,
+    minZ: 14.5,
+    maxZ: 25.0,
     accentColor: '#fb923c',
     floorColor: '#2e3644',
   },
 ];
 
-/** Wide 5.2m Double-Loop Corridors + EXACTLY 2 Grand Meeting Hall Bridges (West & East only!) */
+/**
+ * Exact Blueprint Corridors (NO North/South hallways — Sky Lounge <-> Helipad & VIP Pantry <-> Storage
+ * act directly as the North & South room bridges between West Hall & East Hall!)
+ */
 export const HUNT_CORRIDORS: ReadonlyArray<{
   id: string;
   minX: number;
@@ -154,10 +157,8 @@ export const HUNT_CORRIDORS: ReadonlyArray<{
   maxZ: number;
   color: string;
 }> = [
-  { id: 'cor-north', minX: -24.0, maxX: 24.0, minZ: -17.2, maxZ: -12.0, color: '#1b2230' },
-  { id: 'cor-south', minX: -24.0, maxX: 24.0, minZ: 12.0, maxZ: 17.2, color: '#1b2230' },
-  { id: 'cor-west', minX: -24.0, maxX: -18.8, minZ: -12.0, maxZ: 12.0, color: '#1b2230' },
-  { id: 'cor-east', minX: 18.8, maxX: 24.0, minZ: -12.0, maxZ: 12.0, color: '#1b2230' },
+  { id: 'cor-west', minX: -24.0, maxX: -18.8, minZ: -25.0, maxZ: 25.0, color: '#1b2230' },
+  { id: 'cor-east', minX: 18.8, maxX: 24.0, minZ: -25.0, maxZ: 25.0, color: '#1b2230' },
   // ONLY 2 wide 5.2m bridges into the Grand Meeting Hall (West & East — ZERO North/South doors!)
   { id: 'cor-meet-w', minX: -18.8, maxX: -12.5, minZ: -2.6, maxZ: 2.6, color: '#1f2838' },
   { id: 'cor-meet-e', minX: 12.5, maxX: 18.8, minZ: -2.6, maxZ: 2.6, color: '#1f2838' },
@@ -166,45 +167,42 @@ export const HUNT_CORRIDORS: ReadonlyArray<{
 const W = 0.32;
 
 /**
- * Watertight Architectural Walls & 4m-5.2m Doorways for all 11 Rooms + Double-Loop Corridors.
- * Grand Meeting Hall has ONLY 2 doors (West & East), matching the blueprint 1:1!
+ * Watertight Architectural Walls & 4m-5.2m Doorways matching the exact Penthouse Blueprint:
+ * - Only 2 vertical corridors (West Hall & East Hall) + 2 Meeting Hall doors (West & East)
+ * - North Bridge: West Hall -> Sky Lounge -> Helipad Access -> East Hall
+ * - South Bridge: West Hall -> VIP Pantry -> Storage Basement -> East Hall
  */
 export const HUNT_WALLS: HuntWallAabb[] = [
-  // ---- INNER COURTYARD ARCHITECTURAL BLOCKS (seals North & South of Meeting Hall completely; ONLY West & East doors!) ----
-  { id: 'in-nw-a', minX: -18.8, maxX: -12.5, minZ: -12.0, maxZ: -2.6 },
-  { id: 'in-ne-a', minX: 12.5, maxX: 18.8, minZ: -12.0, maxZ: -2.6 },
-  { id: 'in-north-solid', minX: -12.5, maxX: 12.5, minZ: -12.0, maxZ: -9.5 },
-  { id: 'in-sw-a', minX: -18.8, maxX: -12.5, minZ: 2.6, maxZ: 12.0 },
-  { id: 'in-se-a', minX: 12.5, maxX: 18.8, minZ: 2.6, maxZ: 12.0 },
-  { id: 'in-south-solid', minX: -12.5, maxX: 12.5, minZ: 9.5, maxZ: 12.0 },
+  // ---- INNER VOID BLOCKS (seals North & South of Grand Meeting Hall completely) ----
+  { id: 'in-north-solid', minX: -18.8, maxX: 18.8, minZ: -14.5, maxZ: -9.5 },
+  { id: 'in-south-solid', minX: -18.8, maxX: 18.8, minZ: 9.5, maxZ: 14.5 },
+  { id: 'in-nw-a', minX: -18.8, maxX: -12.5, minZ: -9.5, maxZ: -2.6 },
+  { id: 'in-ne-a', minX: 12.5, maxX: 18.8, minZ: -9.5, maxZ: -2.6 },
+  { id: 'in-sw-a', minX: -18.8, maxX: -12.5, minZ: 2.6, maxZ: 9.5 },
+  { id: 'in-se-a', minX: 12.5, maxX: 18.8, minZ: 2.6, maxZ: 9.5 },
 
-  // ---- WEST CORRIDOR OUTER WALLS (between West rooms, X = -24) ----
-  { id: 'wc-gap-top', minX: -24.0 - W, maxX: -24.0 + W, minZ: -17.5, maxZ: -16.0 },
+  // ---- WEST & EAST CORRIDOR TOP/BOTTOM END CAPS ----
+  { id: 'wc-cap-n', minX: -24.3, maxX: -18.5, minZ: -25.0 - W, maxZ: -25.0 + W },
+  { id: 'wc-cap-s', minX: -24.3, maxX: -18.5, minZ: 25.0 - W, maxZ: 25.0 + W },
+  { id: 'ec-cap-n', minX: 18.5, maxX: 24.3, minZ: -25.0 - W, maxZ: -25.0 + W },
+  { id: 'ec-cap-s', minX: 18.5, maxX: 24.3, minZ: 25.0 - W, maxZ: 25.0 + W },
+
+  // ---- WEST CORRIDOR OUTER WALLS (between West wing rooms, X = -24) ----
+  { id: 'wc-gap-top', minX: -24.0 - W, maxX: -24.0 + W, minZ: -25.3, maxZ: -16.0 },
   { id: 'wc-gap-1', minX: -24.0 - W, maxX: -24.0 + W, minZ: -12.0, maxZ: -2.0 },
   { id: 'wc-gap-2', minX: -24.0 - W, maxX: -24.0 + W, minZ: 2.0, maxZ: 12.0 },
-  { id: 'wc-gap-bot', minX: -24.0 - W, maxX: -24.0 + W, minZ: 16.0, maxZ: 17.5 },
+  { id: 'wc-gap-bot', minX: -24.0 - W, maxX: -24.0 + W, minZ: 16.0, maxZ: 25.3 },
 
-  // ---- EAST CORRIDOR OUTER WALLS (between East rooms, X = 24) ----
-  { id: 'ec-gap-top', minX: 24.0 - W, maxX: 24.0 + W, minZ: -17.5, maxZ: -16.0 },
+  // ---- EAST CORRIDOR OUTER WALLS (between East wing rooms, X = 24) ----
+  { id: 'ec-gap-top', minX: 24.0 - W, maxX: 24.0 + W, minZ: -25.3, maxZ: -16.0 },
   { id: 'ec-gap-1', minX: 24.0 - W, maxX: 24.0 + W, minZ: -12.0, maxZ: -2.0 },
   { id: 'ec-gap-2', minX: 24.0 - W, maxX: 24.0 + W, minZ: 2.0, maxZ: 12.0 },
-  { id: 'ec-gap-bot', minX: 24.0 - W, maxX: 24.0 + W, minZ: 16.0, maxZ: 17.5 },
-
-  // ---- NORTH CORRIDOR OUTER WALLS (Z = -17.2, doorways to Sky Lounge [-14..-10] & Helipad [10..14]) ----
-  { id: 'nc-w1', minX: -24.3, maxX: -14.0, minZ: -17.2 - W, maxZ: -17.2 + W },
-  { id: 'nc-mid', minX: -10.0, maxX: 10.0, minZ: -17.2 - W, maxZ: -17.2 + W },
-  { id: 'nc-e1', minX: 14.0, maxX: 24.3, minZ: -17.2 - W, maxZ: -17.2 + W },
-
-  // ---- SOUTH CORRIDOR OUTER WALLS (Z = 17.2, doorways to VIP Pantry [-14..-10] & Storage [10..14]) ----
-  { id: 'sc-w1', minX: -24.3, maxX: -14.0, minZ: 17.2 - W, maxZ: 17.2 + W },
-  { id: 'sc-mid', minX: -10.0, maxX: 10.0, minZ: 17.2 - W, maxZ: 17.2 + W },
-  { id: 'sc-e1', minX: 14.0, maxX: 24.3, minZ: 17.2 - W, maxZ: 17.2 + W },
+  { id: 'ec-gap-bot', minX: 24.0 - W, maxX: 24.0 + W, minZ: 16.0, maxZ: 25.3 },
 
   // ---- ROOM 1: SERVER VAULT (X: -40..-24, Z: -25..-9.5) ----
   { id: 'srv-n', minX: -40.3, maxX: -23.7, minZ: -25.0 - W, maxZ: -25.0 + W },
   { id: 'srv-w', minX: -40.0 - W, maxX: -40.0 + W, minZ: -25.3, maxZ: -9.2 },
   { id: 'srv-s', minX: -40.3, maxX: -23.7, minZ: -9.5 - W, maxZ: -9.5 + W },
-  { id: 'srv-e-top', minX: -24.0 - W, maxX: -24.0 + W, minZ: -25.3, maxZ: -16.0 },
 
   // ---- ROOM 2: POWER GENERATOR (X: -40..-24, Z: -6.5..6.5) ----
   { id: 'gen-n', minX: -40.3, maxX: -23.7, minZ: -6.5 - W, maxZ: -6.5 + W },
@@ -215,13 +213,11 @@ export const HUNT_WALLS: HuntWallAabb[] = [
   { id: 'sec-n', minX: -40.3, maxX: -23.7, minZ: 9.5 - W, maxZ: 9.5 + W },
   { id: 'sec-w', minX: -40.0 - W, maxX: -40.0 + W, minZ: 9.2, maxZ: 25.3 },
   { id: 'sec-s', minX: -40.3, maxX: -23.7, minZ: 25.0 - W, maxZ: 25.0 + W },
-  { id: 'sec-e-bot', minX: -24.0 - W, maxX: -24.0 + W, minZ: 16.0, maxZ: 25.3 },
 
   // ---- ROOM 4: RUANG CEO (X: 24..40, Z: -25..-9.5) ----
   { id: 'ceo-n', minX: 23.7, maxX: 40.3, minZ: -25.0 - W, maxZ: -25.0 + W },
   { id: 'ceo-e', minX: 40.0 - W, maxX: 40.0 + W, minZ: -25.3, maxZ: -9.2 },
   { id: 'ceo-s', minX: 23.7, maxX: 40.3, minZ: -9.5 - W, maxZ: -9.5 + W },
-  { id: 'ceo-w-top', minX: 24.0 - W, maxX: 24.0 + W, minZ: -25.3, maxZ: -16.0 },
 
   // ---- ROOM 5: ARCHIVE & BRANKAS (X: 24..40, Z: -6.5..6.5) ----
   { id: 'arc-n', minX: 23.7, maxX: 40.3, minZ: -6.5 - W, maxZ: -6.5 + W },
@@ -232,27 +228,30 @@ export const HUNT_WALLS: HuntWallAabb[] = [
   { id: 'wrk-n', minX: 23.7, maxX: 40.3, minZ: 9.5 - W, maxZ: 9.5 + W },
   { id: 'wrk-e', minX: 40.0 - W, maxX: 40.0 + W, minZ: 9.2, maxZ: 25.3 },
   { id: 'wrk-s', minX: 23.7, maxX: 40.3, minZ: 25.0 - W, maxZ: 25.0 + W },
-  { id: 'wrk-w-bot', minX: 24.0 - W, maxX: 24.0 + W, minZ: 16.0, maxZ: 25.3 },
 
-  // ---- ROOM 7: SKY LOUNGE (X: -23.5..-1.5, Z: -27..-17.2) ----
-  { id: 'sky-n', minX: -23.8, maxX: -1.2, minZ: -27.0 - W, maxZ: -27.0 + W },
-  { id: 'sky-w', minX: -23.5 - W, maxX: -23.5 + W, minZ: -27.3, maxZ: -17.0 },
-  { id: 'sky-e', minX: -1.5 - W, maxX: -1.5 + W, minZ: -27.3, maxZ: -17.0 },
+  // ---- NORTH BRIDGE: SKY LOUNGE (-18.8..0) <-> HELIPAD ACCESS (0..18.8), Z: -25..-14.5 ----
+  { id: 'north-outer', minX: -19.1, maxX: 19.1, minZ: -25.0 - W, maxZ: -25.0 + W },
+  // West doorway into Sky Lounge at X = -18.8, open Z: -21.5..-17.5
+  { id: 'sky-w-top', minX: -18.8 - W, maxX: -18.8 + W, minZ: -25.3, maxZ: -21.5 },
+  { id: 'sky-w-bot', minX: -18.8 - W, maxX: -18.8 + W, minZ: -17.5, maxZ: -14.2 },
+  // Center divider doorway between Sky Lounge & Helipad at X = 0, open Z: -21.5..-17.5
+  { id: 'sky-hel-top', minX: -W, maxX: W, minZ: -25.3, maxZ: -21.5 },
+  { id: 'sky-hel-bot', minX: -W, maxX: W, minZ: -17.5, maxZ: -14.2 },
+  // East doorway into Helipad at X = 18.8, open Z: -21.5..-17.5
+  { id: 'hel-e-top', minX: 18.8 - W, maxX: 18.8 + W, minZ: -25.3, maxZ: -21.5 },
+  { id: 'hel-e-bot', minX: 18.8 - W, maxX: 18.8 + W, minZ: -17.5, maxZ: -14.2 },
 
-  // ---- ROOM 8: HELIPAD ACCESS (X: 1.5..23.5, Z: -27..-17.2) ----
-  { id: 'hel-n', minX: 1.2, maxX: 23.8, minZ: -27.0 - W, maxZ: -27.0 + W },
-  { id: 'hel-w', minX: 1.5 - W, maxX: 1.5 + W, minZ: -27.3, maxZ: -17.0 },
-  { id: 'hel-e', minX: 23.5 - W, maxX: 23.5 + W, minZ: -27.3, maxZ: -17.0 },
-
-  // ---- ROOM 9: VIP PANTRY (X: -23.5..-1.5, Z: 17.2..27.0) ----
-  { id: 'pan-s', minX: -23.8, maxX: -1.2, minZ: 27.0 - W, maxZ: 27.0 + W },
-  { id: 'pan-w', minX: -23.5 - W, maxX: -23.5 + W, minZ: 17.0, maxZ: 27.3 },
-  { id: 'pan-e', minX: -1.5 - W, maxX: -1.5 + W, minZ: 17.0, maxZ: 27.3 },
-
-  // ---- ROOM 10: STORAGE BASEMENT (X: 1.5..23.5, Z: 17.2..27.0) ----
-  { id: 'sto-s', minX: 1.2, maxX: 23.8, minZ: 27.0 - W, maxZ: 27.0 + W },
-  { id: 'sto-w', minX: 1.5 - W, maxX: 1.5 + W, minZ: 17.0, maxZ: 27.3 },
-  { id: 'sto-e', minX: 23.5 - W, maxX: 23.5 + W, minZ: 17.0, maxZ: 27.3 },
+  // ---- SOUTH BRIDGE: VIP PANTRY (-18.8..0) <-> STORAGE BASEMENT (0..18.8), Z: 14.5..25 ----
+  { id: 'south-outer', minX: -19.1, maxX: 19.1, minZ: 25.0 - W, maxZ: 25.0 + W },
+  // West doorway into VIP Pantry at X = -18.8, open Z: 17.5..21.5
+  { id: 'pan-w-top', minX: -18.8 - W, maxX: -18.8 + W, minZ: 14.2, maxZ: 17.5 },
+  { id: 'pan-w-bot', minX: -18.8 - W, maxX: -18.8 + W, minZ: 21.5, maxZ: 25.3 },
+  // Center divider doorway between VIP Pantry & Storage at X = 0, open Z: 17.5..21.5
+  { id: 'pan-sto-top', minX: -W, maxX: W, minZ: 14.2, maxZ: 17.5 },
+  { id: 'pan-sto-bot', minX: -W, maxX: W, minZ: 21.5, maxZ: 25.3 },
+  // East doorway into Storage Basement at X = 18.8, open Z: 17.5..21.5
+  { id: 'sto-e-top', minX: 18.8 - W, maxX: 18.8 + W, minZ: 14.2, maxZ: 17.5 },
+  { id: 'sto-e-bot', minX: 18.8 - W, maxX: 18.8 + W, minZ: 21.5, maxZ: 25.3 },
 ];
 
 /** Circular obstacle: Grand Meeting Hall Conference Table (radius matches 2.65m tabletop so all 12 seated chairs at r=3.55 stay clear!) */
@@ -278,18 +277,18 @@ export const HUNT_PROP_COLLIDERS: HuntWallAabb[] = [
   // CCTV Security: curved surveillance desk
   { id: 'prop-sec-1', minX: -36.2, maxX: -32.6, minZ: 16.2, maxZ: 17.6 },
 
-  // Sky Lounge: cocktail bar & sofa set
-  { id: 'prop-sky-bar', minX: -20.4, maxX: -14.8, minZ: -25.2, maxZ: -23.8 },
-  { id: 'prop-sky-sofa', minX: -8.6, maxX: -5.4, minZ: -24.8, maxZ: -22.2 },
+  // Sky Lounge: cocktail bar & sofa set (X: -18.8..0, Z: -25..-14.5)
+  { id: 'prop-sky-bar', minX: -16.2, maxX: -10.8, minZ: -24.0, maxZ: -22.6 },
+  { id: 'prop-sky-sofa', minX: -6.8, maxX: -3.6, minZ: -23.8, maxZ: -21.6 },
 
-  // Helipad Access: central gear locker bay
-  { id: 'prop-hel-1', minX: 11.2, maxX: 16.2, minZ: -24.8, maxZ: -23.4 },
+  // Helipad Access: flight gear locker bay (X: 0..18.8, Z: -25..-14.5)
+  { id: 'prop-hel-1', minX: 9.2, maxX: 14.8, minZ: -24.2, maxZ: -22.8 },
 
   // Ruang CEO: executive mahogany desk & steel safe
   { id: 'prop-ceo-desk', minX: 30.8, maxX: 33.8, minZ: -19.2, maxZ: -17.8 },
   { id: 'prop-ceo-safe', minX: 36.6, maxX: 38.4, minZ: -23.8, maxZ: -22.2 },
 
-  // Archive & Brankas: 2 filing racks + inspection table
+  // Archive & Brankas: 2 filing racks
   { id: 'prop-arc-1', minX: 31.2, maxX: 34.4, minZ: -4.6, maxZ: -3.2 },
   { id: 'prop-arc-2', minX: 31.2, maxX: 34.4, minZ: 3.2, maxZ: 4.6 },
 
@@ -297,13 +296,13 @@ export const HUNT_PROP_COLLIDERS: HuntWallAabb[] = [
   { id: 'prop-wrk-1', minX: 30.6, maxX: 33.6, minZ: 14.0, maxZ: 15.6 },
   { id: 'prop-wrk-2', minX: 30.6, maxX: 33.6, minZ: 20.0, maxZ: 21.6 },
 
-  // VIP Pantry: espresso counter & 2 bistro tables
-  { id: 'prop-pan-bar', minX: -20.8, maxX: -15.2, minZ: 24.4, maxZ: 25.8 },
-  { id: 'prop-pan-t1', minX: -9.5, maxX: -7.5, minZ: 21.2, maxZ: 23.2 },
+  // VIP Pantry: espresso counter & bistro table (X: -18.8..0, Z: 14.5..25)
+  { id: 'prop-pan-bar', minX: -16.8, maxX: -9.8, minZ: 23.0, maxZ: 24.4 },
+  { id: 'prop-pan-t1', minX: -6.2, maxX: -4.2, minZ: 21.2, maxZ: 23.0 },
 
-  // Storage Basement: 2 cargo storage racks
-  { id: 'prop-sto-1', minX: 7.4, maxX: 10.6, minZ: 22.8, maxZ: 24.2 },
-  { id: 'prop-sto-2', minX: 15.4, maxX: 18.6, minZ: 22.8, maxZ: 24.2 },
+  // Storage Basement: 2 cargo storage racks (X: 0..18.8, Z: 14.5..25)
+  { id: 'prop-sto-1', minX: 5.4, maxX: 8.6, minZ: 21.6, maxZ: 23.2 },
+  { id: 'prop-sto-2', minX: 12.4, maxX: 15.6, minZ: 21.6, maxZ: 23.2 },
 ];
 
 export const HUNT_MEETING_CENTER = { x: 0, z: 0 } as const;
@@ -348,8 +347,8 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'sky_lounge',
     title: 'Scan Kartu Akses Sky Lounge',
     type: 'keycard',
-    x: -17.6,
-    z: -22.8,
+    x: -13.5,
+    z: -21.2,
     rotY: 0,
   },
   {
@@ -357,8 +356,8 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'helipad',
     title: 'Kalibrasi Beacon Helipad',
     type: 'calibrate',
-    x: 13.8,
-    z: -22.4,
+    x: 12.0,
+    z: -21.2,
     rotY: 0,
   },
   {
@@ -393,8 +392,8 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'pantry',
     title: 'Seduh Mesin Espresso VIP',
     type: 'keycard',
-    x: -18.0,
-    z: 23.6,
+    x: -13.8,
+    z: 21.8,
     rotY: Math.PI,
   },
   {
@@ -402,8 +401,8 @@ export const HUNT_TASK_STATIONS: HuntTaskStation[] = [
     roomId: 'storage',
     title: 'Perbaiki Panel Storage Basement',
     type: 'wires',
-    x: 21.8,
-    z: 22.0,
+    x: 16.5,
+    z: 21.5,
     rotY: -Math.PI / 2,
   },
 ];
@@ -456,15 +455,15 @@ export const HUNT_VENTS: HuntVent[] = [
   {
     id: 'vent-lounge',
     label: 'Sky Lounge',
-    x: -3.6,
-    z: -24.8,
+    x: -2.4,
+    z: -16.2,
     targetVentId: 'vent-helipad',
   },
   {
     id: 'vent-helipad',
     label: 'Helipad Access',
-    x: 21.2,
-    z: -24.8,
+    x: 15.8,
+    z: -16.2,
     targetVentId: 'vent-ceo',
   },
   {
@@ -479,15 +478,15 @@ export const HUNT_VENTS: HuntVent[] = [
   {
     id: 'vent-pantry',
     label: 'VIP Pantry',
-    x: -3.6,
-    z: 24.8,
+    x: -2.4,
+    z: 16.2,
     targetVentId: 'vent-storage',
   },
   {
     id: 'vent-storage',
     label: 'Storage Basement',
-    x: 21.2,
-    z: 24.8,
+    x: 15.8,
+    z: 16.2,
     targetVentId: 'vent-workspace',
   },
   {
@@ -502,8 +501,8 @@ export const HUNT_VENTS: HuntVent[] = [
 export const HUNT_MAP_BOUNDS = {
   minX: -41.5,
   maxX: 41.5,
-  minZ: -28.5,
-  maxZ: 28.5,
+  minZ: -26.5,
+  maxZ: 26.5,
 };
 
 /**
