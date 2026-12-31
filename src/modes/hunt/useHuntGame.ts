@@ -74,8 +74,8 @@ export function useHuntGame({
   const [completedTasksByPlayer, setCompletedTasksByPlayer] = useState<
     Record<string, string[]>
   >({});
-  const [killCooldown, setKillCooldown] = useState<number>(10);
-  const [sabotageCooldown, setSabotageCooldown] = useState<number>(15);
+  const [killCooldown, setKillCooldown] = useState<number>(0);
+  const [sabotageCooldown, setSabotageCooldown] = useState<number>(10);
   const [emergencyUsed, setEmergencyUsed] = useState<boolean>(false);
   const [activeSabotage, setActiveSabotage] = useState<HuntActiveSabotage | null>(null);
   const [meeting, setMeeting] = useState<HuntMeetingState | null>(null);

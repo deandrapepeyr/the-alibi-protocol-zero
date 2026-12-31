@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { getCharacterColorPreset } from '../../config/characterColors';
+import { OperativeCharacter } from '../../scene/OperativeCharacter';
 import { LobbyPlayer } from '../../types/game';
 import {
   HUNT_CORRIDORS,
@@ -802,8 +803,8 @@ export function HuntMap3D({
           </group>
         ))}
 
-      {/* ================= FALLEN BODIES (REPORTABLE — Depth-tested Sprite Label!) ================= */}
-      {bodies.map((body) => {
+      {/* ================= FALLEN BODIES (Real Fallen Operative Model + Report Ring + Depth-tested Sprite Label!) ================= */}
+      {bodies.map((body, idx) => {
         const victim = players.find((p) => p.subjectId === body.victimId);
         const color = getCharacterColorPreset(victim?.colorId, body.victimId);
         const bodyTex = getNameplateTexture(
@@ -811,17 +812,37 @@ export function HuntMap3D({
           '#ef4444',
           true
         );
+        const fallYaw = ((idx * 1.7) % (Math.PI * 2)) + 0.4;
         return (
           <group key={body.id} position={[body.x, 0, body.z]}>
-            <mesh position={[0, 0.16, 0]} rotation={[Math.PI / 2, 0, 0.4]}>
-              <capsuleGeometry args={[0.26, 0.62, 6, 12]} />
-              <meshStandardMaterial color={color.hood} roughness={0.55} />
+            {/* Real 3D Operative Character fallen flat on the floor with victim's exact suit color */}
+            <group position={[0, 0.2, 0]} rotation={[0, fallYaw, 0]}>
+              <group position={[0, 0, -0.55]} rotation={[Math.PI / 2, 0, 0]}>
+                <OperativeCharacter
+                  accentColor={color.swatch}
+                  colorId={color.id}
+                  pose="standing"
+                  isMoving={false}
+                  isJumping={false}
+                  isEliminated={false}
+                  seedOffset={idx * 2.1}
+                />
+              </group>
+            </group>
+
+            {/* Dark crimson floor stain beneath fallen body */}
+            <mesh position={[0, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[0.78, 24]} />
+              <meshBasicMaterial color="#7f1d1d" transparent opacity={0.72} />
             </mesh>
+
+            {/* Reportable crimson outline ring */}
             <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.58, 0.72, 28]} />
-              <meshBasicMaterial color="#ef4444" transparent opacity={0.9} side={THREE.DoubleSide} />
+              <ringGeometry args={[0.76, 0.9, 28]} />
+              <meshBasicMaterial color="#ef4444" transparent opacity={0.92} side={THREE.DoubleSide} />
             </mesh>
-            <sprite position={[0, 0.92, 0]} scale={[1.45, 0.36, 1]}>
+
+            <sprite position={[0, 1.05, 0]} scale={[1.5, 0.36, 1]}>
               <spriteMaterial map={bodyTex} transparent depthTest depthWrite={false} fog />
             </sprite>
           </group>
