@@ -84,6 +84,7 @@ interface TurnChangePayload {
 
 const MAX_INTERROGATION_ROUNDS = 2;
 const MIDNIGHT_KILL_SECONDS = 15;
+const RECONNECT_GRACE_MS = 15_000;
 const ACTIVE_ROOM_SESSION_KEY = 'alibi_active_room_session_v1';
 const TAB_INSTANCE_KEY = 'alibi_tab_instance_id_v1';
 
@@ -469,10 +470,54 @@ export function useMultiplayerGame() {
   const totalTurnsCompletedRef = useRef(totalTurnsCompleted);
   const votingOpenRef = useRef(votingOpen);
   const votingOpenedCycleRef = useRef<number>(0);
+  const gameModeRef = useRef<GameMode>(gameMode);
+  const turnRoundRef = useRef(turnRound);
+  const turnTimerRef = useRef(turnTimer);
+  const votingReadyRef = useRef(votingReady);
+  const votingTimeLeftRef = useRef(votingTimeLeft);
+  const votesRevealedRef = useRef(votesRevealed);
+  const skipSkillUsedRef = useRef(skipSkillUsed);
+  const skippedSubjectIdRef = useRef(skippedSubjectId);
+  const sabotageUsedRef = useRef(sabotageUsed);
+  const disconnectTimersRef = useRef<Partial<Record<SubjectId, number>>>({});
+
+  const clearDisconnectTimers = useCallback(() => {
+    for (const timerId of Object.values(disconnectTimersRef.current)) {
+      if (typeof timerId === 'number') window.clearTimeout(timerId);
+    }
+    disconnectTimersRef.current = {};
+  }, []);
 
   useEffect(() => {
     votingOpenRef.current = votingOpen;
   }, [votingOpen]);
+  useEffect(() => {
+    gameModeRef.current = gameMode;
+  }, [gameMode]);
+  useEffect(() => {
+    turnRoundRef.current = turnRound;
+  }, [turnRound]);
+  useEffect(() => {
+    turnTimerRef.current = turnTimer;
+  }, [turnTimer]);
+  useEffect(() => {
+    votingReadyRef.current = votingReady;
+  }, [votingReady]);
+  useEffect(() => {
+    votingTimeLeftRef.current = votingTimeLeft;
+  }, [votingTimeLeft]);
+  useEffect(() => {
+    votesRevealedRef.current = votesRevealed;
+  }, [votesRevealed]);
+  useEffect(() => {
+    skipSkillUsedRef.current = skipSkillUsed;
+  }, [skipSkillUsed]);
+  useEffect(() => {
+    skippedSubjectIdRef.current = skippedSubjectId;
+  }, [skippedSubjectId]);
+  useEffect(() => {
+    sabotageUsedRef.current = sabotageUsed;
+  }, [sabotageUsed]);
 
   useEffect(() => {
     isHostRef.current = isHost;
@@ -975,6 +1020,7 @@ export function useMultiplayerGame() {
 
       setEndingOutcome(null);
       setMatchInProgressInRoom(false);
+      clearDisconnectTimers();
       votingOpenedCycleRef.current = 0;
       votingOpenRef.current = false;
       setVotingOpen(false);
@@ -1675,6 +1721,7 @@ export function useMultiplayerGame() {
     voteRevealBroadcastedRef.current = false;
     audioEngine.stopEmergencyLoop();
     audioEngine.stopMidnightHeartbeat();
+    clearDisconnectTimers();
     setEndingOutcome(null);
     setMatchInProgressInRoom(false);
     setKillAnnouncement(null);
@@ -1875,7 +1922,19 @@ export function useMultiplayerGame() {
     voteRevealBroadcastedRef.current = false;
     audioEngine.stopEmergencyLoop();
     audioEngine.stopMidnightHeartbeat();
+    clearDisconnectTimers();
     if (channelRef.current && supabase) {
+      // Notify active match immediately on intentional leave (no 15s grace wait!)
+      if (sceneModeRef.current !== 'lobby') {
+        void channelRef.current.send({
+          type: 'broadcast',
+          event: 'player:voluntary_leave',
+          payload: {
+            clientId,
+            subjectId: localSubjectIdRef.current,
+          },
+        });
+      }
       void supabase.removeChannel(channelRef.current);
       channelRef.current = null;
     }
@@ -1972,6 +2031,129 @@ export function useMultiplayerGame() {
       });
 
       let duplicateRejected = false;
+
+      // Removes a player cleanly from the active match (called immediately on voluntary leave,
+      // or after the 15-second reconnect grace period expires if they don't come back).
+      const finalizePlayerDisconnect = (leftId: SubjectId) => {
+        if (sceneModeRef.current === 'lobby') return;
+        if (!activeSeatsRef.current.includes(leftId)) return;
+
+        const existingTimer = disconnectTimersRef.current[leftId];
+        if (typeof existingTimer === 'number') {
+          window.clearTimeout(existingTimer);
+          delete disconnectTimersRef.current[leftId];
+        }
+
+        const nextActiveSeats = activeSeatsRef.current.filter((id) => id !== leftId);
+        activeSeatsRef.current = nextActiveSeats;
+        setActiveSeats(nextActiveSeats);
+
+        const nextEliminated = eliminatedRef.current.filter((id) => id !== leftId);
+        eliminatedRef.current = nextEliminated;
+        setEliminatedSubjectIds(nextEliminated);
+
+        const nextTurnOrder = turnOrderRef.current.filter((id) => id !== leftId);
+        turnOrderRef.current = nextTurnOrder;
+        setTurnOrder(nextTurnOrder);
+
+        setVotes((prev) => {
+          const next = { ...prev };
+          delete next[leftId];
+          for (const [voter, target] of Object.entries(next) as Array<[SubjectId, SubjectId]>) {
+            if (target === leftId) delete next[voter];
+          }
+          votesRef.current = next;
+          return next;
+        });
+
+        setSubjects((prev) => {
+          const next = { ...prev };
+          if (next[leftId]) {
+            next[leftId] = {
+              ...next[leftId],
+              isLit: false,
+              isTyping: false,
+              status: 'STANDBY',
+            };
+          }
+          return next;
+        });
+
+        const leftName = nicknamesBySubjectRef.current[leftId] ?? leftId;
+        appendMessage({
+          id: `left-${leftId}-${Date.now()}`,
+          sender: 'SYSTEM',
+          text: `${leftName} meninggalkan permainan.`,
+          timestamp: formatElapsedTime(
+            (performance.now() - sessionStartRef.current) / 1000
+          ),
+          isAlert: true,
+        });
+
+        if (isHostRef.current && sceneModeRef.current !== 'reveal') {
+          const remainingAlive = nextActiveSeats.filter(
+            (id) => !nextEliminated.includes(id)
+          );
+          const aliveSaboteurs = remainingAlive.filter((id) =>
+            saboteurSubjectIdsRef.current.includes(id)
+          );
+          const aliveCrew = remainingAlive.filter(
+            (id) => !saboteurSubjectIdsRef.current.includes(id)
+          );
+
+          if (aliveSaboteurs.length === 0 && remainingAlive.length > 0) {
+            const scenario = activeCaseRef.current;
+            const outcome: EndingOutcome = {
+              winner: 'CREW',
+              accusedSubjectId: leftId,
+              actualSaboteurIds: saboteurSubjectIdsRef.current,
+              actualJokerId: jokerSubjectIdRef.current,
+              isCorrect: true,
+              voteSummary: '(Impostor meninggalkan ruangan)',
+              crewWord: scenario.crewWord,
+              saboteurWord: scenario.saboteurWord,
+            };
+            applyEndingReveal(outcome);
+            broadcastEvent('scene:reveal', { outcome });
+          } else if (aliveSaboteurs.length >= aliveCrew.length && remainingAlive.length > 0) {
+            const scenario = activeCaseRef.current;
+            const outcome: EndingOutcome = {
+              winner: 'SABOTEUR',
+              accusedSubjectId: leftId,
+              actualSaboteurIds: saboteurSubjectIdsRef.current,
+              actualJokerId: jokerSubjectIdRef.current,
+              isCorrect: false,
+              voteSummary: `(${aliveSaboteurs.length} Saboteur vs ${aliveCrew.length} Crew)`,
+              crewWord: scenario.crewWord,
+              saboteurWord: scenario.saboteurWord,
+            };
+            applyEndingReveal(outcome);
+            broadcastEvent('scene:reveal', { outcome });
+          } else if (
+            sceneModeRef.current === 'main' &&
+            activeTurnRef.current === leftId
+          ) {
+            const nextSpeaker = nextTurnOrder[0] ?? remainingAlive[0] ?? null;
+            const turnSeconds = getTurnDurationSeconds(
+              nextActiveSeats.length,
+              turnTimerPresetRef.current
+            );
+            const nextTurnPayload: TurnChangePayload = {
+              turnOrder: nextTurnOrder,
+              activeTurnSubjectId: nextSpeaker,
+              turnTimer: turnSeconds,
+              turnRound: turnRoundRef.current,
+              totalTurnsCompleted: totalTurnsCompletedRef.current,
+              votingReady: false,
+            };
+            applyTurnState(nextTurnPayload, false);
+            broadcastEvent(
+              'turn:change',
+              nextTurnPayload as unknown as Record<string, unknown>
+            );
+          }
+        }
+      };
 
       channel.on('presence', { event: 'sync' }, () => {
         if (duplicateRejected) return;
@@ -2145,141 +2327,249 @@ export function useMultiplayerGame() {
           });
         }
 
-        // If a player disconnects mid-game, remove them cleanly from activeSeats, turnOrder, votes, & 3D table!
+        // 15-Second Grace Period for mid-game disconnects (e.g. accidental page refresh / brief signal drop):
+        // - If a player returns within 15s, cancel their timer so they keep their seat & rejoin seamlessly!
+        // - If they still haven't returned after 15s, remove them cleanly via finalizePlayerDisconnect().
         if (inActiveMatch && mergedWithBots.length > 0) {
           const presentSeats = new Set<SubjectId>(mergedWithBots.map((p) => p.subjectId));
-          const disconnectedSeats = activeSeatsRef.current.filter(
-            (id) => !presentSeats.has(id)
-          );
 
-          if (disconnectedSeats.length > 0) {
-            const nextActiveSeats = activeSeatsRef.current.filter((id) =>
-              presentSeats.has(id)
-            );
-            activeSeatsRef.current = nextActiveSeats;
-            setActiveSeats(nextActiveSeats);
-
-            const nextEliminated = eliminatedRef.current.filter((id) =>
-              presentSeats.has(id)
-            );
-            eliminatedRef.current = nextEliminated;
-            setEliminatedSubjectIds(nextEliminated);
-
-            const nextTurnOrder = turnOrderRef.current.filter((id) =>
-              presentSeats.has(id)
-            );
-            turnOrderRef.current = nextTurnOrder;
-            setTurnOrder(nextTurnOrder);
-
-            setVotes((prev) => {
-              const next = { ...prev };
-              for (const leftId of disconnectedSeats) {
-                delete next[leftId];
-                for (const [voter, target] of Object.entries(next) as Array<
-                  [SubjectId, SubjectId]
-                >) {
-                  if (target === leftId) delete next[voter];
-                }
-              }
-              return next;
-            });
-
-            setSubjects((prev) => {
-              const next = { ...prev };
-              for (const leftId of disconnectedSeats) {
-                if (next[leftId]) {
-                  next[leftId] = {
-                    ...next[leftId],
-                    isLit: false,
-                    isTyping: false,
-                    status: 'STANDBY',
-                  };
-                }
-              }
-              return next;
-            });
-
-            for (const leftId of disconnectedSeats) {
-              const leftName = nicknamesBySubjectRef.current[leftId] ?? leftId;
-              appendMessage({
-                id: `left-${leftId}-${Date.now()}`,
-                sender: 'SYSTEM',
-                text: `${leftName} meninggalkan permainan.`,
-                timestamp: formatElapsedTime(
-                  (performance.now() - sessionStartRef.current) / 1000
-                ),
-                isAlert: true,
-              });
-            }
-
-            // Host checks if game should end or turn should advance after disconnect
-            const amNowHost = mapped[0]?.clientId === clientId;
-            if (amNowHost && sceneModeRef.current !== 'reveal') {
-              const remainingAlive = nextActiveSeats.filter(
-                (id) => !nextEliminated.includes(id)
-              );
-              const aliveSaboteurs = remainingAlive.filter((id) =>
-                saboteurSubjectIdsRef.current.includes(id)
-              );
-              const aliveCrew = remainingAlive.filter(
-                (id) => !saboteurSubjectIdsRef.current.includes(id)
-              );
-
-              if (aliveSaboteurs.length === 0 && remainingAlive.length > 0) {
-                const scenario = activeCaseRef.current;
-                const outcome: EndingOutcome = {
-                  winner: 'CREW',
-                  accusedSubjectId: disconnectedSeats[0],
-                  actualSaboteurIds: saboteurSubjectIdsRef.current,
-                  actualJokerId: jokerSubjectIdRef.current,
-                  isCorrect: true,
-                  voteSummary: '(Impostor meninggalkan ruangan)',
-                  crewWord: scenario.crewWord,
-                  saboteurWord: scenario.saboteurWord,
-                };
-                applyEndingReveal(outcome);
-                broadcastEvent('scene:reveal', { outcome });
-              } else if (aliveSaboteurs.length >= aliveCrew.length && remainingAlive.length > 0) {
-                const scenario = activeCaseRef.current;
-                const outcome: EndingOutcome = {
-                  winner: 'SABOTEUR',
-                  accusedSubjectId: disconnectedSeats[0],
-                  actualSaboteurIds: saboteurSubjectIdsRef.current,
-                  actualJokerId: jokerSubjectIdRef.current,
-                  isCorrect: false,
-                  voteSummary: `(${aliveSaboteurs.length} Saboteur vs ${aliveCrew.length} Crew)`,
-                  crewWord: scenario.crewWord,
-                  saboteurWord: scenario.saboteurWord,
-                };
-                applyEndingReveal(outcome);
-                broadcastEvent('scene:reveal', { outcome });
-              } else if (
-                sceneModeRef.current === 'main' &&
-                activeTurnRef.current &&
-                disconnectedSeats.includes(activeTurnRef.current)
-              ) {
-                const nextSpeaker = nextTurnOrder[0] ?? remainingAlive[0] ?? null;
-                const turnSeconds = getTurnDurationSeconds(
-                  nextActiveSeats.length,
-                  turnTimerPresetRef.current
-                );
-                const nextTurnPayload: TurnChangePayload = {
-                  turnOrder: nextTurnOrder,
-                  activeTurnSubjectId: nextSpeaker,
-                  turnTimer: turnSeconds,
-                  turnRound: 1,
-                  totalTurnsCompleted: totalTurnsCompletedRef.current,
-                  votingReady: false,
-                };
-                applyTurnState(nextTurnPayload, false);
-                broadcastEvent(
-                  'turn:change',
-                  nextTurnPayload as unknown as Record<string, unknown>
-                );
-              }
+          // Cancel pending disconnect timers for any seat that came back online!
+          for (const seatId of presentSeats) {
+            const pendingTimer = disconnectTimersRef.current[seatId];
+            if (typeof pendingTimer === 'number') {
+              window.clearTimeout(pendingTimer);
+              delete disconnectTimersRef.current[seatId];
             }
           }
+
+          // Start a 15s grace timer for any active seat currently missing from Presence
+          const missingSeats = activeSeatsRef.current.filter(
+            (id) => !presentSeats.has(id)
+          );
+          for (const missingId of missingSeats) {
+            if (typeof disconnectTimersRef.current[missingId] === 'number') continue;
+            disconnectTimersRef.current[missingId] = window.setTimeout(() => {
+              delete disconnectTimersRef.current[missingId];
+              const stillPresent = lobbyPlayersRef.current.some(
+                (p) => p.subjectId === missingId
+              );
+              if (!stillPresent && sceneModeRef.current !== 'lobby') {
+                finalizePlayerDisconnect(missingId);
+              }
+            }, RECONNECT_GRACE_MS);
+          }
         }
+      });
+
+      // Immediate seat cleanup when a player intentionally clicks Leave Room
+      channel.on('broadcast', { event: 'player:voluntary_leave' }, ({ payload }) => {
+        const { clientId: leftClientId, subjectId: leftSeat } = payload as {
+          clientId?: string;
+          subjectId?: SubjectId;
+        };
+        const resolvedSeat =
+          (leftClientId && lockedSeatByClientIdRef.current[leftClientId]) || leftSeat;
+        if (resolvedSeat) {
+          finalizePlayerDisconnect(resolvedSeat);
+        }
+      });
+
+      // Mid-Game Rejoin Handshake:
+      // - If the requester had a locked seat still active in this match (< 15s refresh), send full match snapshot!
+      // - Otherwise, they are a new late-joiner -> keep them safely in Lobby until Next Round!
+      channel.on('broadcast', { event: 'match:rejoin_request' }, ({ payload }) => {
+        if (sceneModeRef.current === 'lobby') return;
+        const { requesterClientId } = payload as { requesterClientId?: string };
+        if (!requesterClientId || requesterClientId === clientId) return;
+
+        // Host handles it; if Host itself was the one who refreshed, the earliest remaining in-game player replies!
+        const inGamePlayers = lobbyPlayersRef.current.filter(
+          (p) =>
+            !p.isSimulated &&
+            p.clientId !== requesterClientId &&
+            Boolean(lockedSeatByClientIdRef.current[p.clientId])
+        );
+        const responderClientId = isHostRef.current
+          ? clientId
+          : inGamePlayers[0]?.clientId;
+        if (responderClientId !== clientId) return;
+
+        const lockedSeat = lockedSeatByClientIdRef.current[requesterClientId];
+        if (lockedSeat && activeSeatsRef.current.includes(lockedSeat)) {
+          // Cancel grace timer right away & send full state snapshot!
+          const pendingTimer = disconnectTimersRef.current[lockedSeat];
+          if (typeof pendingTimer === 'number') {
+            window.clearTimeout(pendingTimer);
+            delete disconnectTimersRef.current[lockedSeat];
+          }
+          void channel.send({
+            type: 'broadcast',
+            event: 'match:rejoin_snapshot',
+            payload: {
+              targetClientId: requesterClientId,
+              gameMode: gameModeRef.current,
+              sceneMode: sceneModeRef.current,
+              activeCase: activeCaseRef.current,
+              activeSeats: activeSeatsRef.current,
+              turnOrder: turnOrderRef.current,
+              saboteurSubjectIds: saboteurSubjectIdsRef.current,
+              jokerSubjectId: jokerSubjectIdRef.current,
+              eliminatedSubjectIds: eliminatedRef.current,
+              cycle: cycleRef.current,
+              turnRound: turnRoundRef.current,
+              totalTurnsCompleted: totalTurnsCompletedRef.current,
+              activeTurnSubjectId: activeTurnRef.current,
+              turnTimer: turnTimerRef.current,
+              votingReady: votingReadyRef.current,
+              votingOpen: votingOpenRef.current,
+              votingTimeLeft: votingTimeLeftRef.current,
+              votes: votesRef.current,
+              votesRevealed: votesRevealedRef.current,
+              messages: messagesRef.current.slice(-40),
+              nicknamesBySubject: nicknamesBySubjectRef.current,
+              colorsBySubject: colorsBySubjectRef.current,
+              seatByClientId: lockedSeatByClientIdRef.current,
+              turnTimerPreset: turnTimerPresetRef.current,
+              skipSkillUsed: skipSkillUsedRef.current,
+              skippedSubjectId: skippedSubjectIdRef.current,
+              sabotageUsed: sabotageUsedRef.current,
+            },
+          });
+        } else {
+          void channel.send({
+            type: 'broadcast',
+            event: 'room:status',
+            payload: { inProgress: true },
+          });
+        }
+      });
+
+      // Apply received Mid-Game Rejoin Snapshot and snap straight back into our chair!
+      channel.on('broadcast', { event: 'match:rejoin_snapshot' }, ({ payload }) => {
+        if (sceneModeRef.current !== 'lobby') return;
+        const snap = payload as {
+          targetClientId?: string;
+          gameMode?: GameMode;
+          sceneMode?: SceneMode;
+          activeCase?: WordPairCase;
+          activeSeats?: SubjectId[];
+          turnOrder?: SubjectId[];
+          saboteurSubjectIds?: SubjectId[];
+          jokerSubjectId?: SubjectId | null;
+          eliminatedSubjectIds?: SubjectId[];
+          cycle?: number;
+          turnRound?: number;
+          totalTurnsCompleted?: number;
+          activeTurnSubjectId?: SubjectId | null;
+          turnTimer?: number;
+          votingReady?: boolean;
+          votingOpen?: boolean;
+          votingTimeLeft?: number;
+          votes?: VoteMap;
+          votesRevealed?: boolean;
+          messages?: ChatMessage[];
+          nicknamesBySubject?: Partial<Record<SubjectId, string>>;
+          colorsBySubject?: Partial<Record<SubjectId, CharacterColorId>>;
+          seatByClientId?: Record<string, SubjectId>;
+          turnTimerPreset?: TurnTimerPreset;
+          skipSkillUsed?: boolean;
+          skippedSubjectId?: SubjectId | null;
+          sabotageUsed?: boolean;
+        };
+
+        if (snap.targetClientId !== clientId || !snap.activeCase || !snap.activeSeats) return;
+
+        if (snap.seatByClientId) {
+          lockedSeatByClientIdRef.current = { ...snap.seatByClientId };
+          const mySeat = snap.seatByClientId[clientId];
+          if (mySeat) {
+            localSubjectIdRef.current = mySeat;
+            setLocalSubjectId(mySeat);
+          }
+        }
+        if (snap.gameMode === 'hunt' || snap.gameMode === 'alibi') {
+          gameModeRef.current = snap.gameMode;
+          setGameMode(snap.gameMode);
+        }
+        if (snap.nicknamesBySubject) {
+          setNicknamesBySubject((prev) => ({ ...prev, ...snap.nicknamesBySubject }));
+        }
+        if (snap.colorsBySubject) {
+          setColorsBySubject((prev) => ({ ...prev, ...snap.colorsBySubject }));
+        }
+        if (typeof snap.turnTimerPreset === 'number') {
+          setTurnTimerPreset(snap.turnTimerPreset);
+        }
+
+        activeCaseRef.current = snap.activeCase;
+        setActiveCase(snap.activeCase);
+        activeSeatsRef.current = snap.activeSeats;
+        setActiveSeats(snap.activeSeats);
+        if (snap.turnOrder) {
+          turnOrderRef.current = snap.turnOrder;
+          setTurnOrder(snap.turnOrder);
+        }
+        if (snap.saboteurSubjectIds) {
+          saboteurSubjectIdsRef.current = snap.saboteurSubjectIds;
+          setSaboteurSubjectIds(snap.saboteurSubjectIds);
+        }
+        jokerSubjectIdRef.current = snap.jokerSubjectId ?? null;
+        setJokerSubjectId(snap.jokerSubjectId ?? null);
+        const elim = snap.eliminatedSubjectIds ?? [];
+        eliminatedRef.current = elim;
+        setEliminatedSubjectIds(elim);
+
+        const nextCycle = snap.cycle ?? 1;
+        cycleRef.current = nextCycle;
+        setCycle(nextCycle);
+        setTurnRound(snap.turnRound ?? 1);
+        setTotalTurnsCompleted(snap.totalTurnsCompleted ?? 0);
+        setActiveTurnSubjectId(snap.activeTurnSubjectId ?? null);
+        setTurnTimer(snap.turnTimer ?? 45);
+        setVotingReady(Boolean(snap.votingReady));
+        votingOpenRef.current = Boolean(snap.votingOpen);
+        setVotingOpen(Boolean(snap.votingOpen));
+        if (snap.votingOpen) {
+          votingOpenedCycleRef.current = nextCycle;
+        }
+        setVotingTimeLeft(snap.votingTimeLeft ?? 30);
+        const nextVotes = snap.votes ?? {};
+        votesRef.current = nextVotes;
+        setVotes(nextVotes);
+        setVotesRevealed(Boolean(snap.votesRevealed));
+        setSkipSkillUsed(Boolean(snap.skipSkillUsed));
+        setSkippedSubjectId(snap.skippedSubjectId ?? null);
+        setSabotageUsed(Boolean(snap.sabotageUsed));
+        if (Array.isArray(snap.messages)) {
+          setMessages(snap.messages);
+        }
+
+        setSubjects(() => {
+          const next = createInitialSubjects(false);
+          for (const id of snap.activeSeats!) {
+            if (next[id]) {
+              next[id] = { ...next[id], isLit: true, status: 'ONLINE' };
+            }
+          }
+          return next;
+        });
+        setIntroTimeline({
+          elapsed: INTRO_DURATION_SECONDS,
+          doorOpenProgress: 1,
+          litCount: snap.activeSeats.length,
+          subtitleVisible: false,
+          completed: true,
+        });
+        dismissRoleReveal();
+        setMatchInProgressInRoom(false);
+        setIsAutoReconnecting(false);
+
+        const restoredScene: SceneMode =
+          snap.sceneMode && snap.sceneMode !== 'lobby' && snap.sceneMode !== 'intro'
+            ? snap.sceneMode
+            : 'main';
+        sceneModeRef.current = restoredScene;
+        setSceneMode(restoredScene);
       });
 
       channel.on('broadcast', { event: 'lobby:move' }, ({ payload }) => {
@@ -2691,6 +2981,13 @@ export function useMultiplayerGame() {
           });
           setIsJoining(false);
           setIsAutoReconnecting(false);
+
+          // Ask active match (if any) whether we are a reconnecting seat (<15s) or a new late-joiner
+          void channel.send({
+            type: 'broadcast',
+            event: 'match:rejoin_request',
+            payload: { requesterClientId: clientId },
+          });
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           setLobbyError(
             'Gagal terhubung ke Supabase Realtime. Periksa konfigurasi .env Anda.'
