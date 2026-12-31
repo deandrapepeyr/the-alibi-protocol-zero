@@ -447,9 +447,9 @@ function HuntFirstPersonController({
         nextZ - HUNT_MEETING_CENTER.z
       );
       const orbitAngle = baseAngle - 1.05 * (1 - tNorm);
-      const orbitX = HUNT_MEETING_CENTER.x + Math.sin(orbitAngle) * 4.55;
-      const orbitY = 3.1;
-      const orbitZ = HUNT_MEETING_CENTER.z + Math.cos(orbitAngle) * 4.55;
+      const orbitX = HUNT_MEETING_CENTER.x + Math.sin(orbitAngle) * 5.6;
+      const orbitY = 3.25;
+      const orbitZ = HUNT_MEETING_CENTER.z + Math.cos(orbitAngle) * 5.6;
 
       if (tNorm < 0.65) {
         camera.position.set(orbitX, orbitY, orbitZ);
@@ -509,9 +509,9 @@ function HuntFirstPersonController({
           footstepTimerRef.current = 0.36;
           const curRoom = getRoomAtPosition(nextX, nextZ);
           const surface =
-            curRoom.id === 'pantry' || curRoom.id === 'owner'
+            curRoom.id === 'pantry' || curRoom.id === 'ceo' || curRoom.id === 'sky_lounge'
               ? 'wood'
-              : curRoom.id === 'meeting' || curRoom.id === 'office'
+              : curRoom.id === 'meeting' || curRoom.id === 'workspace'
                 ? 'carpet'
                 : 'tile';
           audioEngine.playFootstep(surface);

@@ -14,7 +14,23 @@ import {
   HUNT_VENTS,
   HUNT_WALLS,
 } from './mapConfig';
-import { getNameplateTexture, getOfficeTextures, getRoomSignTexture } from './officeTextures';
+import { getNameplateTexture, getRoomSignTexture } from './officeTextures';
+import {
+  CctvCameraProp3D,
+  ExecutiveChair3D,
+  ExecutiveWorkstation3D,
+  FramedPainting3D,
+  LoungeSofaSet3D,
+  PH_MATS,
+  PottedPlant3D,
+  PowerGeneratorUnit3D,
+  SecurityCctvConsole3D,
+  ServerVaultRack3D,
+  SkyLoungeBar3D,
+  SteelVaultSafe3D,
+  StorageCargoRack3D,
+  getPenthouseTextures,
+} from './penthouseProps';
 import { HuntActiveSabotage, HuntBody } from './useHuntGame';
 
 interface HuntMap3DProps {
@@ -24,126 +40,24 @@ interface HuntMap3DProps {
   activeSabotage: HuntActiveSabotage | null;
 }
 
-const WALL_HEIGHT = 3.6;
-
-// Shared lightweight materials
-const WALL_BASEBOARD_MAT = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5, metalness: 0.25 });
-const CEILING_MAT = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85, metalness: 0.1, side: THREE.DoubleSide });
-const CEILING_LIGHT_MAT = new THREE.MeshBasicMaterial({ color: '#f1f5f9' });
-const CEILING_LIGHT_OFF_MAT = new THREE.MeshBasicMaterial({ color: '#111827' });
-const WOOD_TABLE_MAT = new THREE.MeshStandardMaterial({ color: '#9a6b43', roughness: 0.45, metalness: 0.12 });
-const MAHOGANY_MAT = new THREE.MeshStandardMaterial({ color: '#6b3e26', roughness: 0.38, metalness: 0.18 });
-const LEATHER_MAT = new THREE.MeshStandardMaterial({ color: '#5c3322', roughness: 0.55, metalness: 0.1 });
-const DARK_METAL_MAT = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.42, metalness: 0.55 });
-const CHROME_MAT = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.8 });
-const CHAIR_MAT = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.58, metalness: 0.2 });
-const MONITOR_BEZEL_MAT = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.35, metalness: 0.45 });
-const SERVER_BODY_MAT = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.45, metalness: 0.55 });
-const WHITE_CABINET_MAT = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.4, metalness: 0.15 });
-const CARDBOARD_MAT = new THREE.MeshStandardMaterial({ color: '#b48a5a', roughness: 0.85 });
-const PLANT_POT_MAT = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.7 });
-const PLANT_LEAF_MAT = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.75 });
-const RED_PROP_MAT = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.35, metalness: 0.3 });
-const BLUE_GALLON_MAT = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.2, transparent: true, opacity: 0.8 });
-const GREEN_BIN_MAT = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.5 });
-const YELLOW_BIN_MAT = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.5 });
-const BLUE_BIN_MAT = new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.5 });
-const GOLD_FRAME_MAT = new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.3, metalness: 0.7 });
-const TERMINAL_SCREEN_MAT = new THREE.MeshStandardMaterial({
-  color: '#38bdf8',
-  emissive: '#0ea5e9',
-  emissiveIntensity: 1.35,
-  roughness: 0.2,
+const WALL_HEIGHT = 3.8;
+const CEILING_MAT = new THREE.MeshStandardMaterial({
+  color: '#18202f',
+  roughness: 0.85,
+  metalness: 0.15,
+  side: THREE.DoubleSide,
 });
-const VENT_GRATE_MAT = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.35, metalness: 0.75 });
-const HAZARD_STRIPE_MAT = new THREE.MeshBasicMaterial({ color: '#eab308' });
-const EXIT_SIGN_MAT = new THREE.MeshBasicMaterial({ color: '#22c55e' });
-const CABLE_RED_MAT = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-const CABLE_BLUE_MAT = new THREE.MeshBasicMaterial({ color: '#3b82f6' });
+const CEILING_LIGHT_ON_MAT = new THREE.MeshBasicMaterial({ color: '#f8e6c0' });
+const CEILING_LIGHT_OFF_MAT = new THREE.MeshBasicMaterial({ color: '#0d111a' });
+const VENT_GRATE_MAT = new THREE.MeshStandardMaterial({
+  color: '#64748b',
+  roughness: 0.35,
+  metalness: 0.78,
+});
 
-const MEETING_CHAIR_ANGLES = Array.from({ length: 10 }, (_, i) => (i / 10) * Math.PI * 2);
+const MEETING_CHAIR_ANGLES = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2);
 
-/** Reusable realistic rolling office chair (seat + backrest + armrests + hydraulic stem + 5-star wheel base) */
-function OfficeChair3D({
-  position,
-  rotationY = 0,
-  mat = CHAIR_MAT,
-}: {
-  position: [number, number, number];
-  rotationY?: number;
-  mat?: THREE.Material;
-}) {
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Cushion Seat */}
-      <mesh position={[0, 0.46, 0]} material={mat}>
-        <boxGeometry args={[0.52, 0.08, 0.5]} />
-      </mesh>
-      {/* Backrest */}
-      <mesh position={[0, 0.82, 0.22]} material={mat}>
-        <boxGeometry args={[0.48, 0.62, 0.08]} />
-      </mesh>
-      {/* Armrests */}
-      <mesh position={[-0.27, 0.6, 0.02]} material={DARK_METAL_MAT}>
-        <boxGeometry args={[0.05, 0.05, 0.36]} />
-      </mesh>
-      <mesh position={[0.27, 0.6, 0.02]} material={DARK_METAL_MAT}>
-        <boxGeometry args={[0.05, 0.05, 0.36]} />
-      </mesh>
-      {/* Hydraulic Stem & Wheel Base */}
-      <mesh position={[0, 0.25, 0]} material={CHROME_MAT}>
-        <cylinderGeometry args={[0.035, 0.035, 0.38, 8]} />
-      </mesh>
-      <mesh position={[0, 0.06, 0]} material={DARK_METAL_MAT}>
-        <cylinderGeometry args={[0.26, 0.28, 0.06, 10]} />
-      </mesh>
-    </group>
-  );
-}
-
-/** Reusable realistic PC Monitor with dark bezel, stand, keyboard & mouse */
-function DesktopPC3D({
-  position,
-  rotationY = 0,
-  screenMat,
-  width = 0.78,
-  height = 0.46,
-}: {
-  position: [number, number, number];
-  rotationY?: number;
-  screenMat: THREE.Material;
-  width?: number;
-  height?: number;
-}) {
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Outer Dark Bezel */}
-      <mesh position={[0, height / 2 + 0.14, 0]} material={MONITOR_BEZEL_MAT}>
-        <boxGeometry args={[width + 0.06, height + 0.06, 0.05]} />
-      </mesh>
-      {/* Glowing Detailed Screen Panel */}
-      <mesh position={[0, height / 2 + 0.14, 0.03]} material={screenMat}>
-        <planeGeometry args={[width, height]} />
-      </mesh>
-      {/* Stand Neck & Base */}
-      <mesh position={[0, 0.08, -0.02]} material={DARK_METAL_MAT}>
-        <boxGeometry args={[0.08, 0.16, 0.05]} />
-      </mesh>
-      <mesh position={[0, 0.015, 0.02]} material={DARK_METAL_MAT}>
-        <boxGeometry args={[0.28, 0.03, 0.18]} />
-      </mesh>
-      {/* Keyboard & Mouse in front of monitor */}
-      <mesh position={[-0.06, 0.018, 0.28]} material={MONITOR_BEZEL_MAT}>
-        <boxGeometry args={[0.42, 0.025, 0.15]} />
-      </mesh>
-      <mesh position={[0.25, 0.016, 0.28]} material={MONITOR_BEZEL_MAT}>
-        <boxGeometry args={[0.07, 0.025, 0.11]} />
-      </mesh>
-    </group>
-  );
-}
-
-/** 3D Wall-Mounted Room Signboard (occluded naturally by walls — NEVER bleeds through!) */
+/** 3D Wall-Mounted Room Signboard (depth-tested & occluded by walls — never bleeds through!) */
 function WallSignboard3D({
   label,
   position,
@@ -163,16 +77,14 @@ function WallSignboard3D({
   );
   return (
     <mesh position={position} rotation={[0, rotationY, 0]} material={mat}>
-      <planeGeometry args={[2.1, 0.5]} />
+      <planeGeometry args={[2.6, 0.56]} />
     </mesh>
   );
 }
 
 /**
- * Detailed 3D "MAP: CIKUNIR TECH OFFICE"
- * Every room features realistic multi-part furniture (real tables with legs, rolling chairs,
- * detailed server racks with blades, realistic PC monitors with UI screens, pegboard with tools,
- * drone workbench, espresso/gallon/bins Pantry, luxury Owner room) + 3D wall signs (no bleed-through!).
+ * MAP 1: MIDNIGHT PENTHOUSE TOWER (11 ROOMS · 12-PLAYER EDITION)
+ * Assembled cleanly from the Penthouse 3D Environment Kit (`penthouseProps.tsx`).
  */
 export function HuntMap3D({
   completedTaskIds,
@@ -181,104 +93,57 @@ export function HuntMap3D({
   activeSabotage,
 }: HuntMap3DProps) {
   const emergencyMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const textures = useMemo(() => getOfficeTextures(), []);
+  const helipadBeaconRef = useRef<THREE.Group>(null);
+  const tex = useMemo(() => getPenthouseTextures(), []);
 
-  const wallMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: textures.officeWall, roughness: 0.68, metalness: 0.1 }),
-    [textures]
-  );
-  const corridorFloorMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: textures.corridorTile, roughness: 0.72, metalness: 0.12 }),
-    [textures]
-  );
-  const serverFrontMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: textures.serverRackFront,
-        emissiveMap: textures.serverRackFront,
-        emissive: '#ffffff',
-        emissiveIntensity: 0.35,
-        roughness: 0.4,
-        metalness: 0.5,
+  const floorMats = useMemo(
+    () => ({
+      marble: new THREE.MeshStandardMaterial({
+        map: tex.midnightMarble,
+        roughness: 0.36,
+        metalness: 0.25,
       }),
-    [textures]
-  );
-  const cctvScreenMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        map: textures.cctvScreen,
+      carpet: new THREE.MeshStandardMaterial({
+        map: tex.navyCarpet,
+        roughness: 0.88,
+        metalness: 0.05,
       }),
-    [textures]
-  );
-  const officeMonitorMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        map: textures.officeMonitorScreen,
+      parquet: new THREE.MeshStandardMaterial({
+        map: tex.walnutParquet,
+        roughness: 0.5,
+        metalness: 0.14,
       }),
-    [textures]
-  );
-  const pegboardMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: textures.pegboardTools,
-        roughness: 0.7,
+      steel: new THREE.MeshStandardMaterial({
+        map: tex.industrialSteel,
+        roughness: 0.55,
+        metalness: 0.45,
       }),
-    [textures]
+      wall: new THREE.MeshStandardMaterial({
+        map: tex.noirFlutedWall,
+        roughness: 0.6,
+        metalness: 0.22,
+      }),
+    }),
+    [tex]
   );
-
-  const floorMats = useMemo(() => {
-    const map: Record<string, THREE.MeshStandardMaterial> = {};
-    for (const room of HUNT_ROOMS) {
-      const tex =
-        room.id === 'pantry' || room.id === 'owner'
-          ? textures.woodPlank
-          : room.id === 'meeting' || room.id === 'office'
-            ? textures.blueCarpet
-            : textures.industrialGrid;
-      map[room.id] = new THREE.MeshStandardMaterial({
-        map: tex,
-        color: room.id === 'owner' ? '#d4b89c' : '#ffffff',
-        roughness: 0.78,
-        metalness: 0.08,
-      });
-    }
-    return map;
-  }, [textures]);
 
   useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
     if (emergencyMatRef.current) {
-      emergencyMatRef.current.emissiveIntensity = 1.2 + Math.sin(clock.getElapsedTime() * 3.5) * 0.45;
+      emergencyMatRef.current.emissiveIntensity = 1.15 + Math.sin(t * 4.2) * 0.55;
+    }
+    if (helipadBeaconRef.current) {
+      helipadBeaconRef.current.rotation.y = t * 2.2;
     }
   });
 
-  return (
-    <group name="cikunir-tech-office-map">
-      {/* ================= 6 ROOM FLOORS, CEILINGS & OVERHEAD LIGHTS ================= */}
-      {HUNT_ROOMS.map((room) => {
-        const w = room.maxX - room.minX;
-        const d = room.maxZ - room.minZ;
-        const cx = (room.minX + room.maxX) / 2;
-        const cz = (room.minZ + room.maxZ) / 2;
-        return (
-          <group key={room.id}>
-            <mesh position={[cx, 0, cz]} rotation={[-Math.PI / 2, 0, 0]} material={floorMats[room.id]}>
-              <planeGeometry args={[w, d]} />
-            </mesh>
-            <mesh position={[cx, WALL_HEIGHT, cz]} rotation={[Math.PI / 2, 0, 0]} material={CEILING_MAT}>
-              <planeGeometry args={[w, d]} />
-            </mesh>
-            <mesh
-              position={[cx, WALL_HEIGHT - 0.04, cz]}
-              rotation={[Math.PI / 2, 0, 0]}
-              material={activeSabotage?.type === 'lights' ? CEILING_LIGHT_OFF_MAT : CEILING_LIGHT_MAT}
-            >
-              <planeGeometry args={[Math.min(5.2, w * 0.42), Math.min(2.6, d * 0.25)]} />
-            </mesh>
-          </group>
-        );
-      })}
+  const isLightsOut = activeSabotage?.type === 'lights';
+  const isReactor = activeSabotage?.type === 'reactor';
+  const ceilingLightMat = isLightsOut ? CEILING_LIGHT_OFF_MAT : CEILING_LIGHT_ON_MAT;
 
-      {/* ================= 360° RING CORRIDORS ================= */}
+  return (
+    <group>
+      {/* ================= 1. CORRIDOR FLOORS & CEILINGS ================= */}
       {HUNT_CORRIDORS.map((cor) => {
         const w = cor.maxX - cor.minX;
         const d = cor.maxZ - cor.minZ;
@@ -286,7 +151,7 @@ export function HuntMap3D({
         const cz = (cor.minZ + cor.maxZ) / 2;
         return (
           <group key={cor.id}>
-            <mesh position={[cx, 0, cz]} rotation={[-Math.PI / 2, 0, 0]} material={corridorFloorMat}>
+            <mesh position={[cx, 0, cz]} rotation={[-Math.PI / 2, 0, 0]} material={floorMats.marble}>
               <planeGeometry args={[w, d]} />
             </mesh>
             <mesh position={[cx, WALL_HEIGHT, cz]} rotation={[Math.PI / 2, 0, 0]} material={CEILING_MAT}>
@@ -295,80 +160,47 @@ export function HuntMap3D({
             <mesh
               position={[cx, WALL_HEIGHT - 0.04, cz]}
               rotation={[Math.PI / 2, 0, 0]}
-              material={activeSabotage?.type === 'lights' ? CEILING_LIGHT_OFF_MAT : CEILING_LIGHT_MAT}
+              material={ceilingLightMat}
             >
-              <planeGeometry args={[w > d ? w * 0.7 : 0.65, d > w ? d * 0.7 : 0.65]} />
+              <planeGeometry args={[Math.min(w * 0.55, 11), Math.min(d * 0.26, 1.3)]} />
             </mesh>
           </group>
         );
       })}
 
-      {/* 3D Wall-Mounted Room Signboards above doorways (naturally occluded by walls!) */}
-      <WallSignboard3D label="SERVER ROOM" position={[-20.4, 3.1, -4.85]} rotationY={0} />
-      <WallSignboard3D label="WORKSHOP & CCTV" position={[-15.4, 3.1, 11.8]} rotationY={Math.PI / 2} />
-      <WallSignboard3D label="MEETING ROOM" position={[-10.9, 3.1, -0.3]} rotationY={-Math.PI / 2} />
-      <WallSignboard3D label="MEETING ROOM" position={[10.9, 3.1, -0.3]} rotationY={Math.PI / 2} />
-      <WallSignboard3D label="PANTRY / KANTIN" position={[-10.9, 3.1, 12.2]} rotationY={-Math.PI / 2} />
-      <WallSignboard3D label="PANTRY / KANTIN" position={[10.9, 3.1, 12.2]} rotationY={Math.PI / 2} />
-      <WallSignboard3D label="RUANG OWNER" position={[15.4, 3.1, -11.7]} rotationY={-Math.PI / 2} />
-      <WallSignboard3D label="MAIN OFFICE" position={[15.4, 3.1, -0.2]} rotationY={-Math.PI / 2} />
+      {/* ================= 2. 11 DISTINCT ROOM FLOORS & CEILINGS ================= */}
+      {HUNT_ROOMS.map((room) => {
+        const w = room.maxX - room.minX;
+        const d = room.maxZ - room.minZ;
+        const cx = (room.minX + room.maxX) / 2;
+        const cz = (room.minZ + room.maxZ) / 2;
+        const floorMat =
+          room.id === 'meeting' || room.id === 'workspace'
+            ? floorMats.carpet
+            : room.id === 'ceo' || room.id === 'sky_lounge' || room.id === 'pantry'
+              ? floorMats.parquet
+              : floorMats.steel;
 
-      {/* Yellow-Black Hazard Stripe Doorway Thresholds */}
-      {[
-        [-13.0, -9.5, 4.4, 0.3],
-        [13.0, -9.5, 4.4, 0.3],
-        [-13.0, 5.0, 4.4, 0.3],
-        [13.0, 5.0, 4.4, 0.3],
-      ].map(([x, z, w, d], i) => (
-        <group key={`hazard-${i}`} position={[x, 0.015, z]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} material={HAZARD_STRIPE_MAT}>
-            <planeGeometry args={[w, d]} />
-          </mesh>
-          <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} material={CHAIR_MAT}>
-            <planeGeometry args={[w * 0.45, d * 0.45]} />
-          </mesh>
-        </group>
-      ))}
+        return (
+          <group key={room.id}>
+            <mesh position={[cx, 0.006, cz]} rotation={[-Math.PI / 2, 0, 0]} material={floorMat}>
+              <planeGeometry args={[w, d]} />
+            </mesh>
+            <mesh position={[cx, WALL_HEIGHT, cz]} rotation={[Math.PI / 2, 0, 0]} material={CEILING_MAT}>
+              <planeGeometry args={[w, d]} />
+            </mesh>
+            <mesh
+              position={[cx, WALL_HEIGHT - 0.04, cz]}
+              rotation={[Math.PI / 2, 0, 0]}
+              material={ceilingLightMat}
+            >
+              <planeGeometry args={[Math.min(w * 0.42, 6.2), Math.min(d * 0.28, 3.2)]} />
+            </mesh>
+          </group>
+        );
+      })}
 
-      {/* ================= HALLWAY LANDMARKS: CCTV CAMERAS, APAR & EXIT SIGN ================= */}
-      {[
-        [-3.5, 3.05, -14.0, 0.3],
-        [3.5, 3.05, -14.0, -0.3],
-        [-10.8, 3.05, -5.0, -1.2],
-        [10.8, 3.05, -5.0, 1.2],
-      ].map(([cx, cy, cz, ry], i) => (
-        <group key={`cctv-${i}`} position={[cx, cy, cz]} rotation={[0.25, ry, 0]}>
-          <mesh material={WHITE_CABINET_MAT}>
-            <boxGeometry args={[0.22, 0.16, 0.38]} />
-          </mesh>
-          <mesh position={[0, -0.02, 0.2]}>
-            <sphereGeometry args={[0.05, 8, 8]} />
-            <meshBasicMaterial color="#ef4444" />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Red Fire Extinguishers (APAR) */}
-      {[
-        [-22.8, 0.9, -4.6],
-        [11.1, 0.9, 9.6],
-      ].map(([ax, ay, az], i) => (
-        <group key={`apar-${i}`} position={[ax, ay, az]}>
-          <mesh material={RED_PROP_MAT}>
-            <cylinderGeometry args={[0.12, 0.12, 0.62, 12]} />
-          </mesh>
-          <mesh position={[0, 0.36, 0]} material={DARK_METAL_MAT}>
-            <cylinderGeometry args={[0.04, 0.06, 0.12, 8]} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Glowing Green EXIT Sign in upper-right hallway */}
-      <mesh position={[10.5, 3.0, -14.1]} material={EXIT_SIGN_MAT}>
-        <boxGeometry args={[1.1, 0.42, 0.08]} />
-      </mesh>
-
-      {/* ================= OFFICE WALLS ================= */}
+      {/* ================= 3. NOIR FLUTED ARCHITECTURAL WALLS WITH GOLD TRIM ================= */}
       {HUNT_WALLS.map((wall) => {
         const w = wall.maxX - wall.minX;
         const d = wall.maxZ - wall.minZ;
@@ -376,30 +208,67 @@ export function HuntMap3D({
         const cx = (wall.minX + wall.maxX) / 2;
         const cz = (wall.minZ + wall.maxZ) / 2;
         return (
-          <group key={wall.id} position={[cx, 0, cz]}>
-            <mesh position={[0, h / 2, 0]} material={wallMat}>
+          <group key={wall.id}>
+            <mesh position={[cx, h / 2, cz]} material={floorMats.wall}>
               <boxGeometry args={[w, h, d]} />
             </mesh>
-            <mesh position={[0, 0.2, 0]} material={WALL_BASEBOARD_MAT}>
-              <boxGeometry args={[w + 0.04, 0.4, d + 0.04]} />
+            <mesh position={[cx, 0.14, cz]} material={PH_MATS.obsidian}>
+              <boxGeometry args={[w + 0.05, 0.28, d + 0.05]} />
+            </mesh>
+            <mesh position={[cx, h - 0.1, cz]} material={PH_MATS.gold}>
+              <boxGeometry args={[w + 0.04, 0.08, d + 0.04]} />
             </mesh>
           </group>
         );
       })}
 
-      {/* ================= 1. CENTRAL MEETING ROOM: WOOD TABLE, 10 ROLLING CHAIRS & PROJECTOR ================= */}
+      {/* ================= 4. DOORWAY HAZARD THRESHOLDS & WALL SIGNBOARDS ================= */}
+      {[
+        { pos: [-23.6, 2.95, -14.0] as [number, number, number], rot: Math.PI / 2, label: 'SERVER VAULT' },
+        { pos: [-23.6, 2.95, 0.0] as [number, number, number], rot: Math.PI / 2, label: 'POWER GENERATOR' },
+        { pos: [-23.6, 2.95, 14.0] as [number, number, number], rot: Math.PI / 2, label: 'CCTV SECURITY' },
+        { pos: [23.6, 2.95, -14.0] as [number, number, number], rot: -Math.PI / 2, label: 'RUANG CEO' },
+        { pos: [23.6, 2.95, 0.0] as [number, number, number], rot: -Math.PI / 2, label: 'ARCHIVE & BRANKAS' },
+        { pos: [23.6, 2.95, 14.0] as [number, number, number], rot: -Math.PI / 2, label: 'MAIN WORKSPACE' },
+        { pos: [-12.0, 2.95, -16.8] as [number, number, number], rot: 0, label: 'SKY LOUNGE' },
+        { pos: [12.0, 2.95, -16.8] as [number, number, number], rot: 0, label: 'HELIPAD ACCESS' },
+        { pos: [-12.0, 2.95, 16.8] as [number, number, number], rot: Math.PI, label: 'VIP PANTRY' },
+        { pos: [12.0, 2.95, 16.8] as [number, number, number], rot: Math.PI, label: 'STORAGE BASEMENT' },
+        { pos: [0, 2.95, -9.1] as [number, number, number], rot: 0, label: 'GRAND MEETING HALL' },
+      ].map((s, idx) => (
+        <WallSignboard3D key={idx} label={s.label} position={s.pos} rotationY={s.rot} />
+      ))}
+
+      {/* Corridor CCTV Cameras at the 4 outer corners */}
+      <CctvCameraProp3D position={[-21.4, WALL_HEIGHT - 0.35, -14.6]} rotationY={Math.PI / 4} />
+      <CctvCameraProp3D position={[21.4, WALL_HEIGHT - 0.35, -14.6]} rotationY={-Math.PI / 4} />
+      <CctvCameraProp3D position={[-21.4, WALL_HEIGHT - 0.35, 14.6]} rotationY={(3 * Math.PI) / 4} />
+      <CctvCameraProp3D position={[21.4, WALL_HEIGHT - 0.35, 14.6]} rotationY={(-3 * Math.PI) / 4} />
+
+      {/* ================= 5. ROOM 0: GRAND MEETING HALL (CENTER · 12 EXECUTIVE CHAIRS) ================= */}
       <group position={[HUNT_EMERGENCY_BUTTON.x, 0, HUNT_EMERGENCY_BUTTON.z]}>
-        <mesh position={[0, 0.45, 0]} material={DARK_METAL_MAT}>
-          <cylinderGeometry args={[0.75, 0.95, 0.9, 24]} />
+        {/* Decorative Gold Floor Ring */}
+        <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
+          <ringGeometry args={[4.45, 4.65, 48]} />
         </mesh>
-        <mesh position={[0, 0.92, 0]} material={WOOD_TABLE_MAT}>
-          <cylinderGeometry args={[2.25, 2.2, 0.12, 32]} />
+
+        {/* Grand Circular Mahogany + Gold-Inlay Conference Table */}
+        <mesh position={[0, 0.45, 0]} material={PH_MATS.obsidian}>
+          <cylinderGeometry args={[1.25, 1.55, 0.9, 24]} />
         </mesh>
-        <mesh position={[0, 1.01, 0]} material={WHITE_CABINET_MAT}>
-          <boxGeometry args={[0.65, 0.1, 0.65]} />
+        <mesh position={[0, 0.92, 0]} material={PH_MATS.mahogany}>
+          <cylinderGeometry args={[2.65, 2.65, 0.14, 40]} />
         </mesh>
-        <mesh position={[0, 1.1, 0]}>
-          <cylinderGeometry args={[0.22, 0.24, 0.12, 20]} />
+        <mesh position={[0, 0.995, 0]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.gold}>
+          <ringGeometry args={[2.46, 2.62, 40]} />
+        </mesh>
+
+        {/* Emergency Meeting Red Button Pedestal */}
+        <mesh position={[0, 1.05, 0]} material={PH_MATS.obsidian}>
+          <boxGeometry args={[0.78, 0.12, 0.78]} />
+        </mesh>
+        <mesh position={[0, 1.15, 0]}>
+          <cylinderGeometry args={[0.26, 0.28, 0.12, 24]} />
           <meshStandardMaterial
             ref={emergencyMatRef}
             color="#ef4444"
@@ -409,402 +278,201 @@ export function HuntMap3D({
           />
         </mesh>
 
-        {/* 10 Realistic Rolling Office Chairs */}
+        {/* 12 Executive Leather Chairs matching exact spawn angles */}
         {MEETING_CHAIR_ANGLES.map((ang, i) => (
-          <OfficeChair3D
-            key={`mchair-${i}`}
-            position={[Math.cos(ang) * 2.75, 0, Math.sin(ang) * 2.75]}
+          <ExecutiveChair3D
+            key={`gm-chair-${i}`}
+            position={[Math.cos(ang) * 3.55, 0, Math.sin(ang) * 3.55]}
             rotationY={-ang + Math.PI / 2}
           />
         ))}
 
-        {/* Ceiling-Mounted Projector */}
-        <group position={[0, WALL_HEIGHT - 0.45, -3.2]}>
-          <mesh position={[0, 0.22, 0]} material={DARK_METAL_MAT}>
-            <cylinderGeometry args={[0.05, 0.05, 0.45, 8]} />
-          </mesh>
-          <mesh material={WHITE_CABINET_MAT}>
-            <boxGeometry args={[0.55, 0.2, 0.45]} />
-          </mesh>
-          <mesh position={[0, 0, 0.24]}>
-            <cylinderGeometry args={[0.07, 0.07, 0.04, 10]} />
-            <meshBasicMaterial color="#38bdf8" />
+        {/* 4 Corner Potted Plants */}
+        <PottedPlant3D position={[-10.6, 0, -7.8]} />
+        <PottedPlant3D position={[10.6, 0, -7.8]} />
+        <PottedPlant3D position={[-10.6, 0, 7.8]} />
+        <PottedPlant3D position={[10.6, 0, 7.8]} />
+      </group>
+
+      {/* ================= 6. ROOM 1: SERVER VAULT (WEST-TOP) ================= */}
+      <group>
+        <ServerVaultRack3D position={[-36.5, 0, -21.2]} alertRed={isReactor} />
+        <ServerVaultRack3D position={[-32.5, 0, -21.2]} alertRed={isReactor} />
+        <ServerVaultRack3D position={[-36.5, 0, -14.8]} rotationY={Math.PI} alertRed={isReactor} />
+        <ServerVaultRack3D position={[-32.5, 0, -14.8]} rotationY={Math.PI} alertRed={isReactor} />
+        {/* Floor fiber optic cable runs */}
+        <mesh position={[-34.5, 0.02, -18.0]} material={PH_MATS.ledCyan}>
+          <boxGeometry args={[7.2, 0.025, 0.14]} />
+        </mesh>
+        <mesh position={[-34.5, 0.02, -17.6]} material={PH_MATS.ledRed}>
+          <boxGeometry args={[7.2, 0.025, 0.1]} />
+        </mesh>
+      </group>
+
+      {/* ================= 7. ROOM 2: POWER GENERATOR (WEST-MID) ================= */}
+      <group>
+        <PowerGeneratorUnit3D position={[-35.4, 0, -3.3]} isOffline={isLightsOut} />
+        <PowerGeneratorUnit3D position={[-35.4, 0, 3.3]} isOffline={isLightsOut} />
+        {/* Wall-mounted Breaker Switchboard */}
+        <mesh position={[-39.4, 1.45, 0]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[0.45, 1.9, 2.2]} />
+        </mesh>
+        <mesh position={[-39.15, 1.65, 0]} material={isLightsOut ? PH_MATS.ledRed : PH_MATS.ledGreen}>
+          <boxGeometry args={[0.05, 0.18, 1.4]} />
+        </mesh>
+      </group>
+
+      {/* ================= 8. ROOM 3: CCTV SECURITY (WEST-BOTTOM) ================= */}
+      <group>
+        <SecurityCctvConsole3D position={[-34.4, 0, 16.9]} rotationY={0} />
+        <ServerVaultRack3D position={[-38.2, 0, 22.8]} rotationY={Math.PI / 2} />
+        <PottedPlant3D position={[-26.2, 0, 11.4]} />
+      </group>
+
+      {/* ================= 9. ROOM 4: SKY LOUNGE (NORTH-WEST) ================= */}
+      <group>
+        <SkyLoungeBar3D position={[-17.6, 0, -24.5]} rotationY={0} />
+        <LoungeSofaSet3D position={[-7.0, 0, -23.5]} rotationY={0} />
+        <FramedPainting3D position={[-7.0, 2.0, -26.6]} rotationY={0} />
+        <PottedPlant3D position={[-22.0, 0, -19.0]} />
+        <PottedPlant3D position={[-3.2, 0, -19.0]} />
+      </group>
+
+      {/* ================= 10. ROOM 5: HELIPAD ACCESS (NORTH-EAST) ================= */}
+      <group>
+        {/* Flight Gear Locker Bay */}
+        <mesh position={[13.7, 1.25, -24.1]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[4.8, 2.5, 1.1]} />
+        </mesh>
+        <mesh position={[13.7, 2.52, -24.1]} material={PH_MATS.hazardYellow}>
+          <boxGeometry args={[4.9, 0.08, 1.15]} />
+        </mesh>
+        {/* Helipad Floor "H" Aviation Deck Decal */}
+        <mesh position={[7.5, 0.02, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
+          <ringGeometry args={[2.2, 2.45, 32]} />
+        </mesh>
+        <mesh position={[6.7, 0.02, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
+          <planeGeometry args={[0.35, 2.4]} />
+        </mesh>
+        <mesh position={[8.3, 0.02, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
+          <planeGeometry args={[0.35, 2.4]} />
+        </mesh>
+        <mesh position={[7.5, 0.02, -22.2]} rotation={[-Math.PI / 2, 0, 0]} material={PH_MATS.hazardYellow}>
+          <planeGeometry args={[1.6, 0.35]} />
+        </mesh>
+        {/* Rotating Aviation Beacon */}
+        <group ref={helipadBeaconRef} position={[13.7, 2.75, -24.1]}>
+          <mesh material={PH_MATS.ledAmber}>
+            <cylinderGeometry args={[0.18, 0.22, 0.32, 12]} />
           </mesh>
         </group>
       </group>
 
-      {/* ================= 2. SERVER ROOM: 6 DETAILED INDIVIDUAL SERVER RACKS (WALKABLE BETWEEN!) ================= */}
-      {[-13.2, -8.5].map((rz, rowIdx) =>
-        [-23.4, -20.6, -17.8].map((rx, colIdx) => (
-          <group key={`sr-${rowIdx}-${colIdx}`} position={[rx, 0, rz]}>
-            {/* Metal Rack Cabinet Body */}
-            <mesh position={[0, 1.35, 0]} material={SERVER_BODY_MAT}>
-              <boxGeometry args={[1.3, 2.7, 1.0]} />
-            </mesh>
-            {/* Detailed Front Blade & LED Texture Panel (both front & back sides) */}
-            <mesh position={[0, 1.35, 0.51]} material={serverFrontMat}>
-              <planeGeometry args={[1.22, 2.58]} />
-            </mesh>
-            <mesh position={[0, 1.35, -0.51]} rotation={[0, Math.PI, 0]} material={serverFrontMat}>
-              <planeGeometry args={[1.22, 2.58]} />
-            </mesh>
-          </group>
-        ))
-      )}
-      {/* Tangled Red & Blue Network Cables on Server Room floor */}
-      <mesh position={[-20.6, 0.02, -10.8]} rotation={[-Math.PI / 2, 0, 0.08]} material={CABLE_RED_MAT}>
-        <planeGeometry args={[6.8, 0.12]} />
-      </mesh>
-      <mesh position={[-20.6, 0.02, -10.4]} rotation={[-Math.PI / 2, 0, -0.06]} material={CABLE_BLUE_MAT}>
-        <planeGeometry args={[6.8, 0.12]} />
-      </mesh>
-
-      {/* ================= 3. WORKSHOP: REAL WORKBENCH WITH LEGS, DRONE, TOOL PEGBOARD & CCTV BAY + CHAIR ================= */}
-      <group position={[-21.5, 0, 10.2]}>
-        {/* Proper Workbench: Wooden Top + 4 Steel Legs + Lower Shelf */}
-        <mesh position={[0, 0.92, 0]} material={WOOD_TABLE_MAT}>
-          <boxGeometry args={[3.2, 0.1, 1.45]} />
-        </mesh>
-        <mesh position={[0, 0.3, 0]} material={DARK_METAL_MAT}>
-          <boxGeometry args={[3.0, 0.06, 1.25]} />
-        </mesh>
-        {[
-          [-1.48, 0.45, -0.62],
-          [1.48, 0.45, -0.62],
-          [-1.48, 0.45, 0.62],
-          [1.48, 0.45, 0.62],
-        ].map(([lx, ly, lz], i) => (
-          <mesh key={`wbleg-${i}`} position={[lx, ly, lz]} material={DARK_METAL_MAT}>
-            <boxGeometry args={[0.09, 0.9, 0.09]} />
-          </mesh>
-        ))}
-
-        {/* Detailed White Quadcopter Drone with X-Arms & 4 Rotors */}
-        <group position={[-0.45, 1.03, 0]}>
-          <mesh material={WHITE_CABINET_MAT}>
-            <boxGeometry args={[0.38, 0.1, 0.28]} />
-          </mesh>
-          <mesh rotation={[0, Math.PI / 4, 0]} material={DARK_METAL_MAT}>
-            <boxGeometry args={[0.92, 0.04, 0.06]} />
-          </mesh>
-          <mesh rotation={[0, -Math.PI / 4, 0]} material={DARK_METAL_MAT}>
-            <boxGeometry args={[0.92, 0.04, 0.06]} />
-          </mesh>
-          {[
-            [-0.32, 0.06, -0.32],
-            [0.32, 0.06, -0.32],
-            [-0.32, 0.06, 0.32],
-            [0.32, 0.06, 0.32],
-          ].map(([rx, ry, rz], i) => (
-            <mesh key={`prop-${i}`} position={[rx, ry, rz]} material={CHROME_MAT}>
-              <cylinderGeometry args={[0.16, 0.16, 0.015, 14]} />
-            </mesh>
-          ))}
-        </group>
-
-        {/* Green Circuit Board + Soldering Iron on Workbench */}
-        <mesh position={[0.75, 0.99, 0.15]} material={GREEN_BIN_MAT}>
-          <boxGeometry args={[0.48, 0.03, 0.34]} />
-        </mesh>
-        <mesh position={[0.85, 1.02, -0.25]} rotation={[0, 0.4, 0]} material={RED_PROP_MAT}>
-          <boxGeometry args={[0.34, 0.05, 0.07]} />
-        </mesh>
-
-        {/* Detailed Pegboard Tool Wall (Wrenches, Screwdrivers, Hammer, Pliers!) */}
-        <mesh position={[-4.1, 1.75, -1.2]} rotation={[0, Math.PI / 2, 0]} material={pegboardMat}>
-          <planeGeometry args={[3.2, 1.6]} />
-        </mesh>
-
-        {/* Cardboard Boxes */}
-        <mesh position={[-3.4, 0.35, 3.4]} material={CARDBOARD_MAT}>
-          <boxGeometry args={[0.75, 0.7, 0.75]} />
-        </mesh>
-        <mesh position={[-2.6, 0.25, 3.8]} material={CARDBOARD_MAT}>
-          <boxGeometry args={[0.55, 0.5, 0.55]} />
-        </mesh>
-
-        {/* Security CCTV Desk (Real tabletop + legs + 3 Curved Monitors with live CAM grid + Rolling Chair!) */}
-        <group position={[3.6, 0, -4.0]}>
-          <mesh position={[0, 0.88, 0]} material={DARK_METAL_MAT}>
-            <boxGeometry args={[2.7, 0.08, 1.05]} />
-          </mesh>
-          {[
-            [-1.25, 0.44, -0.45],
-            [1.25, 0.44, -0.45],
-            [-1.25, 0.44, 0.45],
-            [1.25, 0.44, 0.45],
-          ].map(([lx, ly, lz], i) => (
-            <mesh key={`cleg-${i}`} position={[lx, ly, lz]} material={CHROME_MAT}>
-              <boxGeometry args={[0.07, 0.88, 0.07]} />
-            </mesh>
-          ))}
-          <DesktopPC3D position={[0, 0.92, -0.15]} screenMat={cctvScreenMat} width={0.82} height={0.5} />
-          <DesktopPC3D position={[-0.92, 0.92, 0.05]} rotationY={0.35} screenMat={cctvScreenMat} width={0.76} height={0.48} />
-          <DesktopPC3D position={[0.92, 0.92, 0.05]} rotationY={-0.35} screenMat={cctvScreenMat} width={0.76} height={0.48} />
-          {/* Rolling Office Chair in front of CCTV Security Desk! */}
-          <OfficeChair3D position={[0, 0, 1.05]} rotationY={0} />
-        </group>
+      {/* ================= 11. ROOM 6: RUANG CEO (EAST-TOP) ================= */}
+      <group>
+        <ExecutiveWorkstation3D position={[32.3, 0, -18.5]} rotationY={0} />
+        <SteelVaultSafe3D position={[37.5, 0, -23.0]} rotationY={-Math.PI / 4} />
+        <FramedPainting3D position={[32.3, 2.05, -24.6]} rotationY={0} />
+        <PottedPlant3D position={[25.8, 0, -23.2]} />
+        <PottedPlant3D position={[38.4, 0, -11.4]} />
       </group>
 
-      {/* ================= 4. PANTRY / KANTIN: REAL TABLES WITH LEGS, REAL CHAIRS, FRIDGE & ESPRESSO ================= */}
-      <group position={[0, 0, 9.8]}>
-        {/* Kitchen Counter + Espresso Machine + Coffee Cups */}
-        <mesh position={[-5.2, 0.48, -0.4]} material={WOOD_TABLE_MAT}>
-          <boxGeometry args={[4.8, 0.92, 1.05]} />
-        </mesh>
-        <mesh position={[-5.2, 0.96, -0.4]} material={WHITE_CABINET_MAT}>
-          <boxGeometry args={[4.86, 0.06, 1.1]} />
-        </mesh>
-        {/* Espresso Machine */}
-        <mesh position={[-6.4, 1.24, -0.4]} material={DARK_METAL_MAT}>
-          <boxGeometry args={[0.68, 0.52, 0.5]} />
-        </mesh>
-        <mesh position={[-6.4, 1.38, -0.14]} material={CHROME_MAT}>
-          <boxGeometry args={[0.52, 0.14, 0.04]} />
-        </mesh>
-        {/* 3 Color-Coded Recycling Bins with Dark Open Lids */}
-        {[
-          { x: 1.4, mat: BLUE_BIN_MAT },
-          { x: 2.1, mat: YELLOW_BIN_MAT },
-          { x: 2.8, mat: GREEN_BIN_MAT },
-        ].map((bin, i) => (
-          <group key={`bin-${i}`} position={[bin.x, 0, -0.4]}>
-            <mesh position={[0, 0.4, 0]} material={bin.mat}>
-              <boxGeometry args={[0.54, 0.8, 0.52]} />
-            </mesh>
-            <mesh position={[0, 0.82, 0]} material={CHAIR_MAT}>
-              <boxGeometry args={[0.58, 0.05, 0.56]} />
-            </mesh>
-          </group>
-        ))}
-        {/* Water Dispenser with Taps & Blue Gallon Jug */}
-        <mesh position={[4.1, 0.52, -0.4]} material={WHITE_CABINET_MAT}>
-          <boxGeometry args={[0.56, 1.04, 0.56]} />
-        </mesh>
-        <mesh position={[4.02, 0.82, -0.11]} material={RED_PROP_MAT}>
-          <boxGeometry args={[0.06, 0.08, 0.05]} />
-        </mesh>
-        <mesh position={[4.18, 0.82, -0.11]} material={BLUE_BIN_MAT}>
-          <boxGeometry args={[0.06, 0.08, 0.05]} />
-        </mesh>
-        <mesh position={[4.1, 1.34, -0.4]} material={BLUE_GALLON_MAT}>
-          <cylinderGeometry args={[0.24, 0.24, 0.58, 14]} />
-        </mesh>
-        {/* White Double-Door Fridge with Metallic Handles */}
-        <group position={[5.8, 0, -0.35]}>
-          <mesh position={[0, 1.05, 0]} material={WHITE_CABINET_MAT}>
-            <boxGeometry args={[1.22, 2.1, 1.05]} />
-          </mesh>
-          <mesh position={[0, 1.38, 0.53]} material={DARK_METAL_MAT}>
-            <boxGeometry args={[1.2, 0.03, 0.02]} />
-          </mesh>
-          <mesh position={[-0.48, 1.65, 0.55]} material={CHROME_MAT}>
-            <boxGeometry args={[0.04, 0.35, 0.05]} />
-          </mesh>
-          <mesh position={[-0.48, 1.05, 0.55]} material={CHROME_MAT}>
-            <boxGeometry args={[0.04, 0.45, 0.05]} />
-          </mesh>
-        </group>
-
-        {/* 2 Realistic Wooden Dining Tables (tabletop + 4 legs + 4 proper dining chairs!) */}
-        {[-3.4, 3.4].map((tx, idx) => (
-          <group key={`dtable-${idx}`} position={[tx, 0, 4.4]}>
-            <mesh position={[0, 0.82, 0]} material={WOOD_TABLE_MAT}>
-              <boxGeometry args={[2.2, 0.09, 1.35]} />
-            </mesh>
-            {[
-              [-0.98, 0.41, -0.56],
-              [0.98, 0.41, -0.56],
-              [-0.98, 0.41, 0.56],
-              [0.98, 0.41, 0.56],
-            ].map(([lx, ly, lz], i) => (
-              <mesh key={`dtleg-${i}`} position={[lx, ly, lz]} material={DARK_METAL_MAT}>
-                <boxGeometry args={[0.07, 0.82, 0.07]} />
-              </mesh>
-            ))}
-            {[-0.6, 0.6].map((cx, j) => (
-              <group key={`dchair-${j}`}>
-                <OfficeChair3D position={[cx, 0, -0.95]} rotationY={Math.PI} />
-                <OfficeChair3D position={[cx, 0, 0.95]} rotationY={0} />
-              </group>
-            ))}
-          </group>
-        ))}
+      {/* ================= 12. ROOM 7: ARCHIVE & BRANKAS (EAST-MID) ================= */}
+      <group>
+        <StorageCargoRack3D position={[32.8, 0, -3.9]} rotationY={0} />
+        <StorageCargoRack3D position={[32.8, 0, 3.9]} rotationY={0} />
+        <SteelVaultSafe3D position={[38.8, 0, 0]} rotationY={-Math.PI / 2} scale={1.15} />
       </group>
 
-      {/* ================= 5. RUANG OWNER / DIREKSI: MAHOGANY DESK, LAMP, SAFE, PAINTING & SOFA ================= */}
-      <group position={[20.8, 0, -12.0]}>
-        <mesh position={[0, 0.02, 0.6]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[6.2, 4.4]} />
-          <meshStandardMaterial color="#8c2d2d" roughness={0.85} />
-        </mesh>
-        {/* Grand Mahogany Executive Desk + Desktop PC + Banker Lamp */}
-        <mesh position={[0, 0.46, -0.5]} material={MAHOGANY_MAT}>
-          <boxGeometry args={[3.5, 0.92, 1.45]} />
-        </mesh>
-        <DesktopPC3D position={[0.25, 0.92, -0.5]} rotationY={Math.PI} screenMat={officeMonitorMat} width={0.72} height={0.42} />
-        <mesh position={[-1.15, 1.04, -0.5]} material={GOLD_FRAME_MAT}>
-          <cylinderGeometry args={[0.08, 0.14, 0.24, 10]} />
-        </mesh>
-        <mesh position={[-1.15, 1.2, -0.5]}>
-          <coneGeometry args={[0.22, 0.18, 12]} />
-          <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={1.6} />
-        </mesh>
-        <OfficeChair3D position={[0, 0, -1.65]} rotationY={Math.PI} mat={LEATHER_MAT} />
-        {/* Heavy Grey Steel Combination Safe */}
-        <group position={[-3.6, 0.78, -3.9]}>
-          <mesh material={DARK_METAL_MAT}>
-            <boxGeometry args={[1.45, 1.56, 1.2]} />
-          </mesh>
-          <mesh position={[0, 0.1, 0.62]} rotation={[Math.PI / 2, 0, 0]} material={GOLD_FRAME_MAT}>
-            <cylinderGeometry args={[0.18, 0.18, 0.06, 14]} />
-          </mesh>
-        </group>
-        {/* Framed Painting */}
-        <group position={[0, 2.05, -5.05]}>
-          <mesh material={GOLD_FRAME_MAT}>
-            <boxGeometry args={[2.5, 1.35, 0.08]} />
-          </mesh>
-          <mesh position={[0, 0, 0.05]}>
-            <planeGeometry args={[2.2, 1.08]} />
-            <meshBasicMaterial color="#60a5fa" />
-          </mesh>
-        </group>
-        {/* Brown Leather Visitor Sofa */}
-        <group position={[3.6, 0, 1.4]}>
-          <mesh position={[0, 0.3, 0]} material={LEATHER_MAT}>
-            <boxGeometry args={[1.15, 0.45, 2.9]} />
-          </mesh>
-          <mesh position={[0.45, 0.68, 0]} material={LEATHER_MAT}>
-            <boxGeometry args={[0.28, 0.65, 2.9]} />
-          </mesh>
-        </group>
-        {/* Corner Potted Plants */}
-        {[
-          [-4.2, 4.2],
-          [4.2, -4.2],
-        ].map(([px, pz], i) => (
-          <group key={`oplant-${i}`} position={[px, 0, pz]}>
-            <mesh position={[0, 0.3, 0]} material={PLANT_POT_MAT}>
-              <cylinderGeometry args={[0.3, 0.22, 0.6, 10]} />
-            </mesh>
-            <mesh position={[0, 0.92, 0]} material={PLANT_LEAF_MAT}>
-              <dodecahedronGeometry args={[0.48, 0]} />
-            </mesh>
-          </group>
-        ))}
+      {/* ================= 13. ROOM 8: MAIN WORKSPACE (EAST-BOTTOM) ================= */}
+      <group>
+        <ExecutiveWorkstation3D position={[32.1, 0, 14.8]} rotationY={0} />
+        <ExecutiveWorkstation3D position={[32.1, 0, 20.8]} rotationY={0} />
+        <PottedPlant3D position={[38.4, 0, 11.2]} />
+        <PottedPlant3D position={[38.4, 0, 23.2]} />
       </group>
 
-      {/* ================= 6. MAIN OFFICE: REAL CUBICLE DESKS, DETAILED PCs, ROLLING CHAIRS & PHOTOCOPIER ================= */}
-      <group position={[20.8, 0, 6.2]}>
-        {/* Commercial White Photocopier with Dark Scanner Lid & Paper Trays */}
-        <group position={[-3.2, 0, -7.2]}>
-          <mesh position={[0, 0.56, 0]} material={WHITE_CABINET_MAT}>
-            <boxGeometry args={[1.65, 1.12, 1.35]} />
+      {/* ================= 14. ROOM 9: VIP PANTRY (SOUTH-WEST) ================= */}
+      <group>
+        <SkyLoungeBar3D position={[-18.0, 0, 25.1]} rotationY={Math.PI} />
+        {/* Bistro Marble Table + 2 Chairs */}
+        <group position={[-8.5, 0, 22.2]}>
+          <mesh position={[0, 0.78, 0]} material={PH_MATS.creamMarble}>
+            <cylinderGeometry args={[0.92, 0.92, 0.08, 20]} />
           </mesh>
-          <mesh position={[0, 1.18, 0]} material={DARK_METAL_MAT}>
-            <boxGeometry args={[1.55, 0.12, 1.25]} />
+          <mesh position={[0, 0.38, 0]} material={PH_MATS.gold}>
+            <cylinderGeometry args={[0.08, 0.14, 0.76, 12]} />
           </mesh>
-          <mesh position={[0.55, 1.15, 0.7]} material={TERMINAL_SCREEN_MAT}>
-            <boxGeometry args={[0.35, 0.12, 0.08]} />
-          </mesh>
+          <ExecutiveChair3D position={[-1.35, 0, 0]} rotationY={-Math.PI / 2} />
+          <ExecutiveChair3D position={[1.35, 0, 0]} rotationY={Math.PI / 2} />
         </group>
-
-        {/* Tall Grey Filing Cabinets with Drawer Handles */}
-        {[0.5, 1.7, 2.9].map((fx, i) => (
-          <group key={`fcab-${i}`} position={[fx, 0, -8.8]}>
-            <mesh position={[0, 0.95, 0]} material={DARK_METAL_MAT}>
-              <boxGeometry args={[0.92, 1.9, 0.75]} />
-            </mesh>
-            {[0.4, 0.95, 1.5].map((hy, j) => (
-              <mesh key={`fh-${j}`} position={[0, hy, 0.39]} material={CHROME_MAT}>
-                <boxGeometry args={[0.35, 0.04, 0.04]} />
-              </mesh>
-            ))}
-          </group>
-        ))}
-
-        {/* 2 Rows of Realistic Partitioned Office Cubicles (legs + desktop PCs + rolling chairs on BOTH sides!) */}
-        {[-2.2, 3.0].map((dz, idx) => (
-          <group key={`cubicle-${idx}`} position={[1.2, 0, dz]}>
-            {/* Desk Surface */}
-            <mesh position={[0, 0.84, 0]} material={WOOD_TABLE_MAT}>
-              <boxGeometry args={[4.75, 0.08, 1.65]} />
-            </mesh>
-            {/* Desk Metal Legs */}
-            {[
-              [-2.28, 0.42, -0.75],
-              [2.28, 0.42, -0.75],
-              [-2.28, 0.42, 0.75],
-              [2.28, 0.42, 0.75],
-              [0, 0.42, 0],
-            ].map(([lx, ly, lz], i) => (
-              <mesh key={`cubleg-${i}`} position={[lx, ly, lz]} material={DARK_METAL_MAT}>
-                <boxGeometry args={[0.08, 0.84, 0.08]} />
-              </mesh>
-            ))}
-            {/* Center Privacy Partition */}
-            <mesh position={[0, 1.18, 0]} material={DARK_METAL_MAT}>
-              <boxGeometry args={[4.75, 0.62, 0.08]} />
-            </mesh>
-            {/* Detailed Desktop PCs + Rolling Chairs on BOTH Front & Back sides */}
-            {[-1.25, 1.25].map((mx, j) => (
-              <group key={`ws-${j}`} position={[mx, 0, 0]}>
-                <DesktopPC3D position={[0, 0.88, 0.25]} rotationY={0} screenMat={officeMonitorMat} />
-                <OfficeChair3D position={[0, 0, 1.22]} rotationY={0} />
-                <DesktopPC3D position={[0, 0.88, -0.25]} rotationY={Math.PI} screenMat={officeMonitorMat} />
-                <OfficeChair3D position={[0, 0, -1.22]} rotationY={Math.PI} />
-              </group>
-            ))}
-          </group>
-        ))}
+        <PottedPlant3D position={[-3.2, 0, 25.2]} />
       </group>
 
-      {/* ================= FLOOR VENTS ================= */}
+      {/* ================= 15. ROOM 10: STORAGE BASEMENT (SOUTH-EAST) ================= */}
+      <group>
+        <StorageCargoRack3D position={[9.0, 0, 23.5]} rotationY={0} />
+        <StorageCargoRack3D position={[17.0, 0, 23.5]} rotationY={0} />
+        {/* Electrical Cargo Control Wall Panel */}
+        <mesh position={[23.0, 1.4, 22.0]} material={PH_MATS.darkSteel}>
+          <boxGeometry args={[0.35, 1.4, 1.2]} />
+        </mesh>
+        <mesh position={[22.8, 1.5, 22.0]} material={PH_MATS.ledAmber}>
+          <boxGeometry args={[0.04, 0.25, 0.6]} />
+        </mesh>
+      </group>
+
+      {/* ================= 16. 9 IMPOSTOR FLOOR VENTS (3 TRIANGULAR CLUSTERS) ================= */}
       {HUNT_VENTS.map((vent) => (
-        <group key={vent.id} position={[vent.x, 0.02, vent.z]}>
+        <group key={vent.id} position={[vent.x, 0.025, vent.z]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]} material={VENT_GRATE_MAT}>
-            <planeGeometry args={[1.25, 1.25]} />
+            <planeGeometry args={[1.35, 1.05]} />
           </mesh>
-          <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.62, 0.72, 4]} />
-            <meshBasicMaterial color="#334155" side={THREE.DoubleSide} />
-          </mesh>
+          {[-0.3, -0.1, 0.1, 0.3].map((oz) => (
+            <mesh key={oz} position={[0, 0.012, oz]} material={PH_MATS.obsidian}>
+              <boxGeometry args={[1.1, 0.02, 0.06]} />
+            </mesh>
+          ))}
         </group>
       ))}
 
-      {/* ================= 5 INTERACTIVE TASK BEACON RINGS (DIRECTLY ON REAL ROOM OBJECTS!) ================= */}
+      {/* ================= 17. 10 OBJECT-ATTACHED TASK BEACONS ================= */}
       {HUNT_TASK_STATIONS.map((task) => {
-        const isDone = completedTaskIds.includes(task.id);
+        const done = completedTaskIds.includes(task.id);
         return (
-          <group key={task.id} position={[task.x, 0.025, task.z]}>
-            {/* Glowing floor interaction ring wrapping the actual Server Rack / Drone Bench / Espresso / Safe / Copier */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[1.05, 1.24, 32]} />
+          <group key={task.id} position={[task.x, 0, task.z]}>
+            <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.68, 0.84, 28]} />
               <meshBasicMaterial
-                color={isDone ? '#22c55e' : '#facc15'}
+                color={done ? '#22c55e' : '#f5b951'}
                 transparent
-                opacity={isDone ? 0.4 : 0.85}
+                opacity={done ? 0.5 : 0.92}
                 side={THREE.DoubleSide}
               />
             </mesh>
+            {!done && (
+              <mesh position={[0, 1.75, 0]}>
+                <octahedronGeometry args={[0.16, 0]} />
+                <meshBasicMaterial color="#facc15" />
+              </mesh>
+            )}
           </group>
         );
       })}
 
-      {/* ================= ACTIVE SABOTAGE REPAIR BEACON ================= */}
+      {/* ================= 18. ACTIVE SABOTAGE REPAIR BEACON ================= */}
       {activeSabotage &&
         HUNT_SABOTAGE_STATIONS.filter((s) => s.type === activeSabotage.type).map((station) => (
           <group key={station.id} position={[station.x, 0, station.z]}>
-            <mesh position={[0, 0.85, 0]}>
-              <boxGeometry args={[0.8, 1.7, 0.5]} />
+            <mesh position={[0, 0.9, 0]}>
+              <boxGeometry args={[0.8, 1.8, 0.55]} />
               <meshStandardMaterial color="#991b1b" emissive="#ef4444" emissiveIntensity={1.8} />
             </mesh>
             <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.65, 0.85, 28]} />
-              <meshBasicMaterial color="#ef4444" transparent opacity={0.9} side={THREE.DoubleSide} />
+              <ringGeometry args={[0.72, 0.94, 28]} />
+              <meshBasicMaterial color="#ef4444" transparent opacity={0.95} side={THREE.DoubleSide} />
             </mesh>
-            <Html position={[0, 2.0, 0]} center distanceFactor={9.5} zIndexRange={[8, 0]}>
+            <Html position={[0, 2.15, 0]} center distanceFactor={10} zIndexRange={[8, 0]}>
               <div className="pointer-events-none px-2.5 py-0.5 rounded-full bg-red-950/95 border border-red-400 text-[9px] font-extrabold tracking-widest text-red-200 uppercase whitespace-nowrap animate-pulse">
                 ⚠ PERBAIKI {station.label}
               </div>
@@ -812,7 +480,7 @@ export function HuntMap3D({
           </group>
         ))}
 
-      {/* ================= FALLEN BODIES (Real Fallen Operative Model + Report Ring + Depth-tested Sprite Label!) ================= */}
+      {/* ================= 19. FALLEN BODIES (Real OperativeCharacter Model + Depth-Tested Label) ================= */}
       {bodies.map((body, idx) => {
         const victim = players.find((p) => p.subjectId === body.victimId);
         const color = getCharacterColorPreset(victim?.colorId, body.victimId);
@@ -824,7 +492,6 @@ export function HuntMap3D({
         const fallYaw = ((idx * 1.7) % (Math.PI * 2)) + 0.4;
         return (
           <group key={body.id} position={[body.x, 0, body.z]}>
-            {/* Real 3D Operative Character fallen flat on the floor with victim's exact suit color */}
             <group position={[0, 0.2, 0]} rotation={[0, fallYaw, 0]}>
               <group position={[0, 0, -0.55]} rotation={[Math.PI / 2, 0, 0]}>
                 <OperativeCharacter
@@ -838,19 +505,14 @@ export function HuntMap3D({
                 />
               </group>
             </group>
-
-            {/* Dark crimson floor stain beneath fallen body */}
             <mesh position={[0, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
               <circleGeometry args={[0.78, 24]} />
               <meshBasicMaterial color="#7f1d1d" transparent opacity={0.72} />
             </mesh>
-
-            {/* Reportable crimson outline ring */}
             <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
               <ringGeometry args={[0.76, 0.9, 28]} />
               <meshBasicMaterial color="#ef4444" transparent opacity={0.92} side={THREE.DoubleSide} />
             </mesh>
-
             <sprite position={[0, 1.05, 0]} scale={[1.5, 0.36, 1]}>
               <spriteMaterial map={bodyTex} transparent depthTest depthWrite={false} fog />
             </sprite>

@@ -1,10 +1,15 @@
 export type HuntRoomId =
   | 'meeting'
+  | 'sky_lounge'
+  | 'helipad'
   | 'server'
-  | 'workshop'
+  | 'generator'
+  | 'security'
+  | 'ceo'
+  | 'archive'
+  | 'workspace'
   | 'pantry'
-  | 'owner'
-  | 'office';
+  | 'storage';
 
 export interface HuntVent {
   id: string;

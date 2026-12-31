@@ -210,8 +210,8 @@ export function HuntHudOverlay({
         <div className="fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-red-950/90 border border-red-400/75 text-center shadow-[0_0_28px_rgba(239,68,68,0.45)] backdrop-blur-xl animate-pulse">
           <span className="block text-[10px] sm:text-xs font-extrabold tracking-wider text-red-200 uppercase">
             {activeSabotage.type === 'lights'
-              ? '⚡ LISTRIK MATI — PERBAIKI DI POWER CORE'
-              : `☢️ SERVER MELTDOWN (${activeSabotage.timeLeft}s) — PERBAIKI DI SERVER ROOM`}
+              ? '⚡ LISTRIK MATI — PERBAIKI DI POWER GENERATOR'
+              : `☢️ SERVER MELTDOWN (${activeSabotage.timeLeft}s) — PERBAIKI DI SERVER VAULT`}
           </span>
         </div>
       )}
@@ -298,10 +298,10 @@ export function HuntHudOverlay({
                   />
                   <text
                     x={cx}
-                    y={room.id === 'meeting' ? cz + 4.3 : cz + 0.6}
+                    y={room.id === 'meeting' ? cz + 5.8 : cz + 0.9}
                     textAnchor="middle"
                     fill="#f8fafc"
-                    fontSize={2.1}
+                    fontSize={2.7}
                     fontWeight={800}
                     style={{ letterSpacing: '0.06em' }}
                   >
@@ -329,15 +329,15 @@ export function HuntHudOverlay({
             <circle
               cx={HUNT_EMERGENCY_BUTTON.x}
               cy={HUNT_EMERGENCY_BUTTON.z}
-              r={2.2}
-              fill="#9a6b43"
-              stroke="#fbbf24"
-              strokeWidth={0.22}
+              r={2.8}
+              fill="#5c341f"
+              stroke="#f5b951"
+              strokeWidth={0.35}
             />
             <circle
               cx={HUNT_EMERGENCY_BUTTON.x}
               cy={HUNT_EMERGENCY_BUTTON.z}
-              r={0.65}
+              r={0.9}
               fill="#ef4444"
             />
 
@@ -346,14 +346,14 @@ export function HuntHudOverlay({
               HUNT_VENTS.map((vent) => (
                 <rect
                   key={vent.id}
-                  x={vent.x - 0.85}
-                  y={vent.z - 0.85}
-                  width={1.7}
-                  height={1.7}
-                  rx={0.25}
+                  x={vent.x - 1.1}
+                  y={vent.z - 1.1}
+                  width={2.2}
+                  height={2.2}
+                  rx={0.35}
                   fill="#38bdf8"
                   stroke="#0f172a"
-                  strokeWidth={0.25}
+                  strokeWidth={0.3}
                 />
               ))}
 
@@ -366,10 +366,10 @@ export function HuntHudOverlay({
                     key={task.id}
                     cx={task.x}
                     cy={task.z}
-                    r={done ? 0.75 : 1.05}
+                    r={done ? 1.05 : 1.45}
                     fill={done ? '#22c55e' : '#facc15'}
                     stroke="#0f172a"
-                    strokeWidth={0.25}
+                    strokeWidth={0.3}
                   />
                 );
               })}
@@ -381,11 +381,11 @@ export function HuntHudOverlay({
                   key={s.id}
                   cx={s.x}
                   cy={s.z}
-                  r={1.6}
+                  r={2.2}
                   fill="#ef4444"
-                  fillOpacity={0.85}
+                  fillOpacity={0.9}
                   stroke="#ffffff"
-                  strokeWidth={0.3}
+                  strokeWidth={0.4}
                 />
               ))}
           </svg>
@@ -417,8 +417,8 @@ export function HuntHudOverlay({
             </h2>
             <p className="text-xs text-neutral-300 leading-relaxed">
               {isImpostor
-                ? 'Sebarkan diri ke koridor, manfaatkan Vent & Sabotase, lalu eliminasi Crew!'
-                : 'Sebarkan diri ke 6 ruangan dan selesaikan seluruh task kantor bersama-sama!'}
+                ? 'Sebarkan diri ke koridor tower, manfaatkan 3 jaringan Vent & Sabotase, lalu eliminasi Crew!'
+                : 'Sebarkan diri ke 11 ruangan Midnight Penthouse Tower dan selesaikan seluruh task bersama!'}
             </p>
             <button
               type="button"
